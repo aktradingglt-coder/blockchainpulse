@@ -1,0 +1,209 @@
+{
+  "id": "game-theory-field-guide",
+  "topic": "game theory",
+  "angle": "Sometimes effort is not the problem. The incentives are. Here is a careful field guide to using game theory in work, negotiation and trust, without turning people into pieces on a board.",
+  "source": {
+    "author_handle": "@MentalityOfMenX",
+    "publisher": "MentalityOfMenX special report",
+    "title": "How to Use Game Theory to Win at Life",
+    "platform": "X",
+    "folder": "The Game Theory",
+    "date": "December 2026",
+    "url": null,
+    "disclaimer": "The payoff matrices, curves, bargaining interval and auction bids use illustrative numbers. None of the figures represents measured income, actual negotiation outcomes, tested success rates or platform analytics.",
+    "references": [
+      "Stanford Encyclopedia of Philosophy: Game Theory - https://plato.stanford.edu/entries/game-theory/",
+      "Stanford Encyclopedia of Philosophy: Prisoner's Dilemma - https://plato.stanford.edu/entries/prisoner-dilemma/",
+      "MIT OpenCourseWare: Game Theory for Managers - https://ocw.mit.edu/courses/15-040-game-theory-for-managers-spring-2004/pages/lecture-notes/",
+      "Open Yale Courses: Repeated Games, lecture 22 - https://oyc.yale.edu/economics/econ-159/lecture-22",
+      "Open Yale Courses: Backward Induction, lecture 15 - https://oyc.yale.edu/economics/econ-159/lecture-15",
+      "Open Yale Courses: Signaling, lecture 23 - https://oyc.yale.edu/economics/econ-159/lecture-23",
+      "Harvard PON: Negotiation Preparation Checklist - https://www.pon.harvard.edu/daily/negotiation-skills-daily/negotiation-preparation-checklist/",
+      "Open Yale Courses: Auctions and the Winner's Curse, lecture 24 - https://oyc.yale.edu/economics/econ-159/lecture-24",
+      "MIT OpenCourseWare: Game Theory for Strategic Advantage - https://ocw.mit.edu/courses/15-025-game-theory-for-strategic-advantage-spring-2015/pages/lecture-notes/"
+    ],
+    "files": [
+      "HZXlydoWgAAE9GP.jpeg",
+      "HZXlydvXAAEys9z.jpeg",
+      "HZXlydeWUAAHzfe.jpeg",
+      "HZXlyeWXUAAGHkQ.jpeg",
+      "HZXlydkWEAAsll4.jpeg",
+      "HZXlydfXMAALlIE.jpeg",
+      "HZXlydeXoAAYNsV.jpeg",
+      "HZXlydoXYAEVT7S.jpeg",
+      "HZXlyeOWoAAmRgN.jpeg",
+      "HZXlydkXkAAzRLG.jpeg",
+      "HZXlydhXAAAnl_5.jpeg"
+    ]
+  },
+  "claims": [
+    {
+      "id": "gt-what",
+      "section": "01 What game theory actually studies",
+      "kind": "concept",
+      "file": "HZXlydoWgAAE9GP.jpeg",
+      "text": "A salary conversation, a partnership, a rivalry and a group project share a feature: your outcome depends partly on what someone else chooses. Game theory gives you a disciplined way to ask who chooses, what they value, what they know, and how they may react."
+    },
+    {
+      "id": "gt-map",
+      "section": "02 Map the game before making a move",
+      "kind": "concept",
+      "file": "HZXlydoWgAAE9GP.jpeg",
+      "featured": true,
+      "text": "Map the game before you move. Players: who can change the result? Actions: what can each actually do? Incentives: what does each prefer? Information: what is public and what is hidden? Order: who moves first? Horizon: will the interaction happen again? And what rules or obligations constrain the choices?",
+      "short": "Before you move, map the game: who the players are, what they can do, what they want, what they know, who moves first, and whether you'll meet again."
+    },
+    {
+      "id": "gt-rule-incentive",
+      "section": "02 Map the game before making a move",
+      "kind": "rule",
+      "file": "HZXlydoWgAAE9GP.jpeg",
+      "featured": true,
+      "text": "Do not ask only, \"What should I do?\" Ask, \"What would each person have an incentive to do next?\""
+    },
+    {
+      "id": "gt-prisoners-dilemma",
+      "section": "03 The prisoner's dilemma",
+      "kind": "example",
+      "file": "HZXlydvXAAEys9z.jpeg",
+      "illustrative": true,
+      "featured": true,
+      "text": "In a hypothetical prisoner's dilemma, the payoffs are temptation 5, mutual cooperation 3, mutual defection 1 and being exploited 0. Defect is a strictly dominant strategy for both, so the outcome is (1,1), even though both would prefer (3,3). Private incentives can undermine a good shared outcome.",
+      "short": "In the prisoner's dilemma both players defect, even though both would be better off cooperating. Private incentives can wreck a shared win."
+    },
+    {
+      "id": "gt-nash",
+      "section": "04 Nash equilibrium is not victory",
+      "kind": "concept",
+      "file": "HZXlydvXAAEys9z.jpeg",
+      "text": "A Nash equilibrium is a set of strategies where no player can do better by changing their own strategy alone. It may be fair or unfair, efficient or wasteful. You may be trapped in a stable arrangement that everyone dislikes."
+    },
+    {
+      "id": "gt-stag-hunt",
+      "section": "05 Best responses and coordination",
+      "kind": "example",
+      "file": "HZXlydvXAAEys9z.jpeg",
+      "illustrative": true,
+      "text": "In a stag hunt both earn 4 by attempting the difficult joint project and 2 by choosing the safe one, but a lone attempt earns 0. If you believe your partner joins with probability p, trying the joint project gives 4p versus 2 from safety, so it is at least as attractive when p is 0.5 or greater."
+    },
+    {
+      "id": "gt-rule-focal",
+      "section": "06 Focal points and clear agreements",
+      "kind": "rule",
+      "file": "HZXlydeWUAAHzfe.jpeg",
+      "featured": true,
+      "text": "In a coordination problem, reduce ambiguity before demanding greater effort. Replace \"send it soon\" with \"upload the final draft by Thursday at 4 p.m.\"",
+      "short": "In a coordination problem, reduce ambiguity before demanding more effort."
+    },
+    {
+      "id": "gt-repeated",
+      "section": "07 The long game changes incentives",
+      "kind": "example",
+      "file": "HZXlydeWUAAHzfe.jpeg",
+      "illustrative": true,
+      "featured": true,
+      "text": "In a toy repeated game, cooperating forever is worth 3/(1 - delta) while deviating once under a grim trigger is worth 5 + delta/(1 - delta), so cooperation can be sustained when delta is at least 0.5. That threshold is an implication of the toy model, not a fact about real-world loyalty.",
+      "short": "When people expect to meet again, losing tomorrow's cooperation can make reliability worth it today."
+    },
+    {
+      "id": "gt-rule-trust",
+      "section": "08 Cooperate without becoming exploitable",
+      "kind": "rule",
+      "file": "HZXlyeWXUAAGHkQ.jpeg",
+      "text": "Treat trust as something that grows through demonstrated behavior, not blind optimism or elaborate tests."
+    },
+    {
+      "id": "gt-backward",
+      "section": "09 Think backward from the final move",
+      "kind": "concept",
+      "file": "HZXlyeWXUAAGHkQ.jpeg",
+      "text": "Backward induction starts with what the last mover would rationally choose and works back to the earlier decision. A threat becomes credible only if the other side will actually prefer to carry it out when the decision arrives."
+    },
+    {
+      "id": "gt-rule-promise",
+      "section": "10 A promise is not a mechanism",
+      "kind": "rule",
+      "file": "HZXlyeWXUAAGHkQ.jpeg",
+      "featured": true,
+      "text": "Design your promises so keeping them is attractive and breaking them has clear, fair consequences."
+    },
+    {
+      "id": "gt-signal",
+      "section": "11 Information is a competitive advantage",
+      "kind": "example",
+      "file": "HZXlydkWEAAsll4.jpeg",
+      "illustrative": true,
+      "text": "A costly signal separates types only if it works differently across them. In a toy example a credential brings a reward of 2 utility units, costs a high-skill candidate 1 unit and a low-skill candidate 3 units, so the net returns are +1 and -1. Prefer verifiable work and records over impressive appearance."
+    },
+    {
+      "id": "gt-rule-incentives",
+      "section": "12 Design the incentives, not just speeches",
+      "kind": "rule",
+      "file": "HZXlydkWEAAsll4.jpeg",
+      "featured": true,
+      "text": "When the same \"bad\" behavior keeps winning, inspect the reward system before blaming the players."
+    },
+    {
+      "id": "gt-batna",
+      "section": "13 Negotiation starts outside the room",
+      "kind": "example",
+      "file": "HZXlydfXMAALlIE.jpeg",
+      "illustrative": true,
+      "text": "BATNA is the best alternative to a negotiated agreement: what you can realistically do if no deal occurs. If a seller would accept at least 60 price units and a buyer would pay at most 85, the interval from 60 to 85 is a possible zone of agreement. A deal within it is possible, not guaranteed."
+    },
+    {
+      "id": "gt-rule-outside-options",
+      "section": "14 Leverage grows with real alternatives",
+      "kind": "rule",
+      "file": "HZXlydfXMAALlIE.jpeg",
+      "featured": true,
+      "text": "Improve your outside options before you demand a better inside deal."
+    },
+    {
+      "id": "gt-winners-curse",
+      "section": "15 Know when winning means losing",
+      "kind": "example",
+      "file": "HZXlydfXMAALlIE.jpeg",
+      "illustrative": true,
+      "text": "In an illustrative first-price sealed-bid auction, bids of 90, 110 and 130 are made for an item with a common value of 100. Bidder C wins and pays 130, so net value is 100 - 130 = -30. When estimates are noisy, the highest bidder may simply be the one with the most optimistic error."
+    },
+    {
+      "id": "gt-rule-agency",
+      "section": "18 Relationships: cooperation, not control",
+      "kind": "rule",
+      "file": "HZXlydeXoAAYNsV.jpeg",
+      "text": "Do not treat people as pieces to move. Good strategy respects agency, consent and the right to say no."
+    },
+    {
+      "id": "gt-reputation",
+      "section": "19 Reputation grows through repeated interactions",
+      "kind": "concept",
+      "file": "HZXlydeXoAAYNsV.jpeg",
+      "featured": true,
+      "text": "A sensational claim may secure one burst of attention; a sustained record of accuracy can help build credibility. Credit sources, correct mistakes visibly, and do not buy short-term attention with fabricated statistics.",
+      "short": "A sensational claim buys one burst of attention. A record of accuracy builds credibility. Credit sources and never fake statistics."
+    },
+    {
+      "id": "gt-change-mind",
+      "section": "22 Ten errors that ruin good strategy",
+      "kind": "rule",
+      "file": "HZXlydoXYAEVT7S.jpeg",
+      "featured": true,
+      "text": "One final test cuts through most strategy errors: What would change your mind? If the answer is \"nothing,\" you are defending a story, not using a model."
+    },
+    {
+      "id": "gt-levers",
+      "section": "29 The four levers that change a bad game",
+      "kind": "concept",
+      "file": "HZXlydkXkAAzRLG.jpeg",
+      "text": "To fix a bad game, change the payoffs, change the information, change the sequence with small trials and milestones, or change the horizon so tomorrow's cooperation matters today."
+    },
+    {
+      "id": "gt-bottom-line",
+      "section": "32 The bottom line",
+      "kind": "concept",
+      "file": "HZXlydkXkAAzRLG.jpeg",
+      "text": "The real power of game theory is not becoming a master manipulator. It is learning to recognize the incentives that shape an interaction, the information you lack, the value of cooperation, and the cases in which the rules themselves produce failure."
+    }
+  ]
+}

@@ -1,0 +1,252 @@
+{
+  "id": "prediction-markets-statistics",
+  "topic": "prediction markets",
+  "angle": "Your win rate on prediction markets says almost nothing about your skill. Here is how to measure edge properly, straight from a sharp guide on using statistics to trade.",
+  "source": {
+    "author_handle": "@jasperbellx",
+    "title": "How to Use Statistics to Win on Prediction Markets",
+    "platform": "X",
+    "folder": "The Prediction Markets",
+    "url": null,
+    "disclaimer": "All examples use illustrative numbers or simulations, not market data. Not financial advice.",
+    "files": [
+      "HZgEtaRWcAA_AwA.jpeg",
+      "HZgEtaQWkAA1NHv.jpeg",
+      "HZgEtaPWQAAeV_D.jpeg",
+      "HZgEtaTXUAAX0lY.jpeg",
+      "HZgEtbBX0AIY_bU.jpeg",
+      "HZgEtatXcAA1Hvp.jpeg",
+      "HZgEtaXWAAEdyAv.jpeg",
+      "HZgEtabXQAA-DeR.jpeg"
+    ]
+  },
+  "claims": [
+    {
+      "id": "pm-price",
+      "section": "01 Price is a probability",
+      "kind": "concept",
+      "file": "HZgEtaRWcAA_AwA.jpeg",
+      "illustrative": true,
+      "text": "A YES contract pays $1 if the event happens and $0 if it does not. If it costs 40 cents, the market says the event has about a 40% chance. A price is a probability that you can compare with your own."
+    },
+    {
+      "id": "pm-rule-price",
+      "section": "01 Price is a probability",
+      "kind": "rule",
+      "file": "HZgEtaRWcAA_AwA.jpeg",
+      "text": "Do not say \"it is at 40 cents\". Say \"the market gives it 40%, and I think it is X%\". If you cannot name X and give a reason, you do not have a trade yet.",
+      "short": "Don't say the price. Say what the market gives it and what you think it is. If you can't name your number and a reason, you don't have a trade."
+    },
+    {
+      "id": "pm-overround",
+      "section": "02 Remove the overround",
+      "kind": "example",
+      "file": "HZgEtaRWcAA_AwA.jpeg",
+      "illustrative": true,
+      "text": "In a market with several outcomes the YES prices should add up to 100%, but each ask includes a margin. If the asks are 0.40, 0.35 and 0.30 they add up to 1.05, so the market charges 5 cents too much in total. Divide each price by 1.05: Candidate A is shown at 40% but is really about 38.1%."
+    },
+    {
+      "id": "pm-rule-overround",
+      "section": "02 Remove the overround",
+      "kind": "rule",
+      "file": "HZgEtaQWkAA1NHv.jpeg",
+      "text": "Make the prices add up to 100% before you compare them with your model. Use asks when you buy and bids when you sell."
+    },
+    {
+      "id": "pm-edge",
+      "section": "03 Edge and expected value",
+      "kind": "example",
+      "file": "HZgEtaQWkAA1NHv.jpeg",
+      "illustrative": true,
+      "text": "Edge is the gap between your probability p and the price c. Example: the price is 40 cents and you believe the true chance is 48%. Expected profit is 8 cents per share, an expected return of 20% before fees."
+    },
+    {
+      "id": "pm-rule-edge",
+      "section": "03 Edge and expected value",
+      "kind": "rule",
+      "file": "HZgEtaQWkAA1NHv.jpeg",
+      "featured": true,
+      "text": "Trade only when the edge is larger than the fee plus half the spread plus your model error. If it is not, skip the trade.",
+      "short": "Only trade when your edge beats the fee, plus half the spread, plus your model's error."
+    },
+    {
+      "id": "pm-rule-base-rate",
+      "section": "04 Start from a base rate",
+      "kind": "rule",
+      "file": "HZgEtaQWkAA1NHv.jpeg",
+      "text": "Write down the base rate before you read the news. If you end far from it, you should be able to name the evidence that moved you."
+    },
+    {
+      "id": "pm-shrinkage",
+      "section": "04 Start from a base rate",
+      "kind": "example",
+      "file": "HZgEtaQWkAA1NHv.jpeg",
+      "illustrative": true,
+      "featured": true,
+      "text": "Say a wallet won 7 of its last 10 trades. Do not call it a 70% trader. Start from a prior of Beta(2, 2), which acts like 4 imaginary trades split evenly. After 7 wins and 3 losses you get Beta(9, 5), with a mean of 9 / 14 = 64.3%. This is called shrinkage, and it protects you from lucky streaks.",
+      "short": "A wallet that won 7 of its last 10 trades is not a 70% trader. Shrink toward the middle and it is closer to 64.3%."
+    },
+    {
+      "id": "pm-brier",
+      "section": "05 Grade your forecasts",
+      "kind": "concept",
+      "file": "HZgEtaPWQAAeV_D.jpeg",
+      "text": "A forecast is useful only if it is honest. The Brier score is the average of (forecast minus outcome) squared. Lower is better. Always saying 50% scores 0.25."
+    },
+    {
+      "id": "pm-rule-brier",
+      "section": "05 Grade your forecasts",
+      "kind": "rule",
+      "file": "HZgEtaPWQAAeV_D.jpeg",
+      "featured": true,
+      "text": "Log every forecast before you trade. Once a month, compute Brier and draw the calibration diagram. It shows overconfidence long before your profit does.",
+      "short": "Log every forecast before you trade and grade it monthly. Calibration shows overconfidence long before your profit does."
+    },
+    {
+      "id": "pm-longshot",
+      "section": "06 Favorite and longshot bias",
+      "kind": "research",
+      "file": "HZgEtaPWQAAeV_D.jpeg",
+      "featured": true,
+      "text": "One of the oldest findings in betting markets is that cheap outcomes tend to be overpriced and expensive ones underpriced. Studies of horse racing found this pattern, and research on prediction markets reports it too, often stronger on markets that resolve far in the future.",
+      "short": "Cheap longshots tend to be overpriced and favorites underpriced. It shows up in horse racing and in prediction markets."
+    },
+    {
+      "id": "pm-rule-longshot",
+      "section": "06 Favorite and longshot bias",
+      "kind": "rule",
+      "file": "HZgEtaTXUAAX0lY.jpeg",
+      "text": "Test the bias on your own closed markets first. Count only the profit that is left after fees, spread and the cost of waiting."
+    },
+    {
+      "id": "pm-trades-needed",
+      "section": "07 How many trades you need",
+      "kind": "computed",
+      "file": "HZgEtaTXUAAX0lY.jpeg",
+      "featured": true,
+      "text": "One prediction market trade has a standard deviation of about 0.45. For a one-sided test at p below 0.01 (z = 2.33), the trades needed are n = (2.33 x 0.45 / edge) squared. An average edge of 1 cent needs about 11,000 trades, 5 cents about 440, and 10 cents about 110.",
+      "short": "To prove a 1 cent edge you need about 11,000 trades. A 10 cent edge needs about 110."
+    },
+    {
+      "id": "pm-sharpe-years",
+      "section": "07 How many trades you need",
+      "kind": "computed",
+      "file": "HZgEtaTXUAAX0lY.jpeg",
+      "text": "With an annual Sharpe of 1.5 you need about 1.8 years of data to reach t = 2. With a Sharpe of 0.5 you need 16 years. A small edge is almost impossible to prove."
+    },
+    {
+      "id": "pm-many-tests",
+      "section": "08 Many tests fool you",
+      "kind": "example",
+      "file": "HZgEtaTXUAAX0lY.jpeg",
+      "illustrative": true,
+      "featured": true,
+      "text": "In a simulation of 1,000 strategies with zero true edge, each tested on one year of daily data, the best one shows an annual Sharpe of about 3.2. Most people would call that a discovery.",
+      "short": "Test 1,000 strategies with zero real edge and the best one still shows a Sharpe of about 3.2."
+    },
+    {
+      "id": "pm-rule-log",
+      "section": "08 Many tests fool you",
+      "kind": "rule",
+      "file": "HZgEtbBX0AIY_bU.jpeg",
+      "text": "Keep a log of everything you tested, including ideas that failed. Without that count, you cannot tell whether your best result is real."
+    },
+    {
+      "id": "pm-clv",
+      "section": "09 Closing line value",
+      "kind": "example",
+      "file": "HZgEtbBX0AIY_bU.jpeg",
+      "illustrative": true,
+      "featured": true,
+      "text": "Closing line value compares the price you paid with the price shortly before the market resolves. Example: 200 trades, average CLV +2.1 cents, standard deviation 6 cents, gives t of about 4.9. The same 2.1 cents measured on outcomes, where one trade has a standard deviation near 45 cents, gives t of only about 0.7.",
+      "short": "Closing line value proves an edge much faster than profit, because prices are calmer than outcomes."
+    },
+    {
+      "id": "pm-variance",
+      "section": "10 Variance is larger than you think",
+      "kind": "example",
+      "file": "HZgEtbBX0AIY_bU.jpeg",
+      "illustrative": true,
+      "text": "A bettor who wins 55% of even money bets and risks 2% of the bankroll each time for 500 bets, replayed 5,000 times: the 5th percentile ends at 1.2 times the start, the median at 2.5 times and the 95th percentile at 5.1 times. The worst drawdown in 1 of 20 runs is 41%."
+    },
+    {
+      "id": "pm-kelly",
+      "section": "11 Size bets with Kelly",
+      "kind": "concept",
+      "file": "HZgEtatXcAA1Hvp.jpeg",
+      "illustrative": true,
+      "text": "For a YES contract at price c with your probability p, Kelly says to stake (p - c) / (1 - c) of the bankroll. A 5 cent edge on a 90 cent contract says to risk half of the bankroll. Kelly is aggressive on favorites, where a small mistake in p matters most."
+    },
+    {
+      "id": "pm-fractional-kelly",
+      "section": "12 Why use a fraction of Kelly",
+      "kind": "example",
+      "file": "HZgEtatXcAA1Hvp.jpeg",
+      "illustrative": true,
+      "featured": true,
+      "text": "Full Kelly has the biggest median, yet in 1 of 20 runs it ends with a third of the start, and a drop of 83% is normal on the way. Half Kelly gives about 75% of the growth with much smaller swings. Twice Kelly loses.",
+      "short": "Full Kelly can cut you to a third of your bankroll. Half Kelly keeps about 75% of the growth with far smaller swings."
+    },
+    {
+      "id": "pm-rule-kelly",
+      "section": "12 Why use a fraction of Kelly",
+      "kind": "rule",
+      "file": "HZgEtatXcAA1Hvp.jpeg",
+      "text": "Use a quarter to a half of Kelly, then cap each topic. Take the smaller of the two numbers."
+    },
+    {
+      "id": "pm-rule-annualize",
+      "section": "13 Time costs money",
+      "kind": "rule",
+      "file": "HZgEtaXWAAEdyAv.jpeg",
+      "text": "Rank markets by annualized return. A small edge that pays in a month beats the same edge that pays in a year."
+    },
+    {
+      "id": "pm-95-cent",
+      "section": "14 Worked case: the 95 cent trader",
+      "kind": "example",
+      "file": "HZgEtaXWAAEdyAv.jpeg",
+      "illustrative": true,
+      "featured": true,
+      "text": "A trader buys YES at 95 cents and wins 19 times out of 20. Each win pays 5 cents and each loss costs 95 cents, so 19 x 5 - 95 = 0. The break-even win rate at a 95 cent price is exactly 95%.",
+      "short": "Buy at 95 cents, win 19 times out of 20, and you made exactly nothing."
+    },
+    {
+      "id": "pm-rule-win-rate",
+      "section": "14 Worked case: the 95 cent trader",
+      "kind": "rule",
+      "file": "HZgEtaXWAAEdyAv.jpeg",
+      "featured": true,
+      "text": "Judge a trader by the average of outcome minus price, never by win rate alone."
+    },
+    {
+      "id": "pm-btc",
+      "section": "15 Worked case: a 15 minute BTC market",
+      "kind": "example",
+      "file": "HZgEtaXWAAEdyAv.jpeg",
+      "illustrative": true,
+      "text": "A market asking whether Bitcoin closes the next 15 minutes above its opening price is a digital option. With 50% yearly volatility, 5 minutes left and BTC 0.10% above the open, a simple model gives P of about 0.74. If YES sells at 0.65, the edge is 9 cents before fees."
+    },
+    {
+      "id": "pm-rule-model",
+      "section": "15 Worked case: a 15 minute BTC market",
+      "kind": "rule",
+      "file": "HZgEtabXQAA-DeR.jpeg",
+      "text": "A model edge is only a guess. It becomes an edge after fees, delays and a test on many resolved windows."
+    },
+    {
+      "id": "pm-evidence",
+      "section": "17 Four levels of evidence",
+      "kind": "concept",
+      "file": "HZgEtabXQAA-DeR.jpeg",
+      "text": "Evidence from weakest to strongest: win rate, profit, edge over price with t above 3, and closing line value with out of sample results."
+    },
+    {
+      "id": "pm-rule-evidence",
+      "section": "17 Four levels of evidence",
+      "kind": "rule",
+      "file": "HZgEtabXQAA-DeR.jpeg",
+      "text": "If your evidence is weak, do not size up. Move up one level before you add more money."
+    }
+  ]
+}
