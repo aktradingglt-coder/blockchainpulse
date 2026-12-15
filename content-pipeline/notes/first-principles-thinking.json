@@ -1,0 +1,183 @@
+{
+  "id": "first-principles-thinking",
+  "topic": "first principles thinking",
+  "angle": "Most people copy how things have always been done. First principles thinking strips a problem to what is actually true and rebuilds from there. A practical breakdown, credited below.",
+  "source": {
+    "author_handle": "@theprasad_",
+    "publisher": "Memoirs Lab",
+    "title": "How to Use First Principles Thinking to Solve Any Problem",
+    "platform": "X",
+    "folder": "First Principle Thinking",
+    "date": "December 2026",
+    "url": null,
+    "disclaimer": null,
+    "files": [
+      "HZeeQIea4AA13Jm.jpeg",
+      "HZeeQyTb0AEkUqi.jpeg",
+      "HZeeRdoaYAAo4AJ.jpeg",
+      "HZeeSOgaoAAxRN2.jpeg",
+      "HZeeS52a4AAAZsk.jpeg",
+      "HZeeTkLacAAxhkf.jpeg"
+    ]
+  },
+  "claims": [
+    {
+      "id": "fp-definition",
+      "section": "Introduction",
+      "kind": "concept",
+      "file": "HZeeQIea4AA13Jm.jpeg",
+      "featured": true,
+      "text": "Break a complex problem down into its most basic truths, then rebuild the solution from the ground up. Instead of accepting how the world works, you ask why it works that way.",
+      "short": "Break a problem down to its most basic truths, then rebuild the solution from the ground up."
+    },
+    {
+      "id": "fp-analogy",
+      "section": "01 Reasoning by analogy vs first principles",
+      "kind": "concept",
+      "file": "HZeeQIea4AA13Jm.jpeg",
+      "text": "Reasoning by analogy means you decide based on existing examples, established practices and past experience. Reasoning by first principles means you break the problem into fundamental facts and build your own solution from them."
+    },
+    {
+      "id": "fp-business-needs",
+      "section": "01 Reasoning by analogy vs first principles",
+      "kind": "concept",
+      "file": "HZeeQyTb0AEkUqi.jpeg",
+      "featured": true,
+      "text": "What does a business actually need? People with a problem, a solution to that problem, a way to reach those people, and a way to deliver that solution profitably. Everything else is a variable.",
+      "short": "A business needs people with a problem, a solution, a way to reach them and a way to deliver profitably. Everything else is a variable."
+    },
+    {
+      "id": "fp-batteries",
+      "section": "02 Separate facts from assumptions",
+      "kind": "anecdote",
+      "file": "HZeeQyTb0AEkUqi.jpeg",
+      "featured": true,
+      "text": "In a 2012 interview with Kevin Rose, Elon Musk explained this using electric vehicle batteries. He asked what batteries are made of and what those materials cost, and estimated the raw materials came to around $80 per kilowatt-hour, far below the battery prices people were paying at the time.",
+      "short": "Elon Musk asked what batteries are made of and what those materials cost. The raw materials came to far less than the market price of batteries."
+    },
+    {
+      "id": "fp-fact-questions",
+      "section": "02 Separate facts from assumptions",
+      "kind": "rule",
+      "file": "HZeeQyTb0AEkUqi.jpeg",
+      "featured": true,
+      "text": "Whenever you hit a limitation, ask: Is this a fact or an assumption? What evidence supports it? Is it permanent or temporary? Does it exist because it has to, or because that's how it's always been done? When would it stop being true?",
+      "short": "When you hit a limit, ask: is this a fact or an assumption, and what evidence supports it?"
+    },
+    {
+      "id": "fp-rule-history",
+      "section": "02 Separate facts from assumptions",
+      "kind": "rule",
+      "file": "HZeeQyTb0AEkUqi.jpeg",
+      "text": "Something being true historically doesn't make it true forever."
+    },
+    {
+      "id": "fp-revenue-breakdown",
+      "section": "03 Break the problem into its smallest parts",
+      "kind": "example",
+      "file": "HZeeRdoaYAAo4AJ.jpeg",
+      "illustrative": true,
+      "featured": true,
+      "text": "Monthly revenue = number of clients x average monthly price. $30,000/month can be 30 clients paying $1,000/month, 10 clients paying $3,000/month, 6 clients paying $5,000/month or 3 clients paying $10,000/month. Then break client acquisition into prospects reached, the share who book a call, the share who show up and the share who become clients.",
+      "short": "$30,000 a month is 30 clients at $1,000 or 3 clients at $10,000. Suddenly it's a set of small, measurable problems."
+    },
+    {
+      "id": "fp-agency",
+      "section": "03 Break the problem into its smallest parts",
+      "kind": "anecdote",
+      "file": "HZeeRdoaYAAo4AJ.jpeg",
+      "text": "The author says their first client paid $200/month and their latest pays $4,000/month: they didn't need 20x more clients to grow, they needed to fix the price, the offer and the outreach numbers one by one."
+    },
+    {
+      "id": "fp-functional-fixedness",
+      "section": "04 Question the function, not the form",
+      "kind": "research",
+      "file": "HZeeRdoaYAAo4AJ.jpeg",
+      "text": "In the 1940s, psychologist Karl Duncker gave people a candle, a box of matches and a box of thumbtacks and asked them to fix the candle to a wall. Most struggled. The solution was to empty the box, pin it to the wall and use it as a shelf. They saw the box as a container, not a platform. This is called Functional Fixedness."
+    },
+    {
+      "id": "fp-rule-function",
+      "section": "04 Question the function, not the form",
+      "kind": "rule",
+      "file": "HZeeRdoaYAAo4AJ.jpeg",
+      "featured": true,
+      "text": "Don't just ask what something is. Ask what else it could be."
+    },
+    {
+      "id": "fp-audience",
+      "section": "05 Find the real constraints",
+      "kind": "example",
+      "file": "HZeeRdoaYAAo4AJ.jpeg",
+      "illustrative": true,
+      "featured": true,
+      "text": "To make $10,000/month you need people who'll pay you $10,000 between them: 1,000 people paying $10, 100 people paying $100, 10 people paying $1,000 or 2 people paying $5,000. Fewer people, higher price. Same result.",
+      "short": "$10,000 a month can be 1,000 people paying $10 or 2 people paying $5,000. You don't need a huge audience."
+    },
+    {
+      "id": "fp-newsletter",
+      "section": "05 Find the real constraints",
+      "kind": "anecdote",
+      "file": "HZeeSOgaoAAxRN2.jpeg",
+      "text": "The author says their newsletter has around 1,800 subscribers and has made them over $20K. A big audience is one way to get there, but it's not a requirement."
+    },
+    {
+      "id": "fp-five-whys",
+      "section": "06 Look for the cause, not the symptom",
+      "kind": "concept",
+      "file": "HZeeSOgaoAAxRN2.jpeg",
+      "text": "The 5 Whys, a method that came out of the Toyota Production System, digs from symptom to root cause. In the source's example, content that isn't bringing in business traces back to not having a system to collect your insights regularly."
+    },
+    {
+      "id": "fp-rule-diagnosis",
+      "section": "06 Look for the cause, not the symptom",
+      "kind": "rule",
+      "file": "HZeeSOgaoAAxRN2.jpeg",
+      "featured": true,
+      "text": "Your solution is only as good as your diagnosis, and solving the wrong problem efficiently still gets you nowhere."
+    },
+    {
+      "id": "fp-rule-rebuild",
+      "section": "07 Rebuild the solution from scratch",
+      "kind": "rule",
+      "file": "HZeeSOgaoAAxRN2.jpeg",
+      "text": "Stop asking how to improve the existing solution. Start asking what the best possible solution could look like."
+    },
+    {
+      "id": "fp-experiment-loop",
+      "section": "08 Test your reasoning against reality",
+      "kind": "concept",
+      "file": "HZeeS52a4AAAZsk.jpeg",
+      "text": "Your reasoning is only as strong as the assumptions underneath it, so run an experiment loop: form a hypothesis, list the assumptions behind it, run a small test, look at the results, update what you believe and rebuild your solution. Repeat every week."
+    },
+    {
+      "id": "fp-rule-reality",
+      "section": "08 Test your reasoning against reality",
+      "kind": "rule",
+      "file": "HZeeS52a4AAAZsk.jpeg",
+      "text": "Reality always has the final say."
+    },
+    {
+      "id": "fp-when-not",
+      "section": "10 Know when not to use it",
+      "kind": "concept",
+      "file": "HZeeTkLacAAxhkf.jpeg",
+      "text": "You don't need to reinvent everything. Save first principles for when existing solutions keep failing, the normal way is too expensive, you face a genuinely new problem, a wrong decision would be costly, or you suspect a whole industry is running on outdated assumptions."
+    },
+    {
+      "id": "fp-framework",
+      "section": "11 A framework to solve any problem",
+      "kind": "concept",
+      "file": "HZeeTkLacAAxhkf.jpeg",
+      "featured": true,
+      "text": "Answer these 7 questions: 1. What exactly am I trying to achieve? 2. What am I assuming about this problem? 3. Which of those assumptions have evidence behind them? 4. What are the basic parts of this problem? 5. Which constraints are genuinely unavoidable? 6. If I started from scratch, what could I build? 7. How can I test it against reality?",
+      "short": "Ask what you're trying to achieve, what you're assuming, which constraints are truly unavoidable, and how you'll test it against reality."
+    },
+    {
+      "id": "fp-rule-independent",
+      "section": "10 Know when not to use it",
+      "kind": "rule",
+      "file": "HZeeTkLacAAxhkf.jpeg",
+      "text": "Thinking independently doesn't mean disagreeing with everyone. It means knowing why you agree or disagree."
+    }
+  ]
+}
