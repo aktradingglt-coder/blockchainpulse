@@ -461,3 +461,4 @@ These tests assert a warning, not a hold.
 | (no docstring) bytes and text decode alike. | `test_bytes_and_text_decode_alike` (`test_jsonio.py`) |
 | (no docstring) dumps is compact utf8 with iso dates and null for non finite. | `test_dumps_is_compact_utf8_with_iso_dates_and_null_for_non_finite` (`test_jsonio.py`) |
 | (no docstring) dumps uses the callers default and refuses without one. | `test_dumps_uses_the_callers_default_and_refuses_without_one` (`test_jsonio.py`) |
+| Round 37: the larger-side search walked every subset of a system's terms before skipping all but those whose held side has at most MAX_GROUP_IN_LARGE_SYSTEM terms, so one large system of a real filer ran for hours. A system with more terms than any such split allows is now left at once; no record or relation is read. | `test_the_larger_side_search_stays_bounded_in_a_large_relation_system` (`test_hardening.py`) |
