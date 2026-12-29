@@ -64,8 +64,10 @@ METRIC_RANGES: Mapping[str, tuple[float | None, float | None]] = {
     "volume_24h": (0.0, None),
 }
 #: Largest relative gap between mark and index price accepted; a perpetual's mark tracks its index closely, so a
-#: wider gap means one of the two (and the funding derived from the mark) is a bad print (D-033).
-MAX_MARK_INDEX_GAP = 0.10
+#: wider gap means one of the two (and the funding derived from the mark) is a bad print (D-033). Every one of the 211
+#: recorded perpetuals sits within 1.0% (XBT 0.015%); 3% leaves room for a fast market's premium (round 34: a mark
+#: x1.05 was served under the old 10%). A slip of 2% or less is not told from a premium.
+MAX_MARK_INDEX_GAP = 0.03
 #: Clock skew tolerated before a ticker time counts as being in the future.
 FUTURE_SLACK = timedelta(minutes=5)
 #: How long the instrument list is reused before it is fetched again.

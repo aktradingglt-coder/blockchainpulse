@@ -107,7 +107,7 @@ Owner-facing list: `docs/OWNER_LAUNCH_CHECKLIST.md`.
 - P2 (from P1 review round 12, minor): rate-reconciliation lines in tables that do not close as tagged (AMZN's
   cross-border line among them) are missed both ways; a "no line exceeds the rest of the table" check fails on 30 of
   405 clean tables today, so it needs its own calibration. The poison case (previous 10-Q column ÷1000) still
-  withholds some genuine newest facts. SEC parsing took up to 7.6 s of CPU per company in review (Citi), and an
+  withholds some genuine newest facts. SEC parsing took up to 58.5 s of CPU per company in review (HAS, round 34; Citi 7.6 s earlier), synchronously inside the async fetch, and an
   exception inside the scale checks would count as a provider failure; P2 ingestion should run it off the request
   path. A ticker map with over 1% malformed rows fails QA (blocked) rather than counting as an outage.
 - P2 (from P1 review round 13, minor): the 1x tax and 3x general size bounds are measured on 15 large filers; for

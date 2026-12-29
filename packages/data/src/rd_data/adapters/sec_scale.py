@@ -13,7 +13,7 @@ import math
 import re
 import statistics
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from datetime import date, timedelta
 
@@ -1002,39 +1002,50 @@ def _operating_above_revenue(records: list[FundamentalFact]) -> set[int]:
     return out
 
 
-#: Lines whose ratio to the same filing's total assets is stable for a filer: revenue (turnover) and capital
-#: expenditure. On 45 filers' clean data (to 2026-12-29: 2,956 revenue and 1,176 capex facts with history and a
+#: Lines whose ratio to a total of the same filing is stable for a filer, with that total: revenue, capital
+#: expenditure, R&D and SG&A against total assets; inventory against current assets; accounts payable against current
+#: liabilities; long-term debt against total liabilities. On 45 filers' clean data (to 2026-12-29: 3,712 revenue, 1,836
+#: capex, 2,082 R&D, 3,561 SG&A, 3,971 inventory, 4,336 payables and 3,399 long-term debt facts with history and a
 #: comparative) none sits within 10^TURNOVER_NEAR of a power of 10 from both its ratio history and its own comparative
-#: (TSLA's 2013 ramp, the nearest, at 10^0.73 and 10^1.18). Long-term debt and equity are left out: a debt issue or a
-#: buyback moves them 10x on both counts (AMZN 2012, BA and MCD 2016).
-_TURNOVER_LINES = (*_REVENUE_LINES, "PaymentsToAcquirePropertyPlantAndEquipment")
+#: (TSLA's 2013 revenue ramp, the nearest, at 10^0.73 and 10^1.18). Left out, as genuine data reaches the window:
+#: operating cash flow, income tax and equity (a swing or a buyback moves them 10x on both counts), dividends (a
+#: special dividend), and long-term debt against assets (a debt issue grows the liabilities with it, not the assets).
+_RATIO_LINES: Mapping[str, str] = {
+    **dict.fromkeys(_REVENUE_LINES, "Assets"),
+    "PaymentsToAcquirePropertyPlantAndEquipment": "Assets",
+    "ResearchAndDevelopmentExpense": "Assets",
+    "SellingGeneralAndAdministrativeExpense": "Assets",
+    "InventoryNet": "AssetsCurrent",
+    "AccountsPayableCurrent": "LiabilitiesCurrent",
+    "LongTermDebtNoncurrent": "Liabilities",
+    "LongTermDebt": "Liabilities",
+}
 TURNOVER_NEAR = 0.25
-#: Periods judged: a quarter, a half-year, nine months or a year (cash-flow lines such as capex are reported year to
-#: date), each against earlier periods of the same length.
-_QUARTER_OR_YEAR = ((80, 380),)
+#: Flow periods judged: a quarter, a half-year, nine months or a year (cash-flow lines such as capex are reported year
+#: to date), each against earlier periods of the same length. Balances are judged against earlier balances.
+_FLOW_DAYS = (80, 380)
 
 
 def _turnover_slips(records: list[FundamentalFact]) -> set[int]:
-    """A revenue or capex figure keyed 10x or a tenth on its own: its ratio to its filing's total assets sits a power
-    of 10 from that ratio in the filer's earlier periods, and the figure sits the same power from the prior-year
-    comparative its own filing prints. Growth or an acquisition moves the line and the assets together."""
-    assets: dict[tuple[str, date], float] = {}
+    """A line of _RATIO_LINES keyed 10x or a tenth on its own: its ratio to its filing's total for the same date sits a
+    power of 10 from that ratio in the filer's earlier periods, and the line sits the same power from the prior-year
+    comparative its own filing prints. Growth or an acquisition moves the line and its total together."""
+    bases = set(_RATIO_LINES.values())
+    totals: dict[tuple[str, str, date], float] = {}
+    for f in records:
+        if f.concept in bases and f.unit == "USD" and f.value > 0 and f.period_start is None:
+            totals[(f.concept, f.accession, f.period_end)] = f.value
     lines: dict[_LineKey, list[FundamentalFact]] = {}
     series: dict[tuple[str, int | None], list[tuple[date, str, float]]] = {}
     picked: list[tuple[int, float]] = []
-    for f in records:
-        if f.unit != "USD" or f.value <= 0:
-            continue
-        if f.concept == "Assets" and f.period_start is None:
-            assets[(f.accession, f.period_end)] = f.value
     for i, f in enumerate(records):
-        if f.concept not in _TURNOVER_LINES or f.unit != "USD" or f.value <= 0 or f.period_start is None:
+        base = _RATIO_LINES.get(f.concept)
+        if base is None or f.unit != "USD" or f.value <= 0:
             continue
-        days = (f.period_end - f.period_start).days
-        if not any(lo <= days <= hi for lo, hi in _QUARTER_OR_YEAR):
+        if f.period_start is not None and not _FLOW_DAYS[0] <= (f.period_end - f.period_start).days <= _FLOW_DAYS[1]:
             continue
         lines.setdefault((f.accession, f.concept, f.unit, _duration(f)), []).append(f)
-        total = assets.get((f.accession, f.period_end))
+        total = totals.get((base, f.accession, f.period_end))
         if total:
             ratio = math.log10(f.value / total)
             series.setdefault((f.concept, _duration(f)), []).append((f.period_end, f.accession, ratio))

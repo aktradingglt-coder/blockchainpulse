@@ -10,6 +10,7 @@ freshness (blocked data raises, stale data is labelled) → licence tag for the 
 from __future__ import annotations
 
 import base64
+import csv
 import hashlib
 import uuid
 from abc import ABC, abstractmethod
@@ -425,7 +426,16 @@ def _freshness_origin(parsed: ParseResult, retrieved_at: datetime, *, provider: 
 
 
 #: Exceptions a parser raises on a payload it cannot understand (wrong type, missing key, not JSON, bad number).
-MALFORMED = (ValueError, KeyError, TypeError, AttributeError, IndexError, UnicodeDecodeError, OverflowError)
+MALFORMED = (
+    ValueError,
+    KeyError,
+    TypeError,
+    AttributeError,
+    IndexError,
+    UnicodeDecodeError,
+    OverflowError,
+    csv.Error,  # a CSV field past the reader's limit (an HTML page or a runaway field in a CSV body)
+)
 
 
 def require_param(request: DataRequest, name: str, provider: str) -> ParamValue:

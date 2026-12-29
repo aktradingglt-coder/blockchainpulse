@@ -246,7 +246,9 @@ terms allow display but forbid derived data, which the three-tag model could not
   engineering ceilings, not market data shown to users; refine against EIA's *Working and Shell Storage Capacity*
   report when the host is reachable. A series mixing units is refused.
 - Kraken perpetuals: prices > 0, open interest and volume ≥ 0, funding within ±1% per hourly interval, and mark within
-  10% of index (otherwise mark, index and the funding derived from the mark are quarantined). A perpetual's 24h
+  3% of index (otherwise mark, index and the funding derived from the mark are quarantined; every one of the 211
+  recorded perpetuals is within 1.0%, and round 34 found a mark ×1.05 served under the old 10%; a slip of 2% or less
+  is not told from a premium). A perpetual's 24h
   contract volume must match its 24h quote volume (within 10^-6): × the 24h VWAP for a linear (PF_) contract, equal
   for an inverse (PI_) one, whose contract is worth one quote unit; both hold to float precision on every ticker of
   the recording; else the volume is quarantined (P1 review rounds 24–25). A requested symbol the exchange did not
@@ -343,7 +345,10 @@ key shows the source as down.
 Responses above 64 MB are refused without buffering, and one call waits at most 60 s in total between retries
 (a longer `Retry-After` is reported as `RateLimited` with the hint, for the caller or scheduler to honour).
 **Reason.** P1 review round 3 showed a multi-call provider could never recover once its circuit opened (the second
-call met the taken probe), and that `Retry-After` × retries could stall a fetch for minutes.
+call met the taken probe), and that `Retry-After` × retries could stall a fetch for minutes. A parser error is a
+typed `ProviderDown` counted on the breaker for every error class a body can raise: round 33 found a `RecursionError`
+from deeply nested JSON (D-037) and round 34 a `csv.Error` from a field past the CSV reader's limit (a 200 KB HTML
+page where Treasury's CSV should be) escaping untyped; both are now in the malformed set.
 
 ### D-035 · 2026-10-21 · QA always sees at least 30 points of history
 **Decision.** Every series adapter fetches at least `QA_CONTEXT` = 30 points (bars, weeks, days) whatever window was
@@ -564,7 +569,8 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
    liabilities; cash, inventory and receivables of current assets; payables of current liabilities; cost of revenue of
    costs and expenses): one of the two slipped. No clean part exceeds its total by more than 6% (MMM's Q3-2022 cost
    of revenue over its costs and expenses; one BAC 2008 total of assets tagged 0) and genuine shares reach 0.84, so a
-   decimal slip in either lands far past the bound. History blames one, else both are held; a held total takes the
+   decimal slip of a large part lands far past the bound; a part under a fifth of its total ×10 does not (round 34:
+   59% of clean inventory and 41% of payables sit below 0.2 of their totals), and rule 11a judges those. History blames one, else both are held; a held total takes the
    twin it equals (assets, liabilities and equity) with it, as no identity sees two totals slipped together where
    neither has parts tagged that close. Whichever check holds one twin, the other, equal to it and more than 10^0.5
    from its own history, is held too.
@@ -626,19 +632,22 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     the diluted and the combined basic-and-diluted weighted share counts, the cover page's shares outstanding, and
     dividends declared and paid per share (82 concepts): none is negative in 41,000+ facts of 45 filers (data to
     2026-12-29). The list had named "share counts" but held only shares outstanding and the basic weighted count.
-11a. *Revenue and capex against assets* (round 33). Revenue or capital expenditure keyed 10x or a tenth on its own,
-    in no relation that could repair it, is held when its ratio to its filing's total assets sits a power of 10 (within
-    10^0.25) from that ratio in the filer's earlier periods of the same length (a quarter to a year; capex is reported
-    year to date) and it sits the same power from the prior-year figure its own filing prints: growth or an
-    acquisition moves the line and the assets together. On the 45 filers' clean data (3,712 revenue and 1,836 capex
-    facts) no fact meets both within 10^0.3 but one (TSLA's 2013 ramp at 10^0.73 and 10^1.18, outside 10^0.25).
-    Through the adapter it holds two genuine TSLA 2012 revenue facts (its sales ramp, in a 2013 filing) and nothing
-    else on clean data. A slipped capex is still served where the filer's genuine capex ratio is rising fast (MSFT,
-    GOOGL, ORCL's AI build-out moved it 10^0.6 in a year, so a slip lands past 10^1.25); widening the window to reach
-    them would hold ORCL's genuine 2025–26 capex. Long-term debt and
-    equity are not judged this way: a debt issue or a buyback moves them 10x on both counts (AMZN 2012, BA and MCD
-    2016), and dividends per share have no balance to anchor them (a special dividend is 10x the regular one), so a
-    slip of one of those lines alone is still not caught.
+11a. *Lines against their totals* (round 33, widened in round 34). A line keyed 10x or a tenth on its own, in no
+    relation that could repair it, is held when its ratio to a total of its own filing for the same date sits a power
+    of 10 (within 10^0.25) from that ratio in the filer's earlier periods of the same length (a quarter to a year for
+    flows, as capex is reported year to date; earlier dates for balances) and it sits the same power from the
+    prior-year figure its own filing prints: growth or an acquisition moves the line and its total together. The lines
+    and totals: revenue, capex, R&D and SG&A against total assets; inventory against current assets; accounts payable
+    against current liabilities; long-term debt against total liabilities. On the 45 filers' clean data (3,712
+    revenue, 1,836 capex, 2,082 R&D, 3,561 SG&A, 3,971 inventory, 4,336 payables and 3,399 long-term debt facts) no
+    fact meets both within 10^0.25 (TSLA's 2013 revenue ramp, the nearest, at 10^0.73 and 10^1.18; JNJ's 2025 R&D
+    at 10^0.3); inventory, payables and long-term debt reach neither within 10^0.4. Through the adapter, on revenue
+    and capex, it holds two genuine TSLA 2012 revenue facts (its sales ramp, in a 2013 filing) and nothing else on
+    clean data. A slipped capex is still served where the filer's genuine capex ratio rises fast (MSFT, GOOGL, ORCL's
+    AI build-out moved it 10^0.6 in a year, so a slip lands past 10^1.25); widening the window to reach them would
+    hold ORCL's genuine 2025–26 capex. Not judged this way, as genuine data reaches the window on both counts:
+    operating cash flow, income tax and equity (a swing or a buyback: BA and MCD 2016), dividends (a special
+    dividend is 10x the regular one), and long-term debt against assets rather than liabilities (AMZN 2012).
 11. *Shifted columns.* A filing's column for one date is held whole when at least 10 of its currency facts can be
     compared with the same periods in other filings, their neighbouring periods, or (a line no other filing reports)
     the filing's own other periods within 400 days, and the column sits a power of 1000 from them (median within

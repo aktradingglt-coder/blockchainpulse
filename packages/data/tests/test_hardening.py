@@ -5265,3 +5265,60 @@ def test_revenue_or_capex_keyed_off_against_its_assets_ratio_is_held(
         (concept, 2026, "k2026")
     }
     assert not sec_scale._turnover_slips(facts(1.0))
+
+
+# ------------------------------------------------------------------------------------- review round 34 (P1)
+
+
+@pytest.mark.parametrize(
+    ("line", "total"),
+    [("InventoryNet", "AssetsCurrent"), ("AccountsPayableCurrent", "LiabilitiesCurrent"),
+     ("LongTermDebtNoncurrent", "Liabilities")],
+)  # fmt: skip
+@pytest.mark.parametrize("factor", [10.0, 0.1])
+def test_a_balance_line_keyed_off_against_its_total_is_held(line: str, total: str, factor: float) -> None:
+    """Inventory, payables or long-term debt x10 or a tenth on its own (a small part of its total, so the part bound
+    cannot see it): its ratio to the filing's total sits a power of 10 from that ratio in earlier years, and it sits
+    that power from the prior year-end printed beside it. It is held; unslipped, nothing is."""
+
+    def facts(slip: float) -> list[FundamentalFact]:
+        out = []
+        for y in range(2020, 2027):
+            for year in (y - 1, y):
+                if year < 2020:
+                    continue
+                grow = 1.05 ** (year - 2020)
+                value = 4_127e6 * grow * (slip if (y, year) == (2026, 2026) else 1.0)
+                for concept, amount in ((line, value), (total, 52_381e6 * grow)):
+                    out.append(FundamentalFact(
+                        cik="0000000001", concept=concept, taxonomy="us-gaap", unit="USD", value=amount,
+                        period_end=date(year, 12, 31), form="10-K", filed=date(y + 1, 2, 20), accession=f"k{y}",
+                    ))  # fmt: skip
+        return out
+
+    records = facts(factor)
+    held = sec_scale._turnover_slips(records)
+    assert {(records[i].concept, records[i].period_end.year, records[i].accession) for i in held} == {
+        (line, 2026, "k2026")
+    }
+    assert not sec_scale._turnover_slips(facts(1.0))
+
+
+async def test_a_csv_field_past_the_reader_limit_is_a_typed_outage(ctx_factory: Any) -> None:
+    """A 200 KB single-line page where the Treasury CSV should be: the csv reader's field limit error is mapped to a
+    typed ProviderDown (counted on the breaker), not left to escape fetch untyped."""
+    ctx, _ = ctx_factory(lambda _r: httpx.Response(200, content=b"<html>" + b"x" * 200_000 + b"</html>"))
+    adapter = TreasuryAdapter(ctx)
+    try:
+        with pytest.raises(ProviderDown, match="malformed"):
+            await adapter.fetch(DataRequest(kind=RequestKind.TREASURY_CURVE, params={"year": 2026}))
+    finally:
+        await adapter.aclose()
+
+
+async def test_a_mark_five_percent_off_its_index_is_held() -> None:
+    """Every recorded perpetual's mark is within 1% of its index: a mark x1.05 (its funding moved with it) is held with
+    what is derived from it."""
+    resp = await _derivatives(lambda t: _scale(t, 1.05, "markPrice", "fundingRate"))
+    shown = {m.metric for m in resp.records if isinstance(m, CryptoDerivativeMetric) and m.symbol == "BTC/USD:USD"}
+    assert "mark_price" not in shown
