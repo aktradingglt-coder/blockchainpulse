@@ -2153,14 +2153,31 @@ def _off_history(neighbours: _Neighbours, records: list[FundamentalFact], facts:
 
 
 def _systems(instances: list[_Instance]) -> list[list[_Instance]]:
-    """Group relations that share facts."""
-    systems: list[list[_Instance]] = []
-    for inst in instances:
-        facts = {k for k, _ in inst}
-        joined = [s for s in systems if any(facts & {k for k, _ in other} for other in s)]
-        merged = [inst, *(other for s in joined for other in s)]
-        systems = [s for s in systems if s not in joined] + [merged]
-    return systems
+    """Group relations that share facts. Each relation joins every system holding one of its facts: the merged system
+    lists it first, then those systems' relations in the order the systems were formed, and goes last; the order is
+    the one a scan of every system per relation gives, found through a map from fact to system instead (that scan was
+    quadratic: half of a large filer's parse)."""
+    systems: dict[int, list[_Instance]] = {}  # by id; ids grow, so id order is formation order
+    parent: dict[int, int] = {}
+    owner: dict[int, int] = {}  # fact -> a system id it was in (follow parent to the current one)
+
+    def current(sid: int) -> int:
+        root = sid
+        while parent[root] != root:
+            root = parent[root]
+        while parent[sid] != root:
+            parent[sid], sid = root, parent[sid]
+        return root
+
+    for sid, inst in enumerate(instances):
+        joined = sorted({current(owner[k]) for k, _ in inst if k in owner})
+        systems[sid] = [inst, *(other for j in joined for other in systems.pop(j))]
+        parent[sid] = sid
+        for j in joined:
+            parent[j] = sid
+        for k, _ in inst:
+            owner[k] = sid
+    return list(systems.values())
 
 
 def _repair(
@@ -2236,11 +2253,12 @@ def _larger_side(
     slipped side sits the step from its history (round 36: HD's operating, investing and financing cash flows x10
     with the change in cash genuine were served). The slipped side is held when it is the only such side."""
     found: list[set[int]] = []
-    for size in range(1, len(terms)):
+    # only sizes whose other side is larger and at most MAX_GROUP_IN_LARGE_SYSTEM: size < n - size <= that bound
+    # (enumerating every size and skipping the rest is exponential in a large system's terms)
+    n = len(terms)
+    for size in range(max(1, n - MAX_GROUP_IN_LARGE_SYSTEM), (n - 1) // 2 + 1):
         for group in itertools.combinations(terms, size):
             rest = [k for k in terms if k not in group]
-            if len(rest) <= size or len(rest) > MAX_GROUP_IN_LARGE_SYSTEM:
-                continue
             for factor, _ in factors:
                 if _all_off_by(neighbours, records, group, factor) or not _all_off_by(
                     neighbours, records, rest, factor

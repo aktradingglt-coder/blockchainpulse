@@ -5632,3 +5632,19 @@ def test_cash_flow_totals_slipped_beside_a_change_in_cash_tagged_before_exchange
     records = _seeded({**rows, **_genuine_lines()}, seeded, factor, _YEARS, instants=False)
     held, _ = sec_scale.scale_errors(records)
     assert {records[i].concept for i in held if records[i].period_end.year == 2025} >= seeded
+
+
+def test_the_larger_side_search_stays_bounded_in_a_large_relation_system() -> None:
+    """Round 37: the larger-side search walked every subset of a system's terms before skipping all but those whose
+    held side has at most MAX_GROUP_IN_LARGE_SYSTEM terms, so one large system of a real filer ran for hours. A
+    system with more terms than any such split allows is now left at once; no record or relation is read."""
+    held = sec_scale._larger_side(
+        [],
+        system=[],
+        broken=[],
+        neighbours=sec_scale._Neighbours([], [], {}),
+        terms=list(range(40)),
+        factors=sec_scale.DECIMAL_RESCALES,
+        explained=set(),
+    )
+    assert held == set()
