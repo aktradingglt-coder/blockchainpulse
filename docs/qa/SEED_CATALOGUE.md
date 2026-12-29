@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–40 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–41 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -175,6 +175,9 @@ its outcome.
 | Synthetic: the newest 10-K's revenue relabelled EUR, JPY or shares, its comparative left in USD. The unit check judged the concept across filings, and the filing still reported it in USD, so it was served; of 552,004 genuine concept-filing pairs none carries a current-period cell only in another currency. A euro debt face amount at a comparative date and an award term in years ('pure') are served. | `test_the_current_cell_alone_relabelled_out_of_the_reporting_currency_is_held` (`test_hardening.py`) |
 | Synthetic: a first-quarter 10-Q whose quarter flows equal the last 10-Q's (MSFT's April quarter re-served as September's, 71 of 74 lines; NKE and CSCO in part). Its previous original filing is the 10-K, with no quarter flows, so nothing compared them; against the last 10-Q the largest genuine share is 0.333 (2,174 10-Qs). | `test_a_first_quarter_carried_from_the_last_ten_q_is_held` (`test_hardening.py`) |
 | A facts map sent as a list read as "no facts" (not found), and a concept whose units were null or a list was dropped without a word (META served without revenue). Every genuine body has a facts map and every concept a units map: the first is a malformed payload (an outage), the others malformed rows. | `test_company_facts_of_the_wrong_shape_are_refused` (`test_hardening.py`) |
+| Synthetic: the newest revenue x10 with its start removed (a flow reported at a date), or equity x10 given a start (a balance over a period). Each check pairs a fact with others of its kind, so both were served fresh (AAPL, MSFT, AMZN, WMT, KO, JNJ), the revenue beside its genuine cell; no genuine headline fact of 45 filers has the other period type. | `test_a_headline_line_given_the_other_period_type_is_held` (`test_hardening.py`) |
+| Synthetic: the newest net income x10 with its start moved a day or five, a period no other line reports beside the filing's own year (MSFT, AMZN, KO quarter net income, diluted EPS, served fresh). A headline period of its own a quarter from the filing's periods (ORCL's fourth-quarter revenue in its 10-K) is served. | `test_a_headline_cell_whose_start_moved_a_few_days_is_held` (`test_hardening.py`) |
+| Synthetic: the newest 10-K's revenue x10 moved to RevenueFromContractWithCustomerExcludingAssessedTax, its comparative left under Revenues (AAPL, MSFT served at ten times). No genuine original filing of 45 filers carries a headline flow's current cell alone under one tag and the comparatives under another. | `test_current_revenue_moved_to_another_revenue_tag_is_held` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 

@@ -295,7 +295,8 @@ class SecEdgarAdapter(BaseAdapter):
             raise NotFound(f"sec: none of the requested concepts for CIK {cik}", provider=self.name)
         records.sort(key=lambda f: (f.filed, f.concept, f.period_end, f.unit, f.accession))
         # one filing reports a fact once: a second value for the same concept, unit, period and filing (whatever its
-        # frame) is refused (none in 1.31 million facts of 45 filers, identical or not)
+        # frame) is refused (none in 1.31 million facts of 45 filers, identical or not); a copy given the other period
+        # type is another period, held by the period-type check (D-036 11l)
         keys = [(f.taxonomy, f.concept, f.unit, f.period_start, f.period_end, f.accession) for f in records]
         # The checks run on every concept the company reports (total assets, identity parts and relation peers are the
         # evidence); a `concepts` filter only narrows what is returned and reported.

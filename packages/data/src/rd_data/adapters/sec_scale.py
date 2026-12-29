@@ -12,7 +12,7 @@ import itertools
 import math
 import re
 import statistics
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from datetime import date, timedelta
@@ -936,8 +936,7 @@ def scale_errors(records: list[FundamentalFact]) -> tuple[set[int], set[int]]:
     held |= _copied_columns(records)
     held |= _split_filings(records)
     held |= _unit_slips(records)
-    held |= _relabelled_cells(records)
-    held |= _shifted_ends(records)
+    held |= _disguised_cells(records)
     held |= _relabelled_periods(records)
     held |= _unpaired_lengths(records)
     held |= _statement_shifts(records, neighbours, held)
@@ -1240,6 +1239,18 @@ def _unit_slips(records: list[FundamentalFact]) -> set[int]:
     }
 
 
+def _disguised_cells(records: list[FundamentalFact]) -> set[int]:
+    """Headline cells moved out of reach of the checks that pair a fact with its column: relabelled into another unit,
+    dated a few days off, given the other period type, a period of their own, or another tag (D-036 11d, 11k-11n)."""
+    return (
+        _relabelled_cells(records)
+        | _shifted_ends(records)
+        | _wrong_period_kind(records)
+        | _lonely_periods(records)
+        | _moved_tags(records)
+    )
+
+
 def _relabelled_cells(records: list[FundamentalFact]) -> set[int]:
     """A fact at its filing's current period end in a unit other than the filing's reporting currency (its current
     column's most common), whose concept the same filing reports in that currency for other periods but not for this
@@ -1292,11 +1303,11 @@ SHIFTED_END_DAYS = 60
 
 
 def _shifted_ends(records: list[FundamentalFact]) -> set[int]:
-    """A headline fact (_is_headline) of an original 10-Q or 10-K whose period ends 1 to
-    SHIFTED_END_DAYS days off the end of its filing's current column: its date moved a day hid a slipped value from
-    every check that pairs it with the column (round 40: AAPL's revenue x10 dated a day early and MSFT's net income
-    x10 were served fresh). Of 109,868 genuine headline facts of original filings of 45 filers none is dated so; a
-    genuine period of its own ends 80 days or more away."""
+    """A headline fact (_is_headline) of an original 10-Q or 10-K whose period ends 1 to SHIFTED_END_DAYS days off
+    the end of its filing's current column: its end date moved a day hid a slipped value from every check that pairs
+    it with the column (round 40: AAPL's revenue x10 dated a day early and MSFT's net income x10 were served fresh; a
+    moved start is _lonely_periods'). Of 109,868 genuine headline facts of original filings of 45 filers none is
+    dated so; a genuine period of its own ends 80 days or more away."""
     columns = current_columns(records)
     end = {acc: records[idx[0]].period_end for acc, idx in columns.items() if records[idx[0]].form in ("10-Q", "10-K")}
     return {
@@ -1306,6 +1317,98 @@ def _shifted_ends(records: list[FundamentalFact]) -> set[int]:
         and _is_headline(f.concept)
         and 0 < abs((f.period_end - end[f.accession]).days) <= SHIFTED_END_DAYS
     }
+
+
+#: The headline lines reported at a date: every other headline line is reported over a period.
+_HEADLINE_BALANCES = frozenset(
+    {
+        "Assets",
+        "AssetsCurrent",
+        "Liabilities",
+        "LiabilitiesCurrent",
+        "LiabilitiesAndStockholdersEquity",
+        "StockholdersEquity",
+        "CashAndCashEquivalentsAtCarryingValue",
+        "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+    }
+)
+
+
+def _wrong_period_kind(records: list[FundamentalFact]) -> set[int]:
+    """A headline flow reported at a date, or a headline balance over a period: the period type changed hid a slipped
+    or flipped value from every check, which pairs a fact with others of its own kind (round 41: AAPL's revenue x10
+    with no start, AAPL's equity x10 with one, were served fresh, the revenue beside its genuine duration cell). Of
+    the 175,695 genuine headline facts of the 10-K and 10-Q filings of 45 filers, amendments included, none is."""
+    return {
+        i
+        for i, f in enumerate(records)
+        if _is_headline(f.concept) and (f.period_start is None) == (f.concept not in _HEADLINE_BALANCES)
+    }
+
+
+#: Days (start and end offsets added) within which a headline period of its own lies beside a filing's own period.
+LONELY_PERIOD_DAYS = 40
+#: Lines that make a period one of the filing's own.
+LONELY_PERIOD_LINES = 3
+
+
+def _lonely_periods(records: list[FundamentalFact]) -> set[int]:
+    """A headline flow whose period no other line of its filing reports, within LONELY_PERIOD_DAYS of a period that at
+    least LONELY_PERIOD_LINES lines report: its start or end moved a few days, which took a slipped value out of
+    every check that pairs it with its period (round 41: MSFT's quarter net income x10 with its start a day late,
+    and AMZN's and KO's, diluted EPS x10 at AAPL, MSFT and AMZN, were served fresh). Of the 10-K and 10-Q filings of
+    45 filers, amendments included, no genuine headline fact is so; a genuine period of its own (ORCL's fourth
+    quarter revenue in its 10-K) lies a quarter or more from the filing's periods."""
+    lines: dict[tuple[str, date | None, date], set[str]] = defaultdict(set)
+    for f in records:
+        lines[(f.accession, f.period_start, f.period_end)].add(f.concept)
+    busy: dict[str, list[tuple[date, date]]] = defaultdict(list)
+    for (acc, start, end), concepts in lines.items():
+        if start is not None and len(concepts) >= LONELY_PERIOD_LINES:
+            busy[acc].append((start, end))
+    out: set[int] = set()
+    for i, f in enumerate(records):
+        start = f.period_start
+        if start is None or not _is_headline(f.concept) or len(lines[(f.accession, start, f.period_end)]) > 1:
+            continue
+        if any(
+            0 < abs((s - start).days) + abs((e - f.period_end).days) <= LONELY_PERIOD_DAYS for s, e in busy[f.accession]
+        ):
+            out.add(i)
+    return out
+
+
+def _moved_tags(records: list[FundamentalFact]) -> set[int]:
+    """In an original 10-Q or 10-K, the current cells of a headline flow with no comparative a year earlier, while
+    another headline flow of the same unit and length has comparatives but no current cell: the current figures
+    moved to another tag (round 41: AAPL's and MSFT's revenue x10 moved from the contract-revenue tag to Revenues
+    were served, the comparatives left behind). Of 2,795 genuine original filings of 45 filers none is so."""
+    columns = current_columns(records)
+    end = {acc: records[idx[0]].period_end for acc, idx in columns.items() if records[idx[0]].form in ("10-Q", "10-K")}
+    seen: dict[tuple[str, str, str, int], list[bool]] = defaultdict(lambda: [False, False])
+    cells: dict[tuple[str, str, str, int], list[int]] = defaultdict(list)
+    for i, f in enumerate(records):
+        if f.accession not in end or f.period_start is None or not _is_headline(f.concept):
+            continue
+        if f.concept in _HEADLINE_BALANCES:
+            continue
+        key = (f.accession, f.concept, f.unit, round((f.period_end - f.period_start).days / 91))
+        gap = (end[f.accession] - f.period_end).days
+        if gap == 0:
+            seen[key][0] = True
+            cells[key].append(i)
+        elif abs(gap - 365) <= PAIRED_TOLERANCE_DAYS:
+            seen[key][1] = True
+    groups: dict[tuple[str, str, int], list[tuple[str, bool, bool]]] = defaultdict(list)
+    for (acc, concept, unit, length), (current, comparative) in seen.items():
+        groups[(acc, unit, length)].append((concept, current, comparative))
+    out: set[int] = set()
+    for (acc, unit, length), members in groups.items():
+        if any(comparative and not current for _, current, comparative in members):
+            for concept, current, comparative in members:
+                if current and not comparative:
+                    out.update(cells[(acc, concept, unit, length)])
+    return out
 
 
 RELABELLED_TOLERANCE = 0.01

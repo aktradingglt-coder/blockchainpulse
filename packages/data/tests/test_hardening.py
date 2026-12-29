@@ -6188,3 +6188,62 @@ async def test_company_facts_of_the_wrong_shape_are_refused(shape: str) -> None:
     error = ProviderDown if shape == "facts list" else DataQualityError
     with pytest.raises(error, match="malformed" if shape == "facts list" else "schema"):
         await _replay(SecEdgarAdapter, request, {0: _json_edit(seed)})
+
+
+# ------------------------------------------------------------------------------------- review round 41 (P1)
+
+
+def _statement(accession: str = "a") -> list[FundamentalFact]:
+    """Synthetic: a 10-K of six flows and three balances for 2024 and 2025."""
+    rows = [
+        (c, y, 1e9 * (k + 1) + y)
+        for k, c in enumerate(("Revenues", "NetIncomeLoss", "Line2", "Line3"))
+        for y in (2024, 2025)
+    ]
+    rows += [
+        (c, -y, 5e9 * (k + 1) + y)
+        for k, c in enumerate(("Assets", "StockholdersEquity", "Line5"))
+        for y in (2024, 2025)
+    ]
+    return _filing(rows, accession=accession)  # fmt: skip
+
+
+@pytest.mark.parametrize("concept", ["Revenues", "StockholdersEquity"])
+def test_a_headline_line_given_the_other_period_type_is_held(concept: str) -> None:
+    """Synthetic: the newest revenue x10 with its start removed (a flow reported at a date), or equity x10 given a start
+    (a balance over a period). Each check pairs a fact with others of its kind, so both were served fresh (AAPL, MSFT,
+    AMZN, WMT, KO, JNJ), the revenue beside its genuine cell; no genuine headline fact of 45 filers has the other
+    period type."""
+    records = _statement()
+    assert not sec_scale._wrong_period_kind(records)
+    cell = next(f for f in records if f.concept == concept and f.period_end.year == 2025)
+    object.__setattr__(cell, "value", cell.value * 10)
+    object.__setattr__(cell, "period_start", None if concept == "Revenues" else date(2025, 1, 1))
+    assert [records[i] for i in sec_scale._wrong_period_kind(records)] == [cell]
+
+
+@pytest.mark.parametrize("days", [1, -1, 5])
+def test_a_headline_cell_whose_start_moved_a_few_days_is_held(days: int) -> None:
+    """Synthetic: the newest net income x10 with its start moved a day or five, a period no other line reports beside
+    the filing's own year (MSFT, AMZN, KO quarter net income, diluted EPS, served fresh). A headline period of its own
+    a quarter from the filing's periods (ORCL's fourth-quarter revenue in its 10-K) is served."""
+    records = _statement()
+    fourth = _filing([("Revenues", 2025, 3e8)])
+    object.__setattr__(fourth[0], "period_start", date(2025, 10, 1))
+    assert not sec_scale._lonely_periods([*records, *fourth])
+    cell = next(f for f in records if f.concept == "NetIncomeLoss" and f.period_end.year == 2025)
+    object.__setattr__(cell, "value", cell.value * 10)
+    object.__setattr__(cell, "period_start", date(2025, 1, 1) + timedelta(days=days))
+    assert [records[i] for i in sec_scale._lonely_periods(records)] == [cell]
+
+
+def test_current_revenue_moved_to_another_revenue_tag_is_held() -> None:
+    """Synthetic: the newest 10-K's revenue x10 moved to RevenueFromContractWithCustomerExcludingAssessedTax, its
+    comparative left under Revenues (AAPL, MSFT served at ten times). No genuine original filing of 45 filers carries
+    a headline flow's current cell alone under one tag and the comparatives under another."""
+    records = _statement()
+    assert not sec_scale._moved_tags(records)
+    cell = next(f for f in records if f.concept == "Revenues" and f.period_end.year == 2025)
+    object.__setattr__(cell, "concept", "RevenueFromContractWithCustomerExcludingAssessedTax")
+    object.__setattr__(cell, "value", cell.value * 10)
+    assert [records[i] for i in sec_scale._moved_tags(records)] == [cell]

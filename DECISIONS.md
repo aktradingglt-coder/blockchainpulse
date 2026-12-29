@@ -735,9 +735,22 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
 11k. *Dates moved a few days* (round 40). A headline fact (the NEVER_ZERO totals but the share count, the paired
     flows, EPS, every NetCashProvidedByUsedIn* total) of an original 10-Q or 10-K whose period ends 1 to 60 days off
     its filing's current column is held: the date moved hid a slipped value from every check that pairs it with its
-    column (AAPL's revenue x10 dated a day early, MSFT's net income x10, served fresh). Of 109,868 genuine headline
+    column (AAPL's revenue x10 dated a day early, MSFT's net income x10, served fresh; a moved start is 11m). Of 109,868 genuine headline
     facts of original filings of 45 filers none ends 1 to 79 days off (PEP's 12-week quarters, 80 to 84); TSLA's 2021
     share count, cover-dated a day before its year, is why the share count is left out.
+11l. *Period type changed* (round 41). A headline flow reported at a date, or a headline balance over a period,
+    is held: every check pairs a fact with others of its kind, so a slipped value with its period type changed was
+    served (AAPL's revenue x10 with no start, AAPL's equity x10 with one, the revenue beside its genuine cell). Of
+    the 175,695 genuine headline facts of the 10-K and 10-Q filings of 45 filers, amendments included, none is.
+11m. *A period of its own* (round 41). A headline flow whose period no other line of its filing reports, within 40
+    days (start and end offsets added) of a period at least three lines report, is held: its start or end moved a
+    few days (MSFT's, AMZN's and KO's quarter net income x10 with the start a day off, diluted EPS x10, served
+    fresh). No genuine headline fact of the 10-K and 10-Q filings of 45 filers is so; genuine periods of their own
+    (ORCL's fourth-quarter revenue in its 10-K) lie a quarter or more from the filing's periods.
+11n. *Current figures moved to another tag* (round 41). In an original 10-Q or 10-K, the current cells of a headline
+    flow with no comparative a year earlier, while another headline flow of the same unit and length has comparatives
+    but no current cell, are held (AAPL's and MSFT's revenue x10 moved to Revenues, served). None of 2,795 genuine
+    original filings of 45 filers is so.
 11i. *Headlines at zero* (round 39). A 0 has no logarithm, so the scale and relation checks skipped it: revenue,
     net income, operating income, assets, cash or equity set to 0 in a newest filing were served fresh. The headline
     totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, share
