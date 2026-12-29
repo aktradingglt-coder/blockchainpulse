@@ -22,7 +22,7 @@ import pytest
 
 from rd_core.clock import FixedClock
 from rd_core.settings import Settings
-from rd_data.adapters import sec_edgar, sec_scale
+from rd_data.adapters import cftc, sec_edgar, sec_scale
 from rd_data.adapters.base import AdapterContext, BaseAdapter, DataRequest, DataResponse, RequestKind
 from rd_data.adapters.cftc import FIELDS, CftcAdapter, check_changes
 from rd_data.adapters.eia import EiaAdapter
@@ -5740,10 +5740,14 @@ def test_a_filing_dated_back_onto_the_previous_filings_period_is_held_unless_it_
     assert not sec_scale._copied_columns(q2 + refiled)
 
 
-@pytest.mark.parametrize("days", [1, 2])
+@pytest.mark.parametrize("days", [-1, 1, 2])
 async def test_a_cot_week_dated_off_its_tuesday_fails_the_schema(days: int) -> None:
-    """The newest week dated the Wednesday or Thursday after its Tuesday: of 360 recorded rows 354 are Tuesdays and 6
-    the Monday before a Tuesday holiday, so the row is malformed (it was served as of that day)."""
+    """The newest week dated the Monday before its Tuesday (no holiday), or the Wednesday or Thursday after it: of 360
+    recorded rows 354 are Tuesdays and 6 the Monday before Veterans Day, so the row is malformed (it was served as of
+    that day). A Monday before a Tuesday federal holiday stands."""
+    assert cftc._report_day("2025-11-10") == date(2025, 11, 10)
+    with pytest.raises(ValueError, match="not a Tuesday"):
+        cftc._report_day("2025-11-17")
     request = _plan(CftcAdapter, RequestKind.COT, report_type="legacy", futures_only=None)
 
     def moved(body: str) -> str:

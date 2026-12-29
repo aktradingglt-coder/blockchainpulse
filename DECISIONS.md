@@ -304,7 +304,9 @@ terms allow display but forbid derived data, which the three-tag model could not
   (`pct_of_oi_noncomm_spread`, `change_in_noncomm_spead_all`), and on the recorded rows all 960 spreading shares are
   within 0.05 point and all 944 spreading changes within 1 contract. A row dated other than a Tuesday, or the Monday
   before a Tuesday holiday, is malformed (round 37: the newest week dated a Wednesday or Thursday was served as of
-  that day); of the 360 recorded rows, 354 are Tuesdays and 6 Monday 2025-11-10, the day before Veterans Day.
+  that day); of the 360 recorded rows, 354 are Tuesdays and 6 Monday 2025-11-10, the day before Veterans Day. A
+  Monday stands only before a fixed-date federal holiday (1 Jan, 19 Jun, 4 Jul, 11 Nov, 25 Dec), the only ones that
+  can fall on a Tuesday.
 - Kraken tickers CCXT cannot parse (round 37: one markPrice "NaN" or "Infinity" made CCXT's funding parse raise for
   every ticker, an outage on the breaker) are set aside one by one as rejected rows, a typed schema refusal like any
   malformed ticker. SEC company facts take JSON numbers only (round 37: "1_000" and " 42 " were read by float()), and

@@ -239,8 +239,18 @@ def check_changes(days: list[date], changes: list[dict[str, tuple[float, float |
 
 #: Positions are taken as of Tuesday, or the Monday when that Tuesday is a federal holiday: of 360 recorded rows, 354
 #: are Tuesdays and 6 Monday 2025-11-10 (Veterans Day fell on the Tuesday). A row dated another day is malformed (round
-#: 37: the newest week dated a Wednesday or Thursday was served as of that day).
-REPORT_WEEKDAYS = (0, 1)
+#: 37: the newest week dated a Wednesday or Thursday was served as of that day). Only fixed-date federal holidays can
+#: fall on a Tuesday (the others are Mondays or a Thursday), so a Monday stands only before one of these (month, day).
+TUESDAY_HOLIDAYS = frozenset({(1, 1), (6, 19), (7, 4), (11, 11), (12, 25)})
+
+
+def _report_day(text: str) -> date:
+    """A COT report date: a Tuesday, or a Monday before a Tuesday federal holiday."""
+    day = date.fromisoformat(text)
+    after = day + timedelta(days=1)
+    if day.weekday() == 1 or (day.weekday() == 0 and (after.month, after.day) in TUESDAY_HOLIDAYS):
+        return day
+    raise ValueError(f"report date {text} is not a Tuesday (or the Monday before a Tuesday holiday)")
 
 
 class CftcAdapter(BaseAdapter):
@@ -400,8 +410,7 @@ class CftcAdapter(BaseAdapter):
                 raise ValueError(f"{category} spreading disagrees with its printed share of open interest")
             categories[category] = PositionCounts(long=long_v, short=short_v, spreading=spread_v)
         report_date = str(row["report_date_as_yyyy_mm_dd"])[:10]
-        if date.fromisoformat(report_date).weekday() not in REPORT_WEEKDAYS:
-            raise ValueError(f"report date {report_date} is not a Tuesday (or the Monday before a Tuesday holiday)")
+        _report_day(report_date)
         return PositioningReport(
             market_code=str(row["cftc_contract_market_code"]),
             market_name=str(row.get("market_and_exchange_names") or row.get("contract_market_name") or ""),

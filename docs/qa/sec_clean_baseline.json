@@ -1,7 +1,7 @@
 {
  "data": "SEC company facts fetched from data.sec.gov on 2026-12-29 (User-Agent 'ResearchDesk calibration contact@example.com')",
  "clock": "2026-12-29T12:00:00Z",
- "code": "cd246c4",
+ "code": "6ac9296",
  "filers": {
   "mi_0000012927.json": {
    "set": "out_of_sample",

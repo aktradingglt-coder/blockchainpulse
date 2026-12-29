@@ -1323,7 +1323,7 @@ def _previous_originals(records: list[FundamentalFact], columns: dict[str, list[
 def _dated_back(
     records: list[FundamentalFact], idx: list[int], before: str, carried: Callable[[int, str], float | None]
 ) -> bool:
-    """A column ending too soon after the previous original filing's (or before it) that does not re-file its figures."""
+    """A column ending too soon after the previous original filing's (or before it) that does not re-file it."""
     prior = [(i, v) for i in idx if (v := carried(i, before)) is not None]
     same = sum(records[i].value == v for i, v in prior)
     return not prior or same < REFILED_SHARE * len(prior)
