@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–39 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–40 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -150,7 +150,7 @@ its outcome.
 | A fact valued true (served as 1.0 before) or an integer past a float's range (an untyped overflow before): the row fails the schema, a typed refusal like any malformed row, never a number served or an outage. | `test_a_company_fact_that_is_no_number_fails_the_schema` (`test_hardening.py`) |
 | A 10-Q reporting on a period that ends after it was filed, or an 8-K on an event after it (on the recorded list 10-Q and 10-K periods end 32 to 37 days before filing and no 8-K reports a later date): the row fails the schema. A proxy statement may report a later meeting date and keeps the wide bound. | `test_a_filings_list_report_date_after_its_filing_is_rejected` (`test_hardening.py`) |
 | A stale filer's last 10-Q relabelled 10-Q/A and re-dated: amendments restate periods already reported, so only original filings date the response; amendments date it only when nothing else is shown. | `test_an_amendment_does_not_make_old_figures_current` (`test_hardening.py`) |
-| Net income relabelled EUR, or revenue relabelled shares, in the newest filing of a filer that reported them in USD in every earlier filing: held. A euro line beside its dollar total in the same filing is not. | `test_a_fact_relabelled_out_of_the_reporting_currency_is_held` (`test_hardening.py`) |
+| Net income relabelled EUR, or revenue relabelled shares, in every period of the newest filing of a filer that reported them in USD in every earlier filing: held. A euro line beside its dollar total in the same filing is not. (The current cell relabelled alone, its comparatives left in USD, is held by _relabelled_cells.) | `test_a_fact_relabelled_out_of_the_reporting_currency_is_held` (`test_hardening.py`) |
 | Synthetic: a third quarter's revenue re-labelled April to September in its 10-Q. Nine months less the first quarter gives the six months; the relabelled figure is a quarter's, so it is held. The genuine six months (that difference) and a monthly figure with no parts to check are not. | `test_a_quarter_relabelled_as_six_months_is_held` (`test_hardening.py`) |
 | Synthetic: a 10-Q whose balance sheet is its prior year-end's (every balance line equal to the comparative it prints) while its quarter's flows are genuine. The whole column is only half copied, so the column test missed it; each part is judged alone (genuine balance parts reach 0.222 at most), and only the balances are held. | `test_a_balance_sheet_copied_from_its_own_comparative_is_held_while_its_flows_stand` (`test_hardening.py`) |
 | Synthetic: the newest 10-Q's quarter flows equal the previous 10-Q's (the last quarter keyed again) while its prior-year comparatives differ. Against the previous filing's current figures genuine quarter parts reach 0.296; the carried part is held, a genuine next quarter is not. | `test_a_quarter_carried_forward_from_the_previous_filing_is_held` (`test_hardening.py`) |
@@ -171,6 +171,10 @@ its outcome.
 | Foreign issuers' 20-F and 40-F facts (IFRS concepts, no filing window) had none of the checks: revenue x10 and flipped profits were served at SAP, Philips, Barrick and RBC, and a 10-Q relabelled 20-F and re-dated was served fresh. Their facts are left out, IFRS facts with them, and a filer with nothing else is named as such. | `test_a_filing_relabelled_as_a_twenty_f_or_ifrs_facts_are_not_served` (`test_hardening.py`) |
 | Synthetic: one line of a filing moved, x10, to an accession of its own with the filing's date and form. It sat outside its filing's relations and was served; both parts are now held whole. A same-day amendment that re-files every line (CVX's 10-Q/A of 2022-05-04, the one genuine pair) holds nothing. | `test_lines_moved_to_an_accession_of_their_own_hold_both_parts` (`test_hardening.py`) |
 | An accession of null or 5 was read as "None" or "5", a filing of its own; a null form was dropped without a word. Every genuine fact carries both as strings (1.38 million facts of 45 filers): such a row is malformed. | `test_a_fact_without_a_string_accession_or_form_is_malformed` (`test_hardening.py`) |
+| Synthetic: the newest 10-K's revenue x10 with its period end moved a day earlier. It no longer paired with its column, so the checks that would hold it skipped it (AAPL, MSFT served fresh); no genuine headline fact of an original filing ends 1 to 14 days off its column (109,868 of 45 filers). | `test_a_headline_cell_dated_a_day_off_its_column_is_held` (`test_hardening.py`) |
+| Synthetic: the newest 10-K's revenue relabelled EUR, JPY or shares, its comparative left in USD. The unit check judged the concept across filings, and the filing still reported it in USD, so it was served; of 552,004 genuine concept-filing pairs none carries a current-period cell only in another currency. A euro debt face amount at a comparative date and an award term in years ('pure') are served. | `test_the_current_cell_alone_relabelled_out_of_the_reporting_currency_is_held` (`test_hardening.py`) |
+| Synthetic: a first-quarter 10-Q whose quarter flows equal the last 10-Q's (MSFT's April quarter re-served as September's, 71 of 74 lines; NKE and CSCO in part). Its previous original filing is the 10-K, with no quarter flows, so nothing compared them; against the last 10-Q the largest genuine share is 0.333 (2,174 10-Qs). | `test_a_first_quarter_carried_from_the_last_ten_q_is_held` (`test_hardening.py`) |
+| A facts map sent as a list read as "no facts" (not found), and a concept whose units were null or a list was dropped without a word (META served without revenue). Every genuine body has a facts map and every concept a units map: the first is a malformed payload (an outage), the others malformed rows. | `test_company_facts_of_the_wrong_shape_are_refused` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -389,6 +393,7 @@ These tests assert a warning, not a hold.
 - The ticker map's CIK mistyped to an unused CIK, or two rows exchanging CIKs.
 - Foreign issuers' 20-F and 40-F filings: not served (D-040), so their seeds have nothing to reach.
 - A line moved out of its filing into an amendment filed on a later day.
+- A comparative cell (not the current period) relabelled alone into another currency.
 - Cash-flow lines in no relation whose own history swings by a decimal (debt issued and repaid), unless they sit at
   their held total's step.
 - Fiscal-year and fiscal-period labels served as reported; amendments not bounded by the filing window (they never

@@ -695,6 +695,10 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     statement carried forward a quarter (round 37: the previous quarter's flows keyed again were served at 37 of 37
     filers). Largest genuine share against the previous filing, leaving out same-period re-filings: balances 0.413
     (GAP, whose unchanged balances repeat quarter to quarter), quarter flows 0.296, longer flows 0.077.
+    Quarter flows are compared with the last earlier original 10-Q's instead, held at 50% (round 40: a first-quarter
+    10-Q's previous original is the 10-K, which has no quarter flows, and MSFT's April quarter carried into its
+    September 10-Q was served, as were NKE's and CSCO's in part). Of 2,174 genuine 10-Qs the largest share is 0.333,
+    0.276 after a 10-K; none is held.
 11g. *Filings dated back* (round 37). An original 10-Q or 10-K whose current column ends less than 60 days after
     that of the original filed on the latest earlier day (or before it) is held whole, unless at least 90% of its
     current lines equal that filing's (a re-filing): its periods were dated back (a newest filing's dates moved back a
@@ -709,6 +713,13 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     (a 10-Q's USD facts relabelled EUR, revenue relabelled shares, were served). Of 1.31 million genuine facts none is
     held: 12 concepts gained a second currency, 11 beside the usual one, and GE's damages sought moved from euros
     into dollars.
+    That check reads a concept's units across filings, so a concept the filing still reports in its reporting
+    currency for any period is left to the next one: a fact at the filing's current period end, in another currency,
+    in shares or (for a headline line) in any other unit, whose concept the filing reports in its reporting currency
+    for other periods but not for this one, is held (round 40: the current cell relabelled alone, AAPL's revenue in
+    EUR x1000, NVDA's in JPY x150, revenue in shares, was served). Of 552,004 genuine concept-filing pairs, 28 carry a
+    period only in another currency, all footnote amounts and none at the current end; six counts and durations
+    ('item', 'pure') beside dollar figures of their concept are not judged.
     A concept reported in at least two earlier filings in shares (or, for a per-share concept, per share) and never in
     a currency, that now carries a currency fact, has its currency facts held even beside the old unit (round 38:
     diluted shares and EPS served as USD). Of 73 genuine unit moves none takes shares or a per-share figure into a
@@ -721,6 +732,12 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     fourth quarter were served). Of 21,417 genuine headline concept-filings of 45 filers (5,329 10-K, 16,088 10-Q)
     none breaks the pairing on both sides; a genuine fourth quarter printed beside the current year (Ford 2011,
     Hasbro 2013) keeps the year's pairing. Footnote flows break it 63 times and are not judged (D-039).
+11k. *Dates moved a few days* (round 40). A headline fact (the NEVER_ZERO totals but the share count, the paired
+    flows, EPS, every NetCashProvidedByUsedIn* total) of an original 10-Q or 10-K whose period ends 1 to 60 days off
+    its filing's current column is held: the date moved hid a slipped value from every check that pairs it with its
+    column (AAPL's revenue x10 dated a day early, MSFT's net income x10, served fresh). Of 109,868 genuine headline
+    facts of original filings of 45 filers none ends 1 to 79 days off (PEP's 12-week quarters, 80 to 84); TSLA's 2021
+    share count, cover-dated a day before its year, is why the share count is left out.
 11i. *Headlines at zero* (round 39). A 0 has no logarithm, so the scale and relation checks skipped it: revenue,
     net income, operating income, assets, cash or equity set to 0 in a newest filing were served fresh. The headline
     totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, share
@@ -1024,6 +1041,10 @@ are on 45 filers' company facts to 2026-12-29.
 - A footnote flow relabelled to another period (a lease cost, a goodwill movement, other comprehensive income): 63
   genuine footnote concept-filings already pair no comparative of their length (D-036 11h judges headline flows
   only).
+- A comparative cell (not the current period) relabelled alone into another currency: 28 genuine concept-filing
+  pairs carry a period only in another currency beside reporting-currency periods (debt face amounts, 3M's asbestos
+  liability), so only the current period end is judged (D-036 11d). A comparative is a prior period's figure as this
+  filing restates it; the prior filing's own figure is served beside it.
 - Foreign issuers' 20-F and 40-F filings (IFRS or US-GAAP) are not served (D-040): their facts are left out and a
   filer with nothing else is refused as not found, naming the forms. Their concepts, annual cadence and filing
   windows have not been calibrated.
@@ -1038,7 +1059,8 @@ are on 45 filers' company facts to 2026-12-29.
 - Labels served as reported: a fact's fiscal year and fiscal period are the filer's own labels, not checked against
   its dates (KO's newest filing relabelled fiscal 2016 is served with its true dates, which point-in-time use keys
   on). Amendments are not bounded by the filing window (genuine 10-Q/A and 10-K/A lags reach 131 and 121 days, on 22
-  amendments), and since round 36 they never date a response.
+  amendments), and since round 36 an amendment's figures never make a response newer; a held amendment's current
+  column, like any held column, still marks the figures before it as superseded (stale a week later).
 - The filings list carries no freshness: it is an index of what was filed, and the facts it points to carry their
   own freshness; a list missing its newest months is not labelled stale.
 - The complete fix, each filing's calculation linkbase checked against its parent sums, belongs to the phase that

@@ -39,10 +39,9 @@ from rd_data.schemas import AssetClass, DataType, Filing, FundamentalFact, Instr
 
 _CIK = re.compile(r"^\d{1,10}$")
 _UA = re.compile(r"^\S.{2,}\s\S+@\S+\.\S+$")
-#: Forms whose facts are used for point-in-time fundamentals.
-#: Forms whose facts are served. Foreign issuers' annual 20-F and 40-F filings are not (round 39: their IFRS facts
-#: escaped every check keyed to US-GAAP names, and no filing window bounds them); the QA is calibrated on 10-K and
-#: 10-Q filers (D-036), and foreign issuers wait for their own calibration (D-039).
+#: Forms whose facts are served as point-in-time fundamentals. Foreign issuers' annual 20-F and 40-F filings are
+#: not (round 39: their IFRS facts escaped every check keyed to US-GAAP names, and no filing window bounds them); the
+#: QA is calibrated on 10-K and 10-Q filers (D-036), and foreign issuers wait for their own calibration (D-040).
 FUNDAMENTAL_FORMS = frozenset({"10-K", "10-Q", "10-K/A", "10-Q/A"})
 #: Foreign issuers' periodic forms, named in the refusal when a filer has only these.
 FOREIGN_FORMS = frozenset({"20-F", "40-F", "20-F/A", "40-F/A", "6-K"})
@@ -118,7 +117,10 @@ class SecEdgarAdapter(BaseAdapter):
     def _parse(self, request: DataRequest, raw: RawPayload) -> ParseResult:
         data = jsonio.loads(raw.bodies[0])
         shape = {RequestKind.FILINGS: "filings", RequestKind.COMPANY_FACTS: "facts"}.get(request.kind)
-        if not isinstance(data, dict) or (shape is not None and (shape not in data or "cik" not in data)):
+        malformed = shape is not None and (shape not in data or "cik" not in data) if isinstance(data, dict) else True
+        if not malformed and shape == "facts" and not isinstance(data["facts"], dict):
+            malformed = True  # company facts are keyed by taxonomy (round 40: "facts": [] was read as no facts)
+        if malformed:
             # Not an EDGAR payload of the requested kind (e.g. {} or another document): an outage, never "not found"
             raise ProviderDown(
                 f"sec: malformed response (expected an EDGAR {shape or 'ticker'} payload)", provider=self.name
@@ -266,7 +268,13 @@ class SecEdgarAdapter(BaseAdapter):
         seen: Counter[str] = Counter()
         for taxonomy, concepts in (data.get("facts") or {}).items():
             for concept, body in concepts.items():
-                for unit, facts in (body.get("units") or {}).items():
+                units = body.get("units") if isinstance(body, dict) else None
+                if not isinstance(units, dict):
+                    # every genuine concept carries a units map (28,388 of 45 filers; one is empty): a null or a list
+                    # dropped META's revenue without a word (round 40), a malformed concept counted like a bad row
+                    seen["rejected"] += not wanted or concept in wanted
+                    continue
+                for unit, facts in units.items():
                     for fact in facts:
                         read = _read_fact(fact, cik, taxonomy, concept, unit, latest_allowed=latest_allowed)
                         if isinstance(read, FundamentalFact):

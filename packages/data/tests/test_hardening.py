@@ -5583,8 +5583,9 @@ def test_an_amendment_does_not_make_old_figures_current() -> None:
 
 @pytest.mark.parametrize(("concept", "unit"), [("NetIncomeLoss", "EUR"), ("Revenues", "shares")])
 def test_a_fact_relabelled_out_of_the_reporting_currency_is_held(concept: str, unit: str) -> None:
-    """Net income relabelled EUR, or revenue relabelled shares, in the newest filing of a filer that reported them in
-    USD in every earlier filing: held. A euro line beside its dollar total in the same filing is not."""
+    """Net income relabelled EUR, or revenue relabelled shares, in every period of the newest filing of a filer that
+    reported them in USD in every earlier filing: held. A euro line beside its dollar total in the same filing is not.
+    (The current cell relabelled alone, its comparatives left in USD, is held by _relabelled_cells.)"""
     years = (2022, 2023, 2024)
     rows = [("Revenues", y, 10e9 + y) for y in years] + [("NetIncomeLoss", y, 1e9 + y) for y in years]
     records = [f for y in years for f in _filing([r for r in rows if r[1] == y], accession=str(y))]
@@ -6111,4 +6112,79 @@ async def test_a_fact_without_a_string_accession_or_form_is_malformed(field: str
         _newest(data, "RevenueFromContractWithCustomerExcludingAssessedTax")[field] = value
 
     with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _json_edit(seed)})
+
+
+# ------------------------------------------------------------------------------------- review round 40 (P1)
+
+
+def _quarter_fact(concept: str, value: float, end: date, accession: str, form: str = "10-Q") -> FundamentalFact:
+    filed = end + timedelta(days=35)
+    return FundamentalFact(
+        cik="0000000001", concept=concept, taxonomy="us-gaap", unit="USD", value=value,
+        period_start=end - timedelta(days=90), period_end=end, form=form, filed=filed, accession=accession,
+    )  # fmt: skip
+
+
+def test_a_headline_cell_dated_a_day_off_its_column_is_held() -> None:
+    """Synthetic: the newest 10-K's revenue x10 with its period end moved a day earlier. It no longer paired with its
+    column, so the checks that would hold it skipped it (AAPL, MSFT served fresh); no genuine headline fact of an
+    original filing ends 1 to 14 days off its column (109,868 of 45 filers)."""
+    rows = [(f"Line{k}", 2025, 1e9 * (k + 1)) for k in range(6)] + [("Revenues", 2025, 4.8e12)]
+    records = _filing(rows, accession="new")
+    assert not sec_scale._shifted_ends(records)
+    rev = next(f for f in records if f.concept == "Revenues")
+    object.__setattr__(rev, "period_end", date(2025, 12, 30))
+    assert {records[i].concept for i in sec_scale._shifted_ends(records)} == {"Revenues"}
+
+
+@pytest.mark.parametrize("unit", ["EUR", "JPY", "shares"])
+def test_the_current_cell_alone_relabelled_out_of_the_reporting_currency_is_held(unit: str) -> None:
+    """Synthetic: the newest 10-K's revenue relabelled EUR, JPY or shares, its comparative left in USD. The unit check
+    judged the concept across filings, and the filing still reported it in USD, so it was served; of 552,004 genuine
+    concept-filing pairs none carries a current-period cell only in another currency. A euro debt face amount at a
+    comparative date and an award term in years ('pure') are served."""
+    rows = [(f"Line{k}", y, 1e9 * (k + 1) + y) for k in range(4) for y in (2024, 2025)]
+    rows += [("Revenues", 2024, 9e9), ("Revenues", 2025, 10e9), ("DebtInstrumentFaceAmount", -2024, 5e8)]
+    records = _filing(rows)
+    for f in records:
+        if f.concept == "DebtInstrumentFaceAmount":
+            object.__setattr__(f, "unit", "EUR")
+    term = _filing([("AwardTerm", 2025, 3.0), ("AwardTerm", 2024, 3e6)])
+    object.__setattr__(term[0], "unit", "pure")
+    assert not sec_scale._relabelled_cells([*records, *term])
+    current = next(f for f in records if f.concept == "Revenues" and f.period_end.year == 2025)
+    object.__setattr__(current, "unit", unit)
+    assert [records[i] for i in sec_scale._relabelled_cells(records)] == [current]
+
+
+def test_a_first_quarter_carried_from_the_last_ten_q_is_held() -> None:
+    """Synthetic: a first-quarter 10-Q whose quarter flows equal the last 10-Q's (MSFT's April quarter re-served as
+    September's, 71 of 74 lines; NKE and CSCO in part). Its previous original filing is the 10-K, with no quarter
+    flows, so nothing compared them; against the last 10-Q the largest genuine share is 0.333 (2,174 10-Qs)."""
+    q3 = [_quarter_fact(f"Line{k}", 1e9 * (k + 1), date(2025, 9, 30), "q3") for k in range(12)]
+    annual = _filing([(f"Line{k}", 2025, 4e9 * (k + 1)) for k in range(12)], accession="k", filed=date(2026, 2, 1))
+    copied = [_quarter_fact(f"Line{k}", 1e9 * (k + 1), date(2026, 3, 31), "q1") for k in range(12)]
+    genuine = [_quarter_fact(f"Line{k}", 1.1e9 * (k + 1), date(2026, 3, 31), "q1") for k in range(12)]
+    held = sec_scale._copied_columns([*q3, *annual, *copied])
+    assert {f.accession for i, f in enumerate([*q3, *annual, *copied]) if i in held} == {"q1"}
+    assert not sec_scale._copied_columns([*q3, *annual, *genuine])
+
+
+@pytest.mark.parametrize("shape", ["facts list", "units null", "units list"])
+async def test_company_facts_of_the_wrong_shape_are_refused(shape: str) -> None:
+    """A facts map sent as a list read as "no facts" (not found), and a concept whose units were null or a list was
+    dropped without a word (META served without revenue). Every genuine body has a facts map and every concept a
+    units map: the first is a malformed payload (an outage), the others malformed rows."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+
+    def seed(data: dict[str, Any]) -> None:
+        if shape == "facts list":
+            data["facts"] = []
+        else:
+            body = data["facts"]["us-gaap"]["RevenueFromContractWithCustomerExcludingAssessedTax"]
+            body["units"] = None if shape == "units null" else []
+
+    error = ProviderDown if shape == "facts list" else DataQualityError
+    with pytest.raises(error, match="malformed" if shape == "facts list" else "schema"):
         await _replay(SecEdgarAdapter, request, {0: _json_edit(seed)})

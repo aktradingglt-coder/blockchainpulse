@@ -936,6 +936,8 @@ def scale_errors(records: list[FundamentalFact]) -> tuple[set[int], set[int]]:
     held |= _copied_columns(records)
     held |= _split_filings(records)
     held |= _unit_slips(records)
+    held |= _relabelled_cells(records)
+    held |= _shifted_ends(records)
     held |= _relabelled_periods(records)
     held |= _unpaired_lengths(records)
     held |= _statement_shifts(records, neighbours, held)
@@ -1169,8 +1171,14 @@ COPIED_MIN_LINES = 10
 #: served at 41 of 43 filers). Largest genuine share by part on the 45 filers: balances 0.222, quarter flows 0.25,
 #: longer flows 0.113. Against the previous original filing's current figures (a statement carried forward a quarter,
 #: round 37: 37 of 37 filers served), CARRIED_SHARE: largest genuine share balances 0.413 (GAP, whose unchanged
-#: balances repeat quarter to quarter), quarter flows 0.296, longer flows 0.077; a carried statement scores 1.
+#: balances repeat quarter to quarter), longer flows 0.077; a carried statement scores 1. Quarter flows are compared
+#: with the last 10-Q's instead (QUARTER_CARRIED_SHARE).
 CARRIED_SHARE = 0.6
+#: A filing's quarter flows are carried forward when at least this share of them, over at least COPIED_MIN_LINES,
+#: equal the last earlier original 10-Q's quarter flows (round 40: a first-quarter 10-Q, whose previous original is
+#: the 10-K with no quarter flows, carried MSFT's April quarter whole, and NKE's and CSCO's in part). Largest genuine
+#: share on the 45 filers: 0.333, 0.276 after a 10-K.
+QUARTER_CARRIED_SHARE = 0.5
 #: An original 10-Q or 10-K whose current column ends less than MIN_PERIOD_GAP_DAYS after the previous original
 #: filing's (or before it) had its periods dated back (round 37: a newest filing's dates moved back a quarter, serving
 #: the next quarter's figures as the last one's, at 43 of 43 filers; DIS's 53-week year moved back three months still
@@ -1198,7 +1206,8 @@ def _unit_slips(records: list[FundamentalFact]) -> set[int]:
     unit (round 38: diluted shares and EPS served as USD). Of 1.31 million genuine facts none is held: of 73 genuine
     unit moves in 552,004 concept-filing pairs, none moves shares or a per-share figure into a currency; PEP's
     acquisition share price (ZAR per share, then ZAR) is not a per-share concept and 3M's businesses acquired (a
-    count, then USD) not shares, so both are served."""
+    count, then USD) not shares, so both are served. A concept the filing still reports in the reporting currency for
+    any period is judged cell by cell by _relabelled_cells."""
     currencies = Counter(f.unit for f in records if _is_currency(f.unit))
     if not currencies:
         return set()
@@ -1228,6 +1237,74 @@ def _unit_slips(records: list[FundamentalFact]) -> set[int]:
         i
         for i, f in enumerate(records)
         if (f.concept, f.accession) in slipped or ((f.concept, f.accession) in as_money and _is_currency(f.unit))
+    }
+
+
+def _relabelled_cells(records: list[FundamentalFact]) -> set[int]:
+    """A fact at its filing's current period end in a unit other than the filing's reporting currency (its current
+    column's most common), whose concept the same filing reports in that currency for other periods but not for this
+    one: the current cell relabelled alone, its comparatives left in dollars (round 40: AAPL's revenue as EUR x1000,
+    NVDA's as JPY x150 and revenue as shares were served; _unit_slips judges a concept's units across filings). Of
+    552,004 genuine concept-filing pairs of 45 filers, 28 carry a period only in another currency beside
+    reporting-currency periods, all footnote amounts (debt face values, 3M's asbestos liability) and none at the
+    current period end. Six genuine facts carry a count or a duration ('item', 'pure') at the current end of a
+    concept also tagged in dollars (3M's businesses acquired, NVDA's and WMT's award terms): only a move into another
+    currency, into shares or of a headline line is judged."""
+    columns = current_columns(records)
+    reporting: dict[str, str] = {}
+    end: dict[str, date] = {}
+    for acc, idx in columns.items():
+        reporting[acc] = Counter(records[i].unit for i in idx).most_common(1)[0][0]
+        end[acc] = records[idx[0]].period_end
+    in_currency: set[tuple[str, str]] = set()
+    periods: set[tuple[str, str, date | None, date]] = set()
+    for f in records:
+        if f.accession in reporting and f.unit == reporting[f.accession]:
+            in_currency.add((f.accession, f.concept))
+            periods.add((f.accession, f.concept, f.period_start, f.period_end))
+    return {
+        i
+        for i, f in enumerate(records)
+        if f.accession in reporting
+        and f.period_end == end[f.accession]
+        and f.unit != reporting[f.accession]
+        and (_is_currency(f.unit) or f.unit == "shares" or _is_headline(f.concept))
+        and f.taxonomy != "dei"
+        and (f.accession, f.concept) in in_currency
+        and (f.accession, f.concept, f.period_start, f.period_end) not in periods
+    }
+
+
+def _is_headline(concept: str) -> bool:
+    """A headline line: NEVER_ZERO's totals but the share count (cover-dated: TSLA's 2021 count ends a day before its
+    year), the paired flows, EPS and every NetCashProvidedByUsedIn* total."""
+    return (
+        concept.startswith("NetCashProvidedByUsedIn")
+        or concept in _PAIRED_FLOWS
+        or concept in {"EarningsPerShareBasic", "EarningsPerShareDiluted"}
+        or (concept in NEVER_ZERO and concept != "CommonStockSharesOutstanding")
+    )
+
+
+#: Days off its filing's column end within which a headline fact's end is a date moved, not a period of its own: no
+#: genuine headline fact of an original filing of 45 filers ends 1 to 79 days off (PEP's 12-week quarters, 80 to 84).
+SHIFTED_END_DAYS = 60
+
+
+def _shifted_ends(records: list[FundamentalFact]) -> set[int]:
+    """A headline fact (_is_headline) of an original 10-Q or 10-K whose period ends 1 to
+    SHIFTED_END_DAYS days off the end of its filing's current column: its date moved a day hid a slipped value from
+    every check that pairs it with the column (round 40: AAPL's revenue x10 dated a day early and MSFT's net income
+    x10 were served fresh). Of 109,868 genuine headline facts of original filings of 45 filers none is dated so; a
+    genuine period of its own ends 80 days or more away."""
+    columns = current_columns(records)
+    end = {acc: records[idx[0]].period_end for acc, idx in columns.items() if records[idx[0]].form in ("10-Q", "10-K")}
+    return {
+        i
+        for i, f in enumerate(records)
+        if f.accession in end
+        and _is_headline(f.concept)
+        and 0 < abs((f.period_end - end[f.accession]).days) <= SHIFTED_END_DAYS
     }
 
 
@@ -1361,6 +1438,7 @@ def _copied_columns(records: list[FundamentalFact]) -> set[int]:
     columns = current_columns(records)
     end = {acc: records[idx[0]].period_end for acc, idx in columns.items()}
     previous = _previous_originals(records, columns)
+    last_quarter = _previous_originals(records, columns, forms=("10-Q",))
     out: set[int] = set()
 
     def carried(i: int, before: str) -> float | None:
@@ -1390,12 +1468,15 @@ def _copied_columns(records: list[FundamentalFact]) -> set[int]:
             if judged >= COPIED_MIN_LINES and same >= COPIED_SHARE * judged:
                 out.update(part)
                 continue
-            if before is None or part is idx:
+            # quarter flows against the last 10-Q's (a first quarter's previous original is the 10-K), the other
+            # parts against the previous original filing's current figures
+            quarter = part is parts.get("quarter")
+            source = last_quarter.get(acc) if quarter else before
+            if source is None or part is idx:
                 continue
-            prior = [(i, v) for i in part if (v := carried(i, before)) is not None]
-            if len(prior) >= COPIED_MIN_LINES and sum(records[i].value == v for i, v in prior) >= CARRIED_SHARE * len(
-                prior
-            ):
+            prior = [(i, v) for i in part if (v := carried(i, source)) is not None]
+            share = QUARTER_CARRIED_SHARE if quarter else CARRIED_SHARE
+            if len(prior) >= COPIED_MIN_LINES and sum(records[i].value == v for i, v in prior) >= share * len(prior):
                 out.update(part)
     return out
 
@@ -1424,9 +1505,12 @@ def _split_filings(records: list[FundamentalFact]) -> set[int]:
     return {i for i, f in enumerate(records) if f.accession in split}
 
 
-def _previous_originals(records: list[FundamentalFact], columns: dict[str, list[int]]) -> dict[str, str]:
-    """Each original 10-Q or 10-K filing with a current column: the original filed on the latest earlier day (of
-    several that day, the one whose column ends last). Filings of one day are not ordered against each other."""
+def _previous_originals(
+    records: list[FundamentalFact], columns: dict[str, list[int]], forms: tuple[str, ...] = ("10-Q", "10-K")
+) -> dict[str, str]:
+    """Each original 10-Q or 10-K filing with a current column: the original of ``forms`` filed on the latest earlier
+    day (of several that day, the one whose column ends last). Filings of one day are not ordered against each
+    other."""
     filed: dict[str, date] = {}
     form: dict[str, str] = {}
     for f in records:
@@ -1442,7 +1526,8 @@ def _previous_originals(records: list[FundamentalFact], columns: dict[str, list[
     for day in sorted(by_day):
         if last is not None:
             out.update(dict.fromkeys(by_day[day], last))
-        last = max(by_day[day], key=lambda a: (end[a], a))
+        if candidates := [a for a in by_day[day] if form[a] in forms]:
+            last = max(candidates, key=lambda a: (end[a], a))
     return out
 
 
