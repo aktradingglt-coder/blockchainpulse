@@ -29,7 +29,7 @@ from rd_core.settings import DeploymentMode, Settings
 from rd_data.errors import DataError, DataQualityError, FeatureDisabled, InvalidArgs, ProviderDown
 from rd_data.freshness import FreshnessResult, TradingCalendar, classify
 from rd_data.http import FetchResult, HttpFetcher
-from rd_data.licence import LicenceTag, LicenceTerms
+from rd_data.licence import LicenceTag, LicenceTerms, stricter
 from rd_data.quality import DataQualityReport
 from rd_data.resilience import (
     PROBE_TOKEN,
@@ -365,7 +365,7 @@ class BaseAdapter(ABC):
                 next_filing_expected_at=spec.next_filing_at,
             )
             freshness.require_usable(provider=self.name)
-        terms = parsed.licence_override or self.licence
+        terms = stricter(self.licence, parsed.licence_override)
         return DataResponse(
             provider=self.name,
             request=request,

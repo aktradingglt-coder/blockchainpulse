@@ -883,6 +883,8 @@ def scale_errors(records: list[FundamentalFact]) -> tuple[set[int], set[int]]:
     held |= _cover_share_errors(records)
     held |= _operating_above_revenue(records)
     held |= _turnover_slips(records)
+    held |= _thousand_slips(records)
+    held |= _copied_columns(records)
     held |= _statement_shifts(records, neighbours, held)
     tables = {(records[i].concept, records[i].unit, records[i].accession, records[i].period_end) for i in held}
     held |= {i for i, f in enumerate(records) if (f.concept, f.unit, f.accession, f.period_end) in tables}
@@ -1030,17 +1032,50 @@ def _turnover_slips(records: list[FundamentalFact]) -> set[int]:
     """A line of _RATIO_LINES keyed 10x or a tenth on its own: its ratio to its filing's total for the same date sits a
     power of 10 from that ratio in the filer's earlier periods, and the line sits the same power from the prior-year
     comparative its own filing prints. Growth or an acquisition moves the line and its total together."""
-    bases = set(_RATIO_LINES.values())
+    return _ratio_steps(records, _RATIO_LINES.get, (1, -1))
+
+
+#: Lines judged for a 1000x slip against total assets: the statements' large, steady lines. Small or swinging lines
+#: (securities sold in a quarter, tax settlements, other operating changes) move 10^3 against assets genuinely.
+_THOUSAND_LINES = frozenset({
+    *_REVENUE_LINES, "AssetsCurrent", "Liabilities", "LiabilitiesCurrent", "StockholdersEquity",
+    "PropertyPlantAndEquipmentNet", "PropertyPlantAndEquipmentGross", "Goodwill", "InventoryNet",
+    "AccountsReceivableNetCurrent", "AccountsPayableCurrent", "LongTermDebtNoncurrent", "LongTermDebt",
+    "CashAndCashEquivalentsAtCarryingValue", "CostOfRevenue", "CostOfGoodsAndServicesSold", "OperatingExpenses",
+    "CostsAndExpenses", "RetainedEarningsAccumulatedDeficit", "OperatingLeaseRightOfUseAsset",
+})  # fmt: skip
+
+
+def _thousand_slips(records: list[FundamentalFact]) -> set[int]:
+    """A large line keyed 1000x or a thousandth on its own, judged the same way against total assets (round 35:
+    AMZN's newest PP&E a thousandth, too small for any bound and with a single comparative, was served). No genuine
+    line moves 10^3 against its filer's assets and its own prior-year figure at once."""
+    return _ratio_steps(records, lambda c: "Assets" if c in _THOUSAND_LINES else None, (3, -3), alone=True)
+
+
+def _ratio_steps(
+    records: list[FundamentalFact],
+    base_of: Callable[[str], str | None],
+    steps: tuple[int, ...],
+    *,
+    alone: bool = False,
+) -> set[int]:
+    """Facts whose ratio to their filing's total (base_of their concept, for the same date) sits one of steps (powers of
+    10, within 10^TURNOVER_NEAR) from that ratio in the filer's earlier periods of the same length, and which sit the
+    same step from the comparative their own filing prints. With alone, a fact with fewer than two earlier periods is
+    judged on its comparative only."""
     totals: dict[tuple[str, str, date], float] = {}
     for f in records:
-        if f.concept in bases and f.unit == "USD" and f.value > 0 and f.period_start is None:
+        if f.unit == "USD" and f.value > 0 and f.period_start is None:
             totals[(f.concept, f.accession, f.period_end)] = f.value
     lines: dict[_LineKey, list[FundamentalFact]] = {}
     series: dict[tuple[str, int | None], list[tuple[date, str, float]]] = {}
     picked: list[tuple[int, float]] = []
     for i, f in enumerate(records):
-        base = _RATIO_LINES.get(f.concept)
-        if base is None or f.unit != "USD" or f.value <= 0:
+        if f.unit != "USD" or f.value <= 0 or f.taxonomy == "dei":
+            continue
+        base = base_of(f.concept)
+        if base is None:
             continue
         if f.period_start is not None and not _FLOW_DAYS[0] <= (f.period_end - f.period_start).days <= _FLOW_DAYS[1]:
             continue
@@ -1059,13 +1094,42 @@ def _turnover_slips(records: list[FundamentalFact]) -> set[int]:
             if acc != f.accession and e < f.period_end and (f.period_end - e).days <= NEIGHBOUR_WINDOW_DAYS
         )[:NEIGHBOURS]
         own = _own_comparative(f, lines)
-        if len(earlier) < 2 or own is None:
+        if own is None or (len(earlier) < 2 and not alone):
             continue
-        from_history = ratio - statistics.median(r for _, r in earlier)
         from_comparative = math.log10(f.value) - own[0]
-        for step in (1, -1):
+        from_history = ratio - statistics.median(r for _, r in earlier) if len(earlier) >= 2 else from_comparative
+        for step in steps:
             if abs(from_history - step) <= TURNOVER_NEAR and abs(from_comparative - step) <= TURNOVER_NEAR:
                 out.add(i)
+    return out
+
+
+#: A filing's current column is a copy of its comparatives when at least this share of its lines that print a
+#: comparative equal it exactly, over at least COPIED_MIN_LINES lines. On the 3,058 genuine current columns of 45
+#: filers (to 2026-12-29) with that many lines, the largest share is 0.15 (GAP, whose unchanged balances repeat year to
+#: year); a column copied from its comparatives scores 1.
+COPIED_SHARE = 0.5
+COPIED_MIN_LINES = 10
+
+
+def _copied_columns(records: list[FundamentalFact]) -> set[int]:
+    """A filing's whole current column when most of its lines equal the comparative the filing prints beside them: the
+    prior period keyed into the current one (round 35: every line of the newest 10-Q set to its prior-year figure was
+    served fresh). Genuine figures move between periods; few lines repeat exactly."""
+    lines: dict[_LineKey, list[FundamentalFact]] = {}
+    for f in records:
+        lines.setdefault((f.accession, f.concept, f.unit, _duration(f)), []).append(f)
+    out: set[int] = set()
+    for idx in current_columns(records).values():
+        judged = same = 0
+        for i in idx:
+            own = _own_comparative(records[i], lines)
+            if own is None:
+                continue
+            judged += 1
+            same += own[1] == records[i].value
+        if judged >= COPIED_MIN_LINES and same >= COPIED_SHARE * judged:
+            out.update(idx)
     return out
 
 

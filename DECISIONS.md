@@ -247,8 +247,9 @@ terms allow display but forbid derived data, which the three-tag model could not
   report when the host is reachable. A series mixing units is refused.
 - Kraken perpetuals: prices > 0, open interest and volume ≥ 0, funding within ±1% per hourly interval, and mark within
   3% of index (otherwise mark, index and the funding derived from the mark are quarantined; every one of the 211
-  recorded perpetuals is within 1.0%, and round 34 found a mark ×1.05 served under the old 10%; a slip of 2% or less
-  is not told from a premium). A perpetual's 24h
+  recorded perpetuals is within 1.0%, and round 34 found a mark ×1.05 served under the old 10%; a slip of 3% or less
+  is not told from a premium). A contract's index must sit within 0.3% of the other contracts' indexes on its pair
+  (every recorded pair within 0.03%; round 35 found an index ×1.009 served under the old 1%). A perpetual's 24h
   contract volume must match its 24h quote volume (within 10^-6): × the 24h VWAP for a linear (PF_) contract, equal
   for an inverse (PI_) one, whose contract is worth one quote unit; both hold to float precision on every ticker of
   the recording; else the volume is quarantined (P1 review rounds 24–25). A requested symbol the exchange did not
@@ -299,8 +300,9 @@ terms allow display but forbid derived data, which the three-tag model could not
   left alone (round 31: ×2 was served) no longer follow from the week before, whether its printed changes are scaled
   with them or not, so that week is held too.
 - Rows copied forward (P1 review round 30, widened in round 31): a COT week whose every position and open interest
-  repeat the week before, a Treasury day repeating the day before in every tenor (no two recorded consecutive days
-  share more than 12 of their 14 tenors), and a bar repeating the bar before in
+  repeat the week before, a Treasury day repeating any earlier day of the file in every tenor (round 35: older
+  curves replayed as the newest days were served; of the 20,100 pairs of recorded days none share more than 12 of
+  their 14 tenors), and a bar repeating the bar before in
   open, high, low and volume (its close touched or not; a bar without volume, as FX, only in full) are held. A
   Treasury copy with one tenor nudged is not caught: a genuine quiet day (2026-02-03) moved only two tenors, by 0.01.
   EIA's petroleum stocks (thousand barrels, which never repeat to the barrel) hold a week equal to the week before;
@@ -314,7 +316,11 @@ terms allow display but forbid derived data, which the three-tag model could not
   chain, a break holds the candle before it and every candle to the next break or to the end (a block keyed off, a
   slipped close, a level shifted from there on), among candles no other check held. A slipped close on the newest
   candle has no successor to show it; it is caught only beyond the price-spike bounds. A suspended Kraken contract
-  is quarantined. Unadjusted splits in Twelve Data equity bars stay a warning (no corporate-actions source yet). (none in the recorded COT weeks of 6 series, the 200 recorded Treasury days or the
+  is quarantined. Unadjusted splits in Twelve Data equity bars stay a warning (no corporate-actions source yet). A
+  candle time Kraken sends twice is reported (CCXT keeps one; round 34 found it dropped without a word). A COT row
+  whose commodity code is not the first three characters of the market code asked for (true of every recorded row)
+  is another market's row re-keyed and is rejected, and a response carrying several names for one code reports them
+  (round 35). (none in the recorded COT weeks of 6 series, the 200 recorded Treasury days or the
   recorded Kraken bars); bars also hold every close inside a run of 5 or more identical closes anywhere in the window
   (the stale-quote check saw only the end). Macro series (FRED, EIA) are not checked for repeats: a policy rate stays
   the same for weeks. A Treasury row dated a Saturday or a Sunday is refused (never published), and one dated a
@@ -648,6 +654,16 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     hold ORCL's genuine 2025–26 capex. Not judged this way, as genuine data reaches the window on both counts:
     operating cash flow, income tax and equity (a swing or a buyback: BA and MCD 2016), dividends (a special
     dividend is 10x the regular one), and long-term debt against assets rather than liabilities (AMZN 2012).
+11b. *Thousandfold slips against assets* (round 35). A large line (revenue, current assets and liabilities, total
+    liabilities, equity, PP&E, goodwill, inventory, receivables, payables, long-term debt, cash, costs, retained
+    earnings, lease assets) keyed 1000x or a thousandth on its own is held when it sits 10^3 (within 10^0.25) from its
+    ratio to total assets in earlier periods and from the comparative its filing prints, or from that comparative
+    alone when the filer has fewer than two earlier periods (AMZN's newest PP&E a thousandth, with one comparative,
+    was served). None of 1.31 million genuine facts of 45 filers is held by it; over every line (not only the large
+    ones) 76 genuine facts would be, small or swinging lines such as securities sold in a quarter.
+11c. *Copied columns* (round 35). A filing's current column is held whole when at least half of the lines that print
+    a comparative (at least 10) equal it exactly: the prior period keyed into the current one. On the 3,058 genuine
+    current columns of 45 filers with that many lines, the largest share is 0.15 (GAP).
 11. *Shifted columns.* A filing's column for one date is held whole when at least 10 of its currency facts can be
     compared with the same periods in other filings, their neighbouring periods, or (a line no other filing reports)
     the filing's own other periods within 400 days, and the column sits a power of 1000 from them (median within
@@ -800,8 +816,14 @@ company's very first filing has nothing in the response to be compared with, bey
   filing date (none of 3,066 accessions do) or that is dated less than 7 days after its own current column's period
   end (the shortest genuine gap is 10 days, on 3,055 filings, and still on 3,059 with data to 2026-12-29) has all its
   facts left out: their point-in-time key is in doubt (round 33: every fact re-dated 2 or 5 days after the quarter
-  end was served). Not detected: a filing date moved earlier but still 7 days or more after the period end; the
-  filings index carries the true date and is not yet cross-checked against company facts.
+  end was served). A 10-Q dated more than 200 days or a 10-K more than 150 days after that period end is left out
+  the same way (round 35: an old 10-Q re-dated to December was served as current; genuine gaps reach 133 and 66
+  days on 3,037 filings; amendments are not bounded). In the filings list, a row accepted more than a long weekend
+  before its filing date or after retrieval, or with a report date more than 400 days after it, fails the schema
+  (round 35: acceptance in 2031; none of the 1,001 recorded rows fails). A company fact valued true, or past a
+  float's range, fails the schema instead of being served as 1.0 or escaping as an overflow. Not detected: a filing
+  date moved within those bounds; the filings index carries the true date and is not yet cross-checked against
+  company facts.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -846,10 +868,11 @@ from `AUDIT_ACCEPTED` as soon as a fixed orjson release exists, and move ccxt to
 1. Every seed under **Caught** in `docs/qa/SEED_CATALOGUE.md` is held or refused, as its named test asserts, and that
    test passes in CI. `test_seed_catalogue.py` keeps the catalogue and the suite in step.
 2. Clean data stays clean. The recorded cassettes replay with every response served. On the SEC clean baseline (the
-   45 calibration and out-of-sample filers, `docs/qa/sec_clean_baseline.json`: 1,475 facts held, 10 of them in a
-   newest filing, on data to 2026-12-29), no genuine fact of a newest filing is newly held, and every response keeps
-   its freshness.
-3. Every class under **Stated limits** is documented in DECISIONS with its measurement.
+   45 calibration and out-of-sample filers, `docs/qa/sec_clean_baseline.json`; 43 are served at the baseline clock,
+   as XOM's and C's newest filings are too old to serve), no genuine fact of a newest filing is newly held, and every
+   response keeps its freshness.
+3. Every class under **Stated limits** is documented in DECISIONS (D-039 lists them all) with why no safe check
+   exists: the measurement on genuine data where one was made, or the reason the source carries no anchor for it.
 
 A reviewer verifies these three and may hunt for new seeds. A new finding outside both parts of the catalogue is a
 major. It is either fixed and catalogued under Caught, or, when a measurement on genuine data shows no safe check
@@ -859,3 +882,80 @@ untyped errors and regressions are always majors and are fixed.
 seeded a new class, mostly single SEC lines in no relation to check them against. The complete check for those (each
 filing's calculation linkbase, D-036) belongs to a later phase. An open-ended adversarial search cannot converge, so
 the owner fixed the criterion to the catalogue of everything found so far, plus a rule for what any new finding needs.
+
+### D-039 · 2026-12-29 · P1 stated limits: what QA does not catch, and why
+**Decision.** These seed classes are known and not caught by P1's QA. Each is listed under Stated limits in
+`docs/qa/SEED_CATALOGUE.md` (D-038). Measurements are on the recorded cassettes unless named otherwise; the SEC ones
+are on 45 filers' company facts to 2026-12-29.
+
+*SEC EDGAR.*
+- A single line slipped by a power of ten with no relation and no stable ratio to anchor it. Covers dividends per
+  share (a special dividend is 10× the regular one), operating cash flow, income tax and equity (genuine swings and
+  buybacks reach 10× on both counts: 26, 82 and 4 genuine facts within 10^0.3; BA and MCD 2016), and capex where the
+  genuine ratio rises fast (ORCL moved 10^0.6 in a year). D-036 rule 11a holds 12 lines this way. Inventory or
+  long-term debt is also served where the filer's genuine ratio moved 10^0.4 (AAPL inventory) or the filing tags no
+  total liabilities (AMZN); NVDA's inventory ×10 lands above total assets, but PART_BOUND 2.0 is set by genuine
+  parts reaching 0.84 of their totals.
+- Non-decimal factors (×2, ×1.25, assets ×1.5 against liabilities and equity) are flagged by the identity checks, not
+  held: genuine restatements and acquisitions move lines by such factors.
+- A filing date moved earlier but still 7 days or more after its period end, or later but within the filing window
+  (200 days for a 10-Q, 150 for a 10-K; genuine lags reach 133 and 66 days). The filings index carries the true
+  date and is not yet cross-checked against company facts.
+- A fast grower's newest balance sheet ÷10 over consecutive filings (NVDA: its genuine history sits 10^0.7 below);
+  income statements with every sign reversed (a genuine loss reverses a whole statement: C and BRK 2009); historical
+  as-of statements the relations cannot reach (GE's first-quarter 2017 income statement, TSLA's 2015 cash flows); and
+  lines outside any relation (non-operating, minority-interest and loan-loss lines). D-036 limits.
+- Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD tags its shares in millions).
+- The complete fix, each filing's calculation linkbase checked against its parent sums, belongs to the phase that
+  puts fundamentals into reports.
+
+*CFTC Commitments of Traders.*
+- Every week swapped coherently (long and short exchanged in every category with their shares and printed changes),
+  a week scaled coherently by a factor the open-interest bounds accept (×1.15, ×2: flagged as a large move), or
+  positions and open interest scaled together across the whole window: every in-source relation (shares of open
+  interest, printed changes, open-interest moves) still holds, so the source carries no anchor.
+- A dataset without `change_in_*` columns: the printed-change check has nothing to compare.
+- A market's name changed coherently on every row with its code, commodity code and commodity name kept. Rows of
+  another commodity are rejected (a market code begins with its commodity code on every recorded row), and several
+  names for one code are reported; a name alone is the label the source gives a code, with nothing to check it by.
+
+*Treasury yield curve.*
+- A whole file keyed in another unit (÷10, ×2): no anchor in the file, and the host could not be reached to fetch the
+  previous year or calibrate further. The bills ×10 at low rates sit inside the 1.0-point band.
+- Tenor values or headers swapped between tenors whose yields lie close together: 19% of adjacent tenor pairs on the
+  201 recorded days are within 0.02 of each other, and some are equal. One tenor frozen for days, or a copy with one
+  tenor nudged: a genuine quiet day (2026-02-03) moved only two tenors, by 0.01.
+- A whole-curve shift under 1.5 points held over several days is flagged as a large move, not held (the largest
+  recorded daily move of any tenor is 0.16 point, but policy moves of 0.5 happen in a day).
+- A newest day missing tenors is labelled stale without a missing-tenor warning.
+
+*Kraken Futures.*
+- Open interest scale slips: open interest to quote volume ranges from 0.01 to 2,840 across the 211 recorded
+  perpetuals, so nothing anchors it.
+- Funding scaled with its relative figure, or 24h volume scaled with its quote volume: the two figures that would
+  disagree move together.
+- The newest close slipped alone within the spike bounds (no later candle breaks the open = previous close chain),
+  whole-window scale slips, and shifts under ×2.5.
+- Volume slips (×50 on the newest bars, every volume ×1000), zero volumes and flat candles: the one recorded series
+  (60 daily PF_XBTUSD candles) ranges from 0.27 to 2.8 times its median volume with no zero or flat candle, too
+  little to calibrate a bound on.
+- A mark within 3% of its index, or an index within 0.3% of its pair's other contracts: every recorded perpetual's
+  mark is within 1.0% of its index (a fast market's premium is wider), and the indexes of one pair within 0.03%.
+- Funding and relative funding both sign-reversed, and an open interest of 0: consistent with each other and with
+  the rest of the ticker.
+
+*EIA, FRED and Twelve Data* (contract-tested on schema-derived, synthetic cassettes only until keys exist, STATUS H8).
+- Window-wide unit slips with no anchor (FRED, Twelve Data) and multi-week moderate slips (EIA ×1.1 over four weeks,
+  Twelve Data's newest five bars ×1.2): flagged as large moves where they exceed the bounds; no genuine data to
+  calibrate tighter bounds on.
+- FRED daily values frozen for days: a policy rate genuinely stays flat for weeks. Monthly FRED slips are flagged
+  as large moves but served.
+- Twelve Data unadjusted splits only warn while no corporate-actions source is wired.
+- FRED licence detection reads the word "copyright" (any case) in a series' notes, as FRED's API has no licence field;
+  a restricted series whose notes omit it is tagged public.
+
+*Across sources.*
+- Cross-source reconciliation (`check_reconciliation`) is not wired: no series has a second source configured.
+- The licence gate is enforced at the adapter tag and the gate functions; no renderer calls it until P6.
+**Reason.** D-038 judges criterion 2 against the catalogue; this entry is where each stated limit is recorded with its
+evidence.

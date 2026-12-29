@@ -20,7 +20,7 @@ import pytest
 
 from rd_core.clock import FixedClock
 from rd_core.settings import Settings
-from rd_data.adapters import sec_scale
+from rd_data.adapters import sec_edgar, sec_scale
 from rd_data.adapters.base import AdapterContext, BaseAdapter, DataRequest, DataResponse, RequestKind
 from rd_data.adapters.cftc import FIELDS, CftcAdapter, check_changes
 from rd_data.adapters.eia import EiaAdapter
@@ -2211,20 +2211,25 @@ def test_off_balance_sheet_amounts_may_exceed_total_assets() -> None:
     assert sec_scale._beyond_assets(records, logs, set()) == {3}
 
 
-async def test_a_balance_that_jumps_by_orders_of_magnitude_is_flagged() -> None:
-    """PP&E moves smoothly (largest clean step 10^0.4); /1000 in the newest 10-K is at least flagged."""
+async def test_a_balance_a_thousandth_of_its_own_comparative_is_held() -> None:
+    """AMZN's PP&E a thousandth in the newest 10-K ($357.0M for $357.0B), too small for any bound and with one
+    comparative: it sits 10^-3 from the prior year-end its filing prints, against total assets too, so it is held (no
+    large line of 1.31 million genuine facts of 45 filers moves 10^3 that way)."""
     request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
     concept = "PropertyPlantAndEquipmentNet"
-
-    def flagged(resp: DataResponse) -> int:
-        check = next(c for c in resp.quality.checks if c.name == "scale_outliers")
-        return len(check.indices)
-
-    clean = await _replay(SecEdgarAdapter, request)
     seeded = await _replay(
         SecEdgarAdapter, request, {0: _scale_filing(NEWEST_10K, 0.001, concept=concept, end="2025-12-31")}
     )
-    assert flagged(seeded) == flagged(clean) + 1
+
+    def at_end(facts: Sequence[object]) -> list[FundamentalFact]:
+        return [
+            f for f in facts
+            if isinstance(f, FundamentalFact) and f.concept == concept and f.accession == NEWEST_10K
+            and f.period_end == date(2025, 12, 31)
+        ]  # fmt: skip
+
+    assert not at_end(seeded.records)
+    assert at_end(seeded.quarantined)
 
 
 async def test_sec_ticker_map_with_no_usable_rows_is_an_outage() -> None:
@@ -5322,3 +5327,157 @@ async def test_a_mark_five_percent_off_its_index_is_held() -> None:
     resp = await _derivatives(lambda t: _scale(t, 1.05, "markPrice", "fundingRate"))
     shown = {m.metric for m in resp.records if isinstance(m, CryptoDerivativeMetric) and m.symbol == "BTC/USD:USD"}
     assert "mark_price" not in shown
+
+
+# ------------------------------------------------------------------------------------- review round 35 (P1)
+
+
+def _column(
+    values: Sequence[float], prior: Sequence[float], *, filed: date = date(2026, 2, 1)
+) -> list[FundamentalFact]:
+    """One 10-K's current column and the prior-year comparatives printed beside it (synthetic)."""
+    out = []
+    for k, (now, before) in enumerate(zip(values, prior, strict=True)):
+        for end, value in ((date(2025, 12, 31), now), (date(2024, 12, 31), before)):
+            out.append(FundamentalFact(
+                cik="0000000001", concept=f"Line{k}", taxonomy="us-gaap", unit="USD", value=value,
+                period_end=end, form="10-K", filed=filed, accession="k2025",
+            ))  # fmt: skip
+    return out
+
+
+def test_a_current_column_copied_from_its_comparatives_is_held_whole() -> None:
+    """Every line of the newest 10-K set to its prior-year figure: most lines equal their comparative (genuine columns
+    reach 0.15 at most on 3,058 of them), so the whole current column is held; a genuine one is not."""
+    prior = [1_000e6 + 37e6 * k for k in range(12)]
+    copied = _column(prior, prior)
+    assert {copied[i].period_end for i in sec_scale._copied_columns(copied)} == {date(2025, 12, 31)}
+    genuine = _column([v * 1.07 for v in prior], prior)
+    assert not sec_scale._copied_columns(genuine)
+
+
+@pytest.mark.parametrize(("form", "days", "left_out"), [("10-Q", 201, True), ("10-Q", 133, False), ("10-K", 151, True),
+                                                       ("10-K", 66, False), ("10-K/A", 400, False)])  # fmt: skip
+def test_a_filing_dated_long_after_its_period_is_left_out(form: str, days: int, left_out: bool) -> None:
+    """A 10-Q or 10-K dated past its filing window (round 35: a March 10-Q re-dated to December served old figures as
+    current); genuine lags reach 133 and 66 days. An amendment is not bounded."""
+    facts = [
+        FundamentalFact(
+            cik="0000000001", concept=f"Line{k}", taxonomy="us-gaap", unit="USD", value=1e9 + k, form=form,
+            period_end=date(2026, 3, 31), filed=date(2026, 3, 31) + timedelta(days=days), accession="q",
+        )
+        for k in range(3)
+    ]  # fmt: skip
+    assert (sec_edgar._misdated_filings(facts) == {"q"}) is left_out
+
+
+async def test_treasury_newest_days_replaying_older_curves_are_held() -> None:
+    """The newest three days carrying the curves of three or five rows earlier: no two recorded days share every tenor
+    (20,100 pairs, at most 12 of 14), so each replayed day is held, not only a copy of the day before, and with the
+    newest days held the curve is refused as stale."""
+    request = _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE)
+    for lag in (3, 5):
+
+        def replay(rows: list[list[str]], lag: int = lag) -> None:
+            for k in (1, 2, 3):  # rows[0] is the header; rows run newest first
+                rows[k] = [rows[k][0], *rows[k + lag][1:]]
+
+        try:
+            resp = await _replay(TreasuryAdapter, request, {0: _csv_edit(replay)})
+        except Stale:
+            continue  # the replayed days held, what remains is too old to serve: refused
+        held_days = {p.ts.date() for p in resp.quarantined if isinstance(p, TreasuryYieldPoint)}
+        assert len(held_days) >= 3
+        assert any("copied_rows" in w for w in resp.quality.warnings)
+
+
+async def test_cot_rows_of_another_commodity_under_the_code_asked_are_rejected() -> None:
+    """Rows re-keyed under the code asked for but carrying another commodity's code (a market code begins with its
+    commodity code on every recorded row) are rejected; several names for one code are reported."""
+    request = _plan(CftcAdapter, RequestKind.COT, report_type="tff", futures_only=None)
+
+    def rekeyed(body: str) -> str:
+        return json.dumps([{**r, "cftc_commodity_code": "067 "} for r in json.loads(body)])
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(CftcAdapter, request, {0: rekeyed})
+
+    def renamed_newest(body: str) -> str:
+        rows = json.loads(body)
+        rows[0] = {**rows[0], "market_and_exchange_names": "GOLD - COMMODITY EXCHANGE INC."}
+        return json.dumps(rows)
+
+    resp = await _replay(CftcAdapter, request, {0: renamed_newest})
+    assert any("market_names" in w for w in resp.quality.warnings)
+
+
+async def test_a_kraken_index_slipped_alone_past_its_pairs_spread_is_held() -> None:
+    """PF_XBTUSD's index x1.009 alone: the pair's other contracts carry indexes within 0.03% of each other, so it is
+    held with the mark and funding (bound 0.3%)."""
+    resp = await _derivatives(lambda t: _scale(t, 1.009, "indexPrice"))
+    shown = {m.metric for m in resp.records if isinstance(m, CryptoDerivativeMetric) and m.symbol == "BTC/USD:USD"}
+    assert "index_price" not in shown
+
+
+async def test_a_filings_list_row_accepted_in_the_future_is_rejected() -> None:
+    """The newest filing's acceptance time moved to 2031, or its report date to 2030: no filing of 2026 carries them
+    (none of the 1,001 recorded rows fails), so the row fails the schema and the list is refused, as for any row that
+    cannot be a filing."""
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    for field, value in (("acceptanceDateTime", "2031-01-01T12:00:00.000Z"), ("reportDate", "2030-12-31")):
+
+        def edit(data: dict[str, Any], field: str = field, value: str = value) -> None:
+            data["filings"]["recent"][field][0] = value
+
+        with pytest.raises(DataQualityError, match="schema"):
+            await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+
+
+@pytest.mark.parametrize("val", [True, 10**400])
+async def test_a_company_fact_that_is_no_number_fails_the_schema(val: object) -> None:
+    """A fact valued true (served as 1.0 before) or an integer past a float's range (an untyped overflow before): the
+    row fails the schema, a typed refusal like any malformed row, never a number served or an outage."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+
+    def edit(data: dict[str, Any], newest: str) -> None:
+        facts = data["facts"]["us-gaap"]["Assets"]["units"]["USD"]
+        target = next(f for f in facts if f["accn"] == newest)
+        target["val"] = val
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _sec_edit_newest(edit)})
+
+
+async def test_a_kraken_candle_sent_twice_is_reported() -> None:
+    """The newest candle sent twice: CCXT keeps one, and the response says so rather than passing over it."""
+    request = _plan(KrakenFuturesAdapter, RequestKind.BARS)
+
+    def edit(data: dict[str, Any]) -> None:
+        candles = data.get("candles")
+        if isinstance(candles, list):
+            candles.append(dict(candles[-1]))
+
+    cassette = Cassette.load(CASSETTES / "kraken_futures" / cassette_name(request))
+    mutate = {i: _json_edit(edit) for i in range(len(cassette.interactions))}
+    resp = await _replay(KrakenFuturesAdapter, request, mutate)
+    assert any(w.startswith("repeated_candles") for w in resp.quality.warnings)
+
+
+def test_a_licence_override_is_never_looser_than_the_adapters() -> None:
+    """A response's own terms can only narrow the adapter's: a right is granted where both grant it, and the longer
+    delay holds (round 34: base.py took an override as given)."""
+    from rd_data.licence import ALL_MODES, NO_MODES, LicenceTerms, stricter  # noqa: PLC0415 - local to this test
+
+    adapter = LicenceTerms(
+        display_allowed=NO_MODES, derived_data_allowed=ALL_MODES, redistribution_allowed=False,
+        commercial_use_allowed=True, delay_minutes=15, attribution_text="vendor", terms_verified=True,
+    )  # fmt: skip
+    looser = LicenceTerms(
+        display_allowed=ALL_MODES, derived_data_allowed=ALL_MODES, redistribution_allowed=True,
+        commercial_use_allowed=True, delay_minutes=0, attribution_text="series", terms_verified=True,
+    )  # fmt: skip
+    served = stricter(adapter, looser)
+    assert served.display_allowed == NO_MODES
+    assert not served.redistribution_allowed
+    assert served.delay_minutes == 15
+    assert stricter(adapter, None) is adapter

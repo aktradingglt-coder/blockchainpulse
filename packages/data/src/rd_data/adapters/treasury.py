@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import csv
 import io
-import itertools
 import math
 import re
 from collections.abc import Mapping
@@ -425,10 +424,11 @@ def _is_session(day: date) -> bool:
 
 
 def _copied_curves(points: list[TreasuryYieldPoint]) -> CheckResult:
-    """Days whose curve repeats the publication day before in every tenor (of at least COPY_MIN_TENORS compared): a
-    copy carried forward, not a day's quotes (no two consecutive days of the recorded 2026 file share more than 12 of
-    their 14 tenors). Every tenor is compared, held ones too: leaving held tenors out would make a quiet day whose only
-    movers were held (2026-02-03 moved only the 7Y and 10Y) look like a copy. Every point of such a day is held."""
+    """Days whose curve repeats an earlier publication day in every tenor (of at least COPY_MIN_TENORS compared): a
+    copy carried forward, or an older curve replayed as new, not a day's quotes (of the 20,100 pairs of days in the
+    recorded 2026 file, none share more than 12 of their 14 tenors). Every tenor is compared, held ones too: leaving
+    held tenors out would make a quiet day whose only movers were held (2026-02-03 moved only the 7Y and 10Y) look like
+    a copy. Every point of such a day is held."""
     curves: dict[datetime, dict[str, float]] = {}
     index: dict[datetime, list[int]] = {}
     for i, p in enumerate(points):
@@ -436,13 +436,15 @@ def _copied_curves(points: list[TreasuryYieldPoint]) -> CheckResult:
         curves.setdefault(p.ts, {})[p.tenor] = p.yield_pct
     days = sorted(curves)
     copies: list[datetime] = []
-    for before, day in itertools.pairwise(days):
-        shared = curves[day].keys() & curves[before].keys()
-        if len(shared) >= COPY_MIN_TENORS and all(curves[day][t] == curves[before][t] for t in shared):
-            copies.append(day)
+    for n, day in enumerate(days):
+        for before in days[:n]:
+            shared = curves[day].keys() & curves[before].keys()
+            if len(shared) >= COPY_MIN_TENORS and all(curves[day][t] == curves[before][t] for t in shared):
+                copies.append(day)
+                break
     held = tuple(sorted(i for d in copies for i in index[d]))
     if held:
-        detail = f"{len(copies)} day(s) repeating the curve of the day before quarantined"
+        detail = f"{len(copies)} day(s) repeating the curve of an earlier day quarantined"
         return CheckResult("copied_rows", passed=False, blocking=False, detail=detail, indices=held)
     return CheckResult("copied_rows", passed=True, blocking=False, detail="ok")
 

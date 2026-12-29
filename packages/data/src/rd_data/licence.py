@@ -55,6 +55,22 @@ class LicenceTerms(BaseModel):
         return LicenceTag.INTERNAL_ONLY
 
 
+def stricter(base: LicenceTerms, override: LicenceTerms | None) -> LicenceTerms:
+    """The terms a response is served under when it carries its own: never looser than the adapter's. Each right is
+    granted only where both grant it, and the longer delay holds."""
+    if override is None:
+        return base
+    return LicenceTerms(
+        display_allowed=base.display_allowed & override.display_allowed,
+        derived_data_allowed=base.derived_data_allowed & override.derived_data_allowed,
+        redistribution_allowed=base.redistribution_allowed and override.redistribution_allowed,
+        commercial_use_allowed=base.commercial_use_allowed and override.commercial_use_allowed,
+        delay_minutes=max(base.delay_minutes, override.delay_minutes),
+        attribution_text=override.attribution_text,
+        terms_verified=base.terms_verified and override.terms_verified,
+    )
+
+
 ALL_MODES = frozenset(DeploymentMode)
 NO_MODES: frozenset[DeploymentMode] = frozenset()
 

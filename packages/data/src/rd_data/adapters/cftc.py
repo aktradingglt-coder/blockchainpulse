@@ -278,6 +278,12 @@ class CftcAdapter(BaseAdapter):
             if str(row.get("cftc_contract_market_code")) != asked or row.get("futonly_or_combined") != kind:
                 rejected += 1  # a row for another market or report kind: never relabel it as the one requested
                 continue
+            commodity = str(row.get("cftc_commodity_code") or "").strip()
+            if commodity and commodity != asked[:3]:
+                # a market code begins with its commodity code (067651 is crude oil's 067, 13874A stock indices' 138
+                # on every recorded row): another market's row re-keyed under the code asked for
+                rejected += 1
+                continue
             try:
                 records.append(self._row(row, report_type, futures_only=futures_only))
                 changes.append(_changes(row, report_type))
@@ -311,11 +317,18 @@ class CftcAdapter(BaseAdapter):
             ],
             what="week(s)",
         )
+        labels = sorted({r.market_name for r in records})
+        names = CheckResult(
+            "market_names",
+            passed=len(labels) <= 1,
+            blocking=False,
+            detail="ok" if len(labels) <= 1 else f"{len(labels)} names for one market code: {', '.join(labels)}",
+        )
         withheld = tuple(sorted({*oi_outliers.indices, *copied.indices, *unexplained.indices}))
         quality = with_schema_rejections(
             DataQualityReport(
                 base.subject,
-                (order, *base.checks, cadence, oi_outliers, oi_moves, copied, unexplained),
+                (order, *base.checks, cadence, oi_outliers, oi_moves, copied, unexplained, names),
                 withheld,
                 len(records),
             ),

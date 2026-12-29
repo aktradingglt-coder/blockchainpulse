@@ -66,7 +66,7 @@ METRIC_RANGES: Mapping[str, tuple[float | None, float | None]] = {
 #: Largest relative gap between mark and index price accepted; a perpetual's mark tracks its index closely, so a
 #: wider gap means one of the two (and the funding derived from the mark) is a bad print (D-033). Every one of the 211
 #: recorded perpetuals sits within 1.0% (XBT 0.015%); 3% leaves room for a fast market's premium (round 34: a mark
-#: x1.05 was served under the old 10%). A slip of 2% or less is not told from a premium.
+#: x1.05 was served under the old 10%). A slip of 3% or less is not told from a premium.
 MAX_MARK_INDEX_GAP = 0.03
 #: Clock skew tolerated before a ticker time counts as being in the future.
 FUTURE_SLACK = timedelta(minutes=5)
@@ -276,6 +276,22 @@ class KrakenFuturesAdapter(BaseAdapter):
             gap_window=limit,
             gap_from=start,
         )
+        repeated = _repeated_candles(raw)
+        if repeated:  # CCXT keeps one candle per time; a time sent twice is reported, not passed over in silence
+            report = DataQualityReport(
+                report.subject,
+                (
+                    *report.checks,
+                    CheckResult(
+                        "repeated_candles",
+                        passed=False,
+                        blocking=False,
+                        detail=f"{repeated} candle time(s) sent more than once; one kept",
+                    ),
+                ),
+                report.quarantined,
+                report.record_count,
+            )
         breaks = _chain_breaks(usable, width)
         if breaks:
             report = DataQualityReport(
@@ -492,15 +508,36 @@ def _volume_inconsistent(tickers: Mapping[str, Any], symbols: set[str]) -> list[
 #: them. A mark keyed a digit off (with its index, so the mark-index check cannot see it) sits x10 away.
 MAX_MARK_QUOTE_FACTOR = 1.5
 #: How far a contract's index may sit from the median index of the exchange's other contracts on the same pair: on
-#: the recording the 8 XBT:USD contracts' indexes agree within 0.03%, and every pair's within 0.03%. A whole ticker
-#: scaled together (mark, index, quotes and funding consistent with each other) shows only here.
-MAX_PAIR_INDEX_FACTOR = 1.01
+#: the recording the 8 XBT:USD contracts' indexes agree within 0.02% and every pair's within 0.03% (SOL:USD). A whole
+#: ticker scaled together (mark, index, quotes and funding consistent with each other) shows only here, and so does an
+#: index slipped alone (round 35: x1.009 was served under the old 1%); 0.3% is ten times the widest recorded spread.
+#: An index slip of 0.3% or less is not told from the spread between contracts.
+MAX_PAIR_INDEX_FACTOR = 1.003
 #: The funding rate served (CCXT: absolute funding over the mark price) against the ticker's own relativeFundingRate.
 #: Measured on the same 211 perpetuals: within 2.6% and never of the other sign (Kraken computes the relative figure
 #: at a slightly different price). A slipped absolute figure or a slipped mark price moves it by a factor.
 FUNDING_TOLERANCE = 0.05
 #: Below this (per hour) a relative funding of zero and a served one are taken to agree.
 FUNDING_ZERO = 1e-9
+
+
+def _repeated_candles(raw: RawPayload) -> int:
+    """How many candle times the raw candles response carries more than once (round 34: a duplicated newest candle was
+    dropped by CCXT without a word)."""
+    seen: set[object] = set()
+    repeated = 0
+    for body in raw.bodies:
+        try:
+            data = jsonio.loads(body)
+        except jsonio.JSONDecodeError:
+            continue
+        candles = data.get("candles") if isinstance(data, dict) else None
+        for candle in candles if isinstance(candles, list) else ():
+            t = candle.get("time") if isinstance(candle, dict) else None
+            if t is not None:
+                repeated += t in seen
+                seen.add(t)
+    return repeated
 
 
 def _all_tickers(raw: RawPayload) -> list[Mapping[str, Any]]:

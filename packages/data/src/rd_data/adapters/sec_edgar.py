@@ -207,16 +207,21 @@ class SecEdgarAdapter(BaseAdapter):
                 primary = str(recent["primaryDocument"][i]) or None
                 accepted_raw = str(recent.get("acceptanceDateTime", [""] * n)[i] or "")
                 report_raw = str(recent.get("reportDate", [""] * n)[i] or "")
+                accepted = _parse_accepted(accepted_raw)
+                report = date.fromisoformat(report_raw) if report_raw else None
+                if not _filing_dates_agree(filed, accepted, report, latest_allowed):
+                    rejected += 1  # an acceptance time or report date no filing of that date can carry
+                    continue
                 records.append(
                     Filing(
                         cik=cik,
                         company=company,
                         form=form,
                         filed=filed,
-                        accepted_at=_parse_accepted(accepted_raw),
+                        accepted_at=accepted,
                         accession=accession,
                         primary_document=primary,
-                        report_date=date.fromisoformat(report_raw) if report_raw else None,
+                        report_date=report,
                         url=_filing_url(cik, accession, primary),
                     )
                 )
@@ -284,7 +289,7 @@ class SecEdgarAdapter(BaseAdapter):
                                     concept=concept,
                                     taxonomy=taxonomy,
                                     unit=unit,
-                                    value=float(fact["val"]),
+                                    value=_fact_value(fact["val"], concept, unit),
                                     period_start=date.fromisoformat(fact["start"]) if fact.get("start") else None,
                                     period_end=date.fromisoformat(fact["end"]),
                                     fiscal_year=fact.get("fy"),
@@ -295,8 +300,9 @@ class SecEdgarAdapter(BaseAdapter):
                                     frame=fact.get("frame"),
                                 )
                             )
-                        except (KeyError, ValueError, TypeError):
-                            # a malformed row outside the requested concepts only leaves that row out of the checks
+                        except (KeyError, ValueError, TypeError, OverflowError):
+                            # a malformed row (an integer past a float's range included) only leaves that row out;
+                            # outside the requested concepts it is not even counted against the response
                             rejected += not wanted or concept in wanted
         records, misdated = _without_misdated_filings(records)
         impossible += misdated
@@ -422,6 +428,14 @@ def _date_or_none(values: Any, i: int) -> date | None:  # noqa: ANN401 - provide
         return None
 
 
+def _fact_value(val: object, concept: str, unit: str) -> float:
+    """A company-facts value as a float. true is not 1.0, a fact with no concept or unit names nothing, and an integer
+    past a float's range raises OverflowError (round 35): each leaves only that fact out."""
+    if isinstance(val, bool) or not isinstance(val, (int, float, str)) or not concept or not unit:
+        raise ValueError("not a fact value")
+    return float(val)
+
+
 def _parse_accepted(text: str) -> datetime | None:
     if not text:
         return None
@@ -438,6 +452,30 @@ def _filing_url(cik: str, accession: str, primary: str | None) -> str:
 #: 3,055 filings of 45 filers is 10 days. A filing dated sooner (every fact re-dated two or five days after the quarter
 #: end) would date its figures before they could have been published, a look-ahead in point-in-time use.
 MIN_FILING_LAG = timedelta(days=7)
+#: Latest filing date a 10-Q or 10-K can carry after its current column's period end. On 3,037 genuine filings of 45
+#: filers (to 2026-12-29) the longest gaps are 133 days for a 10-Q (2,293 filings) and 66 for a 10-K (744); the SEC
+#: deadlines are 40-45 and 60-90 days, and a late filer's notice extends them by 5 and 15. A later date makes an old
+#: filing look current (round 35: a 10-Q of March re-dated to December was served fresh). Amendments, filed years
+#: later by design, are not bounded.
+MAX_FILING_LAG = {"10-Q": timedelta(days=200), "10-K": timedelta(days=150)}
+
+
+#: EDGAR dates a filing accepted after 17:30 Eastern on the next business day, so its acceptance falls on the filing
+#: date or up to a long weekend before it (4 days). Later acceptances are genuine for some forms (no-action letters
+#: accepted up to 113 days after their date on the recorded list), so only a future one is refused.
+ACCEPTANCE_BEFORE_FILING = timedelta(days=5)
+#: A report date can follow its filing: a proxy statement's is the meeting it calls (up to 57 days on the recording).
+REPORT_AFTER_FILING = timedelta(days=400)
+
+
+def _filing_dates_agree(filed: date, accepted: datetime | None, report: date | None, latest: date) -> bool:
+    """A filings-list row's acceptance time and report date can belong to a filing of that date: accepted no earlier
+    than a long weekend before it and not after the day after retrieval, and reporting on a date within
+    REPORT_AFTER_FILING of it (round 35: an acceptance in 2031 and a report date in 2030 were served on a 2026
+    filing). Of the 1,001 recorded rows, none fails."""
+    if accepted is not None and not filed - ACCEPTANCE_BEFORE_FILING <= accepted.date() <= latest:
+        return False
+    return report is None or report <= filed + REPORT_AFTER_FILING
 
 
 def _without_misdated_filings(records: list[FundamentalFact]) -> tuple[list[FundamentalFact], int]:
@@ -449,15 +487,20 @@ def _without_misdated_filings(records: list[FundamentalFact]) -> tuple[list[Fund
 
 def _misdated_filings(records: list[FundamentalFact]) -> set[str]:
     """Filings whose dates cannot be a filing's: facts of one accession that disagree on its filing date (one filing has
-    one date; none of 3,066 accessions of 45 filers do), or a filing dated less than MIN_FILING_LAG after the period
-    end of its own current column (a 10-Q or 10-K is filed at least 10 days after its period closes on 3,055 of
-    them). The
-    point-in-time key of every fact of such a filing is in doubt, so all of them are left out."""
+    one date; none of 3,066 accessions of 45 filers do), a filing dated less than MIN_FILING_LAG after the period end
+    of its own current column (a 10-Q or 10-K is filed at least 10 days after its period closes on 3,055 of them), or
+    a 10-Q or 10-K dated more than MAX_FILING_LAG after it. The point-in-time key of every fact of such a filing is in
+    doubt, so all of them are left out."""
     dates: dict[str, set[date]] = {}
     for f in records:
         dates.setdefault(f.accession, set()).add(f.filed)
     out = {a for a, d in dates.items() if len(d) > 1}
     for accession, idx in current_columns(records).items():
-        if accession not in out and idx and records[idx[0]].filed < records[idx[0]].period_end + MIN_FILING_LAG:
+        if accession in out or not idx:
+            continue
+        head = records[idx[0]]
+        latest = MAX_FILING_LAG.get(head.form)
+        too_late = latest is not None and head.filed > head.period_end + latest
+        if head.filed < head.period_end + MIN_FILING_LAG or too_late:
             out.add(accession)
     return out
