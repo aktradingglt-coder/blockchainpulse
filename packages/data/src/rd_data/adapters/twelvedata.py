@@ -12,8 +12,7 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, ClassVar
 
-import orjson
-
+from rd_core import jsonio
 from rd_data.adapters.base import (
     BaseAdapter,
     DataRequest,
@@ -104,7 +103,7 @@ class TwelveDataAdapter(BaseAdapter):
         return RawPayload.from_results([result], self.ctx.clock.now())
 
     def _parse(self, request: DataRequest, raw: RawPayload) -> ParseResult:
-        body = orjson.loads(raw.bodies[0])
+        body = jsonio.loads(raw.bodies[0])
         if body.get("status") == "error":
             raise _error(body)
         symbol = str(request.params["symbol"])

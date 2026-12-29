@@ -20,9 +20,9 @@ from enum import StrEnum
 from typing import Any, ClassVar, Protocol
 
 import httpx
-import orjson
 from pydantic import BaseModel, ConfigDict
 
+from rd_core import jsonio
 from rd_core.clock import Clock, SystemClock, isoformat_z
 from rd_core.settings import DeploymentMode, Settings
 from rd_data.errors import DataError, DataQualityError, FeatureDisabled, InvalidArgs, ProviderDown
@@ -76,7 +76,7 @@ class RawPayload:
     decoded: Any = field(default=None, compare=False)
 
     def to_json(self) -> str:
-        return orjson.dumps(
+        return jsonio.dumps(
             {
                 "bodies": [base64.b64encode(b).decode() for b in self.bodies],
                 "urls": list(self.urls),
@@ -86,7 +86,7 @@ class RawPayload:
 
     @classmethod
     def from_json(cls, text: str) -> RawPayload:
-        data = orjson.loads(text)
+        data = jsonio.loads(text)
         return cls(
             tuple(base64.b64decode(b) for b in data["bodies"]),
             tuple(data["urls"]),

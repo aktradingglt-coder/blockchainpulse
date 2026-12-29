@@ -6,9 +6,9 @@ import sys
 from dataclasses import dataclass
 from typing import NoReturn
 
-import orjson
 from pydantic import ValidationError
 
+from rd_core import jsonio
 from rd_core.config import AppConfig, load_config
 from rd_core.errors import ConfigError
 from rd_core.logging import configure_logging, get_logger
@@ -33,7 +33,7 @@ def fatal_startup_error(service: str, exc: BaseException) -> NoReturn:
         "error": type(exc).__name__,
         "detail": redact_text(str(exc)),
     }
-    sys.stderr.write(orjson.dumps(record).decode() + "\n")
+    sys.stderr.write(jsonio.dumps(record).decode() + "\n")
     sys.stderr.flush()
     raise SystemExit(2)
 

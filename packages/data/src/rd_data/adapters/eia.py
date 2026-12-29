@@ -13,8 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from typing import Any, ClassVar
 
-import orjson
-
+from rd_core import jsonio
 from rd_data.adapters.base import (
     BaseAdapter,
     DataRequest,
@@ -141,7 +140,7 @@ class EiaAdapter(BaseAdapter):
         return RawPayload.from_results([result], self.ctx.clock.now())
 
     def _parse(self, request: DataRequest, raw: RawPayload) -> ParseResult:
-        payload = orjson.loads(raw.bodies[0])
+        payload = jsonio.loads(raw.bodies[0])
         if "error" in payload:
             raise _error(payload, self.name)
         response = payload.get("response") or {}

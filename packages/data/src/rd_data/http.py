@@ -17,8 +17,8 @@ from typing import Any
 from urllib.parse import urlencode, urlsplit
 
 import httpx
-import orjson
 
+from rd_core import jsonio
 from rd_core.logging import get_logger
 from rd_core.redaction import redact_text
 from rd_data.errors import InvalidArgs, LicenceBlocked, NotFound, ProviderDown, RateLimited
@@ -128,8 +128,8 @@ class FetchResult:
 
     def json(self) -> Any:  # noqa: ANN401 - provider JSON is untyped until normalised
         try:
-            return orjson.loads(self.body)
-        except orjson.JSONDecodeError as exc:
+            return jsonio.loads(self.body)
+        except jsonio.JSONDecodeError as exc:
             raise ProviderDown(f"invalid JSON from {self.url}: {exc}") from exc
 
     @property

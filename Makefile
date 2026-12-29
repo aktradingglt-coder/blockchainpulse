@@ -89,10 +89,14 @@ secrets-scan: tools ## gitleaks over the full git history and over every committ
 	.tools/bin/gitleaks git --config .gitleaks.toml --redact --no-banner .
 	./scripts/scan_committable.sh
 
+# orjson advisories with no fixed release, accepted only for ccxt's own use of orjson; our code no longer imports it
+# (D-037). Re-check by 2027-01-31 and drop each ID as soon as a fixed orjson release exists.
+AUDIT_ACCEPTED := PYSEC-2026-4403 PYSEC-2026-4404 PYSEC-2026-4405 PYSEC-2026-4406
+
 .PHONY: audit
 audit: ## Dependency vulnerability audit (pip-audit, pnpm audit)
 	$(UV) export --frozen --all-packages --no-dev --no-hashes --no-emit-workspace -o .tools/requirements-audit.txt
-	$(UV) run pip-audit --strict -r .tools/requirements-audit.txt
+	$(UV) run pip-audit --strict -r .tools/requirements-audit.txt $(foreach id,$(AUDIT_ACCEPTED),--ignore-vuln $(id))
 	$(WEB) audit --prod --audit-level high
 
 .PHONY: licences

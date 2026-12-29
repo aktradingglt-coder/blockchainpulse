@@ -9,10 +9,10 @@ from collections.abc import MutableMapping
 from types import TracebackType
 from typing import Any
 
-import orjson
 import structlog
 from opentelemetry import trace
 
+from rd_core import jsonio
 from rd_core.redaction import redact
 
 _configured = False
@@ -43,8 +43,8 @@ def _service_processor(service: str) -> structlog.types.Processor:
     return add_service
 
 
-def _orjson_dumps(obj: Any, default: Any = None) -> str:  # noqa: ANN401 - structlog renderer contract
-    return orjson.dumps(obj, default=default).decode()
+def _json_dumps(obj: Any, default: Any = None) -> str:  # noqa: ANN401 - structlog renderer contract
+    return jsonio.dumps(obj, default=default).decode()
 
 
 class _StdoutHandler(logging.StreamHandler):  # type: ignore[type-arg]  # generic only in typeshed
@@ -73,7 +73,7 @@ def configure_logging(*, service: str, level: str = "INFO", fmt: str = "json") -
         _redact_processor,
     ]
     renderer: structlog.types.Processor = (
-        structlog.processors.JSONRenderer(serializer=_orjson_dumps)
+        structlog.processors.JSONRenderer(serializer=_json_dumps)
         if fmt == "json"
         else structlog.dev.ConsoleRenderer(colors=False)
     )

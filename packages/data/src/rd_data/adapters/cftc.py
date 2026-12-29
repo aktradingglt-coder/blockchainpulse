@@ -12,8 +12,7 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, ClassVar, Literal, cast
 
-import orjson
-
+from rd_core import jsonio
 from rd_data.adapters.base import (
     EARLY_RELEASE_TOLERANCE,
     BaseAdapter,
@@ -261,7 +260,7 @@ class CftcAdapter(BaseAdapter):
     def _parse(self, request: DataRequest, raw: RawPayload) -> ParseResult:
         report_type = cast("ReportType", request.params["report_type"])
         futures_only = bool(request.params.get("futures_only", True))
-        rows = orjson.loads(raw.bodies[0])
+        rows = jsonio.loads(raw.bodies[0])
         if not isinstance(rows, list):
             raise ProviderDown(
                 f"cftc: malformed response (expected a list, got {type(rows).__name__})", provider=self.name

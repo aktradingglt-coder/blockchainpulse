@@ -16,8 +16,8 @@ from typing import Any, ClassVar
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 import ccxt.async_support as ccxt_async
-import orjson
 
+from rd_core import jsonio
 from rd_core.clock import Clock
 from rd_data.adapters.base import (
     AdapterContext,
@@ -506,8 +506,8 @@ def _all_tickers(raw: RawPayload) -> list[Mapping[str, Any]]:
     for url, body in zip(raw.urls, raw.bodies, strict=True):
         if url.rstrip("/").endswith("/tickers"):
             try:
-                data = orjson.loads(body)
-            except orjson.JSONDecodeError:
+                data = jsonio.loads(body)
+            except jsonio.JSONDecodeError:
                 return []
             rows = data.get("tickers") if isinstance(data, dict) else None
             return [t for t in rows if isinstance(t, dict)] if isinstance(rows, list) else []
@@ -587,7 +587,7 @@ def _warning(symbols: list[str], what: str, name: str) -> CheckResult | None:
 
 def _is_chart_body(body: bytes) -> bool:
     try:
-        data = orjson.loads(body)
-    except orjson.JSONDecodeError:
+        data = jsonio.loads(body)
+    except jsonio.JSONDecodeError:
         return False
     return isinstance(data, dict) and isinstance(data.get("candles"), list)

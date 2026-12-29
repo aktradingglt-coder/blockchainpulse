@@ -799,3 +799,15 @@ company's very first filing has nothing in the response to be compared with, bey
 
 Fetching and checking each filing's calculation linkbase is the complete fix. It is recorded for the phase that puts
 fundamentals into reports (STATUS). (P1 review rounds 6–12.)
+
+### D-037 · 2026-12-29 · JSON on the standard library; four orjson advisories accepted for ccxt only
+**Decision.** Our code parses and writes JSON with `rd_core.jsonio`, on the standard library, not orjson. The
+dependency audit ignores PYSEC-2026-4403, -4404, -4405 and -4406, listed in the Makefile's `AUDIT_ACCEPTED`.
+**Reason.** These four advisories against orjson 3.13.0 were published after the last green audit. Two are
+memory-safety bugs in decoding and in the compact encoder; one is hash-collision key confusion in decoding. Every
+adapter decodes untrusted provider payloads. 3.13.0 is the newest release and the advisories say the bugs are
+unfixed upstream, so no upgrade clears them. `rd_core.jsonio` keeps the behaviour the code relied on: strict UTF-8,
+`NaN` and `Infinity` refused when decoding, compact output, ISO datetimes, and non-finite floats written as null.
+orjson stays installed only because ccxt requires it on CPython, and ccxt uses it to parse Kraken's responses
+internally. That remaining exposure is what the four ignores accept. **Review.** Re-check by 2027-01-31. Drop each ID
+from `AUDIT_ACCEPTED` as soon as a fixed orjson release exists, and move ccxt to it.

@@ -12,8 +12,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 
-import orjson
-
+from rd_core import jsonio
 from rd_core.clock import ensure_utc
 from rd_data.adapters.base import (
     BaseAdapter,
@@ -75,13 +74,13 @@ class FredAdapter(BaseAdapter):
         return RawPayload.from_results([info, obs], self.ctx.clock.now())
 
     def copyrighted(self, raw: RawPayload) -> bool:
-        info = orjson.loads(raw.bodies[0])
+        info = jsonio.loads(raw.bodies[0])
         notes = " ".join(str(s.get("notes", "")) for s in info.get("seriess", []))
         return "copyright" in notes.lower()
 
     def _parse(self, request: DataRequest, raw: RawPayload) -> ParseResult:
-        info_body = orjson.loads(raw.bodies[0])
-        body = orjson.loads(raw.bodies[1])
+        info_body = jsonio.loads(raw.bodies[0])
+        body = jsonio.loads(raw.bodies[1])
         if "seriess" not in info_body or "observations" not in body:
             raise ProviderDown("fred: malformed response (not a FRED series payload)", provider=self.name)
         info = info_body["seriess"]

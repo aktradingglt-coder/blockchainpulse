@@ -12,8 +12,7 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, ClassVar
 
-import orjson
-
+from rd_core import jsonio
 from rd_core.clock import ensure_utc
 from rd_data.adapters.base import (
     BaseAdapter,
@@ -100,7 +99,7 @@ class SecEdgarAdapter(BaseAdapter):
         return RawPayload.from_results([result], self.ctx.clock.now())
 
     def _parse(self, request: DataRequest, raw: RawPayload) -> ParseResult:
-        data = orjson.loads(raw.bodies[0])
+        data = jsonio.loads(raw.bodies[0])
         shape = {RequestKind.FILINGS: "filings", RequestKind.COMPANY_FACTS: "facts"}.get(request.kind)
         if not isinstance(data, dict) or (shape is not None and (shape not in data or "cik" not in data)):
             # Not an EDGAR payload of the requested kind (e.g. {} or another document): an outage, never "not found"
