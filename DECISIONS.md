@@ -683,12 +683,15 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     statement carried forward a quarter (round 37: the previous quarter's flows keyed again were served at 37 of 37
     filers). Largest genuine share against the previous filing, leaving out same-period re-filings: balances 0.413
     (GAP, whose unchanged balances repeat quarter to quarter), quarter flows 0.296, longer flows 0.077.
-11g. *Filings dated back* (round 37). An original 10-Q or 10-K whose current column ends on or before that of the
-    original filed just before it is held whole, unless at least 90% of its current lines equal that filing's (a
-    re-filing): its periods were dated back (a newest filing's dates moved back a quarter served the next quarter's
-    figures as the last one's at 43 of 43 filers). Of 3,037 genuine original filings none ends before the filing
-    before it; 3 end on the same day, and each re-files the same figures (LLY 2010, 66 of 66 lines; T 2014, 149 of
-    149; T 2019, 144 of 144). A month's shift keeps the order and is a later filing date inside the window (D-039).
+11g. *Filings dated back* (round 37). An original 10-Q or 10-K whose current column ends less than 60 days after
+    that of the original filed on the latest earlier day (or before it) is held whole, unless at least 90% of its
+    current lines equal that filing's (a re-filing): its periods were dated back (a newest filing's dates moved back a
+    quarter served the next quarter's figures as the last one's at 43 of 43 filers; DIS's 53-week year moved back
+    three months still ended 6 days after its last quarter). Of 2,992 genuine pairs of consecutive original filings
+    of 45 filers, 3 end on the same day, and each re-files the same figures (LLY 2010, 66 of 66 lines; T 2014, 149 of
+    149; T 2019, 144 of 144); every other gap is at least 84 days (COST's 12-week quarters; 129 pairs at 80–89 days).
+    Filings of one day are not ordered against each other. A month's shift leaves a quarter about 60 days after the
+    filing before it, held only below 60 (D-039).
 11d. *Units relabelled* (round 36). A fact whose concept the filer reported only in its reporting currency in at
     least two earlier filings, now in another unit with no reporting-currency fact for it in the same filing, is held
     (a 10-Q's USD facts relabelled EUR, revenue relabelled shares, were served). Of 1.31 million genuine facts none is
@@ -958,7 +961,8 @@ are on 45 filers' company facts to 2026-12-29.
   quarter lines its 10-K also reports, so 2 carried lines are served.
 - A filing date moved earlier but still 7 days or more after its period end, or later but within the filing window
   (200 days for a 10-Q, 150 for a 10-K; genuine lags reach 133 and 66 days), and a filing's dates moved back a
-  month, which keeps it after the filing before it (D-036 11g) and amounts to the same lag. The filings index
+  month, which leaves a quarter about 60 days after the filing before it (held under 60, D-036 11g) and amounts to
+  the same lag. The filings index
   carries the true date and is not yet cross-checked against company facts.
 - A fast grower's newest balance sheet ÷10 over consecutive filings (NVDA: its genuine history sits 10^0.7 below);
   income statements with every sign reversed (a genuine loss reverses a whole statement: C and BRK 2009); historical

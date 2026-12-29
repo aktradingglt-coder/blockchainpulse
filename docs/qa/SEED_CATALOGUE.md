@@ -363,7 +363,8 @@ These tests assert a warning, not a hold.
 - A copy or carry-forward of fewer than 10 lines of a part, or of under half of them (60% against the previous
   filing): served (MSFT's 2 carried quarter lines).
 - A filing date moved earlier but still 7 days or more after its period end, or later but within the filing window
-  (200 days for a 10-Q, 150 for a 10-K), and a filing's dates moved back a month (the same lag).
+  (200 days for a 10-Q, 150 for a 10-K), and a filing's dates moved back a month (the same lag; held only where its quarter ends under 60 days after the
+  filing before).
 - A fast grower's newest balance sheet ÷10 over consecutive filings, income statements with every sign reversed,
   historical as-of statements the relations cannot reach, and lines outside any relation.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD).

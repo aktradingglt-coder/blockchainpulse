@@ -5722,13 +5722,16 @@ def test_a_quarter_carried_forward_from_the_previous_filing_is_held() -> None:
 
 def test_a_filing_dated_back_onto_the_previous_filings_period_is_held_unless_it_refiles_it() -> None:
     """Synthetic: the newest 10-Q's dates moved back a quarter, so it reports the previous 10-Q's period with the next
-    quarter's figures (no genuine original filing ends before the one filed before it; the 3 that end on the same day
-    re-file the same figures). The whole later filing is held; a re-filing of the same figures is not."""
+    quarter's figures, or a 53-week year moved back three months to end 6 days after the last quarter (genuine
+    consecutive original filings end at least 84 days apart, but for 3 same-day re-filings of the same figures). The
+    whole later filing is held; a re-filing of the same figures is not."""
     q2 = _synthetic_filing("q2", date(2026, 8, 1), [*_flows(_Q2, 90e6, 7e6), *_balances(_Q2[1], 500e6, 41e6)])
     shifted = _synthetic_filing("q3", date(2026, 11, 1), [*_flows(_Q2, 97e6, 8e6), *_balances(_Q2[1], 520e6, 44e6)])
     records = q2 + shifted
     assert {records[i].accession for i in sec_scale._copied_columns(records)} == {"q3"}
     assert len(sec_scale._copied_columns(records)) == len(shifted)
+    nearly = _synthetic_filing("q3", date(2026, 11, 1), [*_flows((date(2026, 4, 7), date(2026, 7, 6)), 97e6, 8e6)])
+    assert {records[i].accession for i in sec_scale._copied_columns(q2 + nearly)} == {"q3"}  # 6 days on (DIS)
     refiled = _synthetic_filing(
         "q2b",
         date(2026, 8, 9),

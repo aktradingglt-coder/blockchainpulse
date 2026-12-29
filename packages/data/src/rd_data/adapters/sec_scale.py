@@ -1136,11 +1136,14 @@ COPIED_MIN_LINES = 10
 #: round 37: 37 of 37 filers served), CARRIED_SHARE: largest genuine share balances 0.413 (GAP, whose unchanged
 #: balances repeat quarter to quarter), quarter flows 0.296, longer flows 0.077; a carried statement scores 1.
 CARRIED_SHARE = 0.6
-#: An original 10-Q or 10-K whose current column ends on or before the previous original filing's ends before it in
-#: time: its periods were dated back (round 37: a newest filing's dates moved back a quarter, serving the next
-#: quarter's figures as the last one's, at 43 of 43 filers). On 3,037 genuine original filings none ends before the
-#: filing before it; 3 end on the same day, re-filings whose figures all equal it (LLY 2010, T 2014 and 2019). A
-#: filing is a re-filing when at least REFILED_SHARE of its current lines equal the previous filing's.
+#: An original 10-Q or 10-K whose current column ends less than MIN_PERIOD_GAP_DAYS after the previous original
+#: filing's (or before it) had its periods dated back (round 37: a newest filing's dates moved back a quarter, serving
+#: the next quarter's figures as the last one's, at 43 of 43 filers; DIS's 53-week year moved back three months still
+#: ended 6 days after its last quarter). Of 2,992 genuine pairs of consecutive original filings of 45 filers, 3 end
+#: on the same day, re-filings whose figures all equal it (LLY 2010, T 2014 and 2019), and every other gap is at
+#: least 84 days (COST's 12-week quarters). A filing is a re-filing when at least REFILED_SHARE of its current lines
+#: equal the previous filing's.
+MIN_PERIOD_GAP_DAYS = 60
 REFILED_SHARE = 0.9
 
 
@@ -1248,8 +1251,8 @@ def _copied_columns(records: list[FundamentalFact]) -> set[int]:
     """A filing's current column, or one part of it (its balances, its quarter's flows, its longer flows), when most
     of its lines equal the comparative the filing prints beside them (the prior period keyed into the current one,
     round 35) or the previous original filing's current figures (a statement carried forward, round 37). Genuine
-    figures move between periods; few lines repeat exactly. An original filing whose column ends on or before the
-    previous one's is held whole unless it is a re-filing of the same figures (_dated_back)."""
+    figures move between periods; few lines repeat exactly. An original filing whose column ends less than
+    MIN_PERIOD_GAP_DAYS after the previous one's is held whole unless it re-files the same figures (_dated_back)."""
     lines: dict[_LineKey, list[FundamentalFact]] = {}
     for f in records:
         lines.setdefault((f.accession, f.concept, f.unit, _duration(f)), []).append(f)
@@ -1267,7 +1270,7 @@ def _copied_columns(records: list[FundamentalFact]) -> set[int]:
 
     for acc, idx in columns.items():
         before = previous.get(acc)
-        if before is not None and end[before] >= end[acc]:
+        if before is not None and (end[acc] - end[before]).days < MIN_PERIOD_GAP_DAYS:
             if _dated_back(records, idx, before, carried):
                 out |= {i for i, f in enumerate(records) if f.accession == acc}
             continue
@@ -1320,7 +1323,7 @@ def _previous_originals(records: list[FundamentalFact], columns: dict[str, list[
 def _dated_back(
     records: list[FundamentalFact], idx: list[int], before: str, carried: Callable[[int, str], float | None]
 ) -> bool:
-    """A column ending on or before the previous original filing's that is not a re-filing of its figures."""
+    """A column ending too soon after the previous original filing's (or before it) that does not re-file its figures."""
     prior = [(i, v) for i in idx if (v := carried(i, before)) is not None]
     same = sum(records[i].value == v for i, v in prior)
     return not prior or same < REFILED_SHARE * len(prior)
