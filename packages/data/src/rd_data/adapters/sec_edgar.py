@@ -8,6 +8,7 @@ fact carries its ``filed`` date and is usable only from then on (never by period
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, ClassVar
@@ -39,7 +40,15 @@ from rd_data.schemas import AssetClass, DataType, Filing, FundamentalFact, Instr
 _CIK = re.compile(r"^\d{1,10}$")
 _UA = re.compile(r"^\S.{2,}\s\S+@\S+\.\S+$")
 #: Forms whose facts are used for point-in-time fundamentals.
-FUNDAMENTAL_FORMS = frozenset({"10-K", "10-Q", "10-K/A", "10-Q/A", "20-F", "40-F"})
+#: Forms whose facts are served. Foreign issuers' annual 20-F and 40-F filings are not (round 39: their IFRS facts
+#: escaped every check keyed to US-GAAP names, and no filing window bounds them); the QA is calibrated on 10-K and
+#: 10-Q filers (D-036), and foreign issuers wait for their own calibration (D-039).
+FUNDAMENTAL_FORMS = frozenset({"10-K", "10-Q", "10-K/A", "10-Q/A"})
+#: Foreign issuers' periodic forms, named in the refusal when a filer has only these.
+FOREIGN_FORMS = frozenset({"20-F", "40-F", "20-F/A", "40-F/A", "6-K"})
+#: Taxonomies served: the 10-K and 10-Q facts of 45 filers use only these (1.31 million facts); an IFRS or other
+#: taxonomy's concepts have none of the checks.
+SERVED_TAXONOMIES = frozenset({"us-gaap", "dei", "srt", "invest"})
 
 
 def cik10(value: str | int) -> str:
@@ -254,55 +263,25 @@ class SecEdgarAdapter(BaseAdapter):
         concepts_param = request.params.get("concepts")
         wanted = {c.strip() for c in str(concepts_param).split(",")} if concepts_param else None
         records: list[FundamentalFact] = []
-        rejected = 0
-        impossible = 0
+        seen: Counter[str] = Counter()
         for taxonomy, concepts in (data.get("facts") or {}).items():
             for concept, body in concepts.items():
                 for unit, facts in (body.get("units") or {}).items():
                     for fact in facts:
-                        form = str(fact.get("form", ""))
-                        if form not in FUNDAMENTAL_FORMS:
-                            continue
-                        filed = _date_or_none([fact.get("filed")], 0)
-                        end = _date_or_none([fact.get("end")], 0)
-                        start = _date_or_none([fact.get("start")], 0) if fact.get("start") else None
-                        if (
-                            filed is None
-                            or end is None
-                            or filed > latest_allowed
-                            or filed < end
-                            or (start and start > end)
-                        ):
-                            # filed in the future, or before the period it reports ended: not point-in-time correct;
-                            # or a period that starts after it ends (none in 1.31 million facts of 45 filers).
-                            # One such fact is set aside (reported) rather than blocking the company's other facts.
-                            impossible += 1
-                            continue
-                        try:
-                            records.append(
-                                FundamentalFact(
-                                    cik=cik,
-                                    concept=concept,
-                                    taxonomy=taxonomy,
-                                    unit=unit,
-                                    value=_fact_value(fact["val"], concept, unit),
-                                    period_start=_fact_start(fact),
-                                    period_end=date.fromisoformat(fact["end"]),
-                                    fiscal_year=fact.get("fy"),
-                                    fiscal_period=fact.get("fp"),
-                                    form=form,
-                                    filed=date.fromisoformat(fact["filed"]),
-                                    accession=str(fact["accn"]),
-                                    frame=fact.get("frame"),
-                                )
-                            )
-                        except (KeyError, ValueError, TypeError, OverflowError):
-                            # a malformed row (an integer past a float's range included) only leaves that row out;
-                            # outside the requested concepts it is not even counted against the response
-                            rejected += not wanted or concept in wanted
+                        read = _read_fact(fact, cik, taxonomy, concept, unit, latest_allowed=latest_allowed)
+                        if isinstance(read, FundamentalFact):
+                            records.append(read)
+                        elif read != "rejected" or not wanted or concept in wanted:
+                            # a malformed row outside the requested concepts is not counted against the response
+                            seen[read] += 1
+        rejected, impossible, foreign = seen["rejected"], seen["impossible"], bool(seen["foreign"])
         records, misdated = _without_misdated_filings(records)
         impossible += misdated
         if not records and not rejected:
+            if foreign:
+                raise NotFound(
+                    f"sec: CIK {cik} files 20-F or 40-F reports, whose facts are not served (D-040)", provider=self.name
+                )
             raise NotFound(f"sec: no XBRL facts for CIK {cik}", provider=self.name)
         if wanted and not any(f.concept in wanted for f in records):
             raise NotFound(f"sec: none of the requested concepts for CIK {cik}", provider=self.name)
@@ -487,6 +466,57 @@ def _filing_url(cik: str, accession: str, primary: str | None) -> str:
 #: 3,055 filings of 45 filers is 10 days. A filing dated sooner (every fact re-dated two or five days after the quarter
 #: end) would date its figures before they could have been published, a look-ahead in point-in-time use.
 MIN_FILING_LAG = timedelta(days=7)
+
+
+def _read_fact(
+    fact: Mapping[str, Any], cik: str, taxonomy: str, concept: str, unit: str, *, latest_allowed: date
+) -> FundamentalFact | str:
+    """One company-facts row as a fact, or why it is not one: "rejected" (malformed), "impossible" (not
+    point-in-time correct), "foreign" (a 20-F or 40-F filing's) or "other" (a form or taxonomy not served)."""
+    form = fact.get("form")
+    if not isinstance(form, str) or not form:
+        # every genuine fact names its form (1.38 million of 45 filers): a row without one is malformed, not a fact
+        # of another form (round 39: a null form was dropped unreported)
+        return "rejected"
+    if form not in FUNDAMENTAL_FORMS or taxonomy not in SERVED_TAXONOMIES:
+        return "foreign" if form in FOREIGN_FORMS else "other"
+    filed = _date_or_none([fact.get("filed")], 0)
+    end = _date_or_none([fact.get("end")], 0)
+    start = _date_or_none([fact.get("start")], 0) if fact.get("start") else None
+    if filed is None or end is None or filed > latest_allowed or filed < end or (start and start > end):
+        # filed in the future, or before the period it reports ended: not point-in-time correct; or a period that
+        # starts after it ends (none in 1.31 million facts of 45 filers). One such fact is set aside (reported)
+        # rather than blocking the company's other facts.
+        return "impossible"
+    try:
+        return FundamentalFact(
+            cik=cik,
+            concept=concept,
+            taxonomy=taxonomy,
+            unit=unit,
+            value=_fact_value(fact["val"], concept, unit),
+            period_start=_fact_start(fact),
+            period_end=date.fromisoformat(fact["end"]),
+            fiscal_year=fact.get("fy"),
+            fiscal_period=fact.get("fp"),
+            form=form,
+            filed=date.fromisoformat(fact["filed"]),
+            accession=_accession(fact["accn"]),
+            frame=fact.get("frame"),
+        )
+    except (KeyError, ValueError, TypeError, OverflowError):
+        # a malformed row (an integer past a float's range included) only leaves that row out
+        return "rejected"
+
+
+def _accession(value: object) -> str:
+    """A fact's accession number, a non-empty string on every genuine fact (round 39: null and 5 were read as the
+    accessions "None" and "5", outside their filing)."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"accession {value!r} is not a non-empty string")
+    return value
+
+
 #: Latest filing date a 10-Q or 10-K can carry after its current column's period end. On 3,037 genuine filings of 45
 #: filers (to 2026-12-29) the longest gaps are 133 days for a 10-Q (2,293 filings) and 66 for a 10-K (744); the SEC
 #: deadlines are 40-45 and 60-90 days, and a late filer's notice extends them by 5 and 15. A later date makes an old

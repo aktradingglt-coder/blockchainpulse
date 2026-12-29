@@ -1,7 +1,7 @@
 {
  "data": "SEC company facts fetched from data.sec.gov on 2026-12-29 (User-Agent 'ResearchDesk calibration contact@example.com')",
  "clock": "2026-12-29T12:00:00Z",
- "code": "6ac9296",
+ "code": "6bce32d plus the round-39 fixes (ledger row 43)",
  "filers": {
   "mi_0000012927.json": {
    "set": "out_of_sample",
@@ -4523,7 +4523,7 @@
    "status": "ok",
    "freshness": "fresh",
    "as_of": "2026-10-30",
-   "held": 1,
+   "held": 2,
    "held_in_newest_filing": 0,
    "held_facts": [
     {
@@ -4532,6 +4532,13 @@
      "end": "2018-03-31",
      "accession": "0000070858-18-000020",
      "value": -12278000000.0
+    },
+    {
+     "concept": "Assets",
+     "start": null,
+     "end": "2008-12-31",
+     "accession": "0000950123-11-018743",
+     "value": 0.0
     }
    ]
   },

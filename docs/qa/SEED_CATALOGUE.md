@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–38 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–39 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -167,6 +167,10 @@ its outcome.
 | Synthetic: a 10-K whose full-year revenue is labelled as the fourth quarter, beside last year's full year, is held; a genuine fourth quarter printed beside the current full year (Ford 2011, Hasbro 2013) is not. | `test_a_ten_k_year_relabelled_as_its_fourth_quarter_is_held_not_a_quarter_beside_its_year` (`test_hardening.py`) |
 | Synthetic: diluted EPS or diluted shares reported per share or in shares for three filings, then in USD (the value kept). Only the reporting currency was watched, so it was served; no genuine fact moves shares or a per-share figure into a currency, so the USD fact is held, even beside one in the old unit. | `test_shares_or_a_per_share_figure_relabelled_as_money_is_held` (`test_hardening.py`) |
 | Synthetic: AAPL's row given MSFT's CIK, its title kept. Apple resolved to Microsoft's filings, which pass the facts' subject check. No recorded CIK carries two registrant names, so both tickers on that CIK are left out with a warning; the rest of the map is served. | `test_a_ticker_map_row_pointing_at_another_registrants_cik_is_left_out` (`test_hardening.py`) |
+| The newest filing's net income or total assets set to 0 (or -0.0): a 0 has no logarithm, so every scale and relation check skipped it and it was served fresh. Of 184,903 genuine facts of these headline lines one is 0. | `test_a_headline_line_set_to_zero_is_held` (`test_hardening.py`) |
+| Foreign issuers' 20-F and 40-F facts (IFRS concepts, no filing window) had none of the checks: revenue x10 and flipped profits were served at SAP, Philips, Barrick and RBC, and a 10-Q relabelled 20-F and re-dated was served fresh. Their facts are left out, IFRS facts with them, and a filer with nothing else is named as such. | `test_a_filing_relabelled_as_a_twenty_f_or_ifrs_facts_are_not_served` (`test_hardening.py`) |
+| Synthetic: one line of a filing moved, x10, to an accession of its own with the filing's date and form. It sat outside its filing's relations and was served; both parts are now held whole. A same-day amendment that re-files every line (CVX's 10-Q/A of 2022-05-04, the one genuine pair) holds nothing. | `test_lines_moved_to_an_accession_of_their_own_hold_both_parts` (`test_hardening.py`) |
+| An accession of null or 5 was read as "None" or "5", a filing of its own; a null form was dropped without a word. Every genuine fact carries both as strings (1.38 million facts of 45 filers): such a row is malformed. | `test_a_fact_without_a_string_accession_or_form_is_malformed` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -383,6 +387,8 @@ These tests assert a warning, not a hold.
 - A company's first filing mis-scaled whole; a ticker map of 8,000 to 10,442 rows served as complete.
 - A footnote flow (not a headline line) relabelled to another period.
 - The ticker map's CIK mistyped to an unused CIK, or two rows exchanging CIKs.
+- Foreign issuers' 20-F and 40-F filings: not served (D-040), so their seeds have nothing to reach.
+- A line moved out of its filing into an amendment filed on a later day.
 - Cash-flow lines in no relation whose own history swings by a decimal (debt issued and repaid), unless they sit at
   their held total's step.
 - Fiscal-year and fiscal-period labels served as reported; amendments not bounded by the filing window (they never

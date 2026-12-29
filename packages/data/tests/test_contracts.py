@@ -127,7 +127,7 @@ async def test_sec_real_filings_and_facts_are_point_in_time() -> None:
     ff = [r for r in facts.records if isinstance(r, FundamentalFact)]
     assert ff
     assert all(x.filed >= x.period_end for x in ff), "a fact cannot be filed before its period ends"
-    assert {x.form for x in ff} <= {"10-K", "10-Q", "10-K/A", "10-Q/A", "20-F", "40-F"}
+    assert {x.form for x in ff} <= {"10-K", "10-Q", "10-K/A", "10-Q/A"}  # D-040
     ((req_t, cls),) = _records("sec_edgar", "instruments")
     tickers, _ = await _replay(cls, req_t)
     syms = {r.symbol: r for r in tickers.records if isinstance(r, Instrument)}

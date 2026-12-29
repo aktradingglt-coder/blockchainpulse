@@ -721,6 +721,19 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     fourth quarter were served). Of 21,417 genuine headline concept-filings of 45 filers (5,329 10-K, 16,088 10-Q)
     none breaks the pairing on both sides; a genuine fourth quarter printed beside the current year (Ford 2011,
     Hasbro 2013) keeps the year's pairing. Footnote flows break it 63 times and are not judged (D-039).
+11i. *Headlines at zero* (round 39). A 0 has no logarithm, so the scale and relation checks skipped it: revenue,
+    net income, operating income, assets, cash or equity set to 0 in a newest filing were served fresh. The headline
+    totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, share
+    counts) are held at 0, -0.0 included. Of 184,903 genuine facts of them in 45 filers one is 0: BAC's 2008 assets
+    in a 2011 10-K, now held (the baseline gained it). Lines genuinely reported as 0 (dividends, debt, leases,
+    amortization, EPS, income tax) are not listed.
+11j. *Filings split* (round 39). Filings of one form (an amendment counts as its form) filed the same day for the same
+    current period are held whole unless one re-files the other (90% of its current lines equal): lines moved to an
+    accession of their own escaped every relation of their filing (AAPL's revenue x10, net income flipped and assets
+    /10 each served). Of 3,059 genuine filings of 45 filers, one pair shares day, form and period (CVX's 10-Q and
+    10-Q/A of 2022-05-04, equal on all 141 lines) and none is held. A fact's accession and form must be non-empty
+    strings, as on all 1.38 million genuine facts (an accession of null or 5 made a filing of its own; a null form
+    was dropped unreported).
 11e. *Periods relabelled* (round 36). A 10-Q currency flow whose period is neither a quarter (80–100 days), a
     trailing year nor a year to date (from a fiscal-year start the filer's 10-Ks show, or one or two years on) is held
     when it is not, within 1%, a longer period of the filer ending that day less that period's earlier part (KO's
@@ -769,7 +782,7 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
 All checks run on every concept the company reports; a `concepts` filter narrows only what is returned, and the
 returned concepts alone date the response (a concept last reported years ago is as old as its last report).
 
-A filing's current-period column is its us-gaap currency facts for its latest period end reported with at least half as
+A filing's current-period column is its currency facts outside the cover page (`dei`; the served taxonomies are us-gaap, srt and invest, D-040) for its latest period end reported with at least half as
 many facts as its busiest one (a cover public float, a footnote amount dated after the quarter or a cover-only
 amendment does not move it; a 10-K's prior-year end with more facts does not either). When that column
 is held entirely, whether the whole filing or only the column is wrong, the filing no longer makes older figures
@@ -1011,6 +1024,13 @@ are on 45 filers' company facts to 2026-12-29.
 - A footnote flow relabelled to another period (a lease cost, a goodwill movement, other comprehensive income): 63
   genuine footnote concept-filings already pair no comparative of their length (D-036 11h judges headline flows
   only).
+- Foreign issuers' 20-F and 40-F filings (IFRS or US-GAAP) are not served (D-040): their facts are left out and a
+  filer with nothing else is refused as not found, naming the forms. Their concepts, annual cadence and filing
+  windows have not been calibrated.
+- A line moved out of its filing, mis-keyed, into an amendment filed on a later day: it escapes its original's
+  relations, and genuine amendments restate and add lines (11 of the 12 accessions with under 30 facts in 45 filers
+  are amendments). A mis-keyed copy in an amendment beside the original's own figure is held (round 39: AAPL's
+  revenue x10 in a 10-K/A 30 days after the 10-K).
 - The ticker map's CIK for a ticker mistyped to a CIK no other row carries, or two rows exchanging CIKs: the map has
   no anchor inside it (a CIK under two registrant names is left out, D-033). The facts fetch checks the CIK it was
   asked for, not the ticker's name; checking the facts' entity name against the map's title belongs to the resolver
@@ -1081,3 +1101,14 @@ are on 45 filers' company facts to 2026-12-29.
 - The licence gate is enforced at the adapter tag and the gate functions; no renderer calls it until P6.
 **Reason.** D-038 judges criterion 2 against the catalogue; this entry is where each stated limit is recorded with its
 evidence.
+
+### D-040 · 2026-12-29 · SEC fundamentals: 10-K and 10-Q filers only in P1
+**Decision.** The company-facts adapter serves facts of 10-K, 10-Q, 10-K/A and 10-Q/A filings in the us-gaap, dei,
+srt and invest taxonomies (every 10-K and 10-Q fact of 45 filers, 1.31 million). Facts of 20-F and 40-F filings and of
+any other taxonomy (ifrs-full among them) are left out; a filer with only foreign-issuer filings is refused as not
+found with the forms named.
+**Reason.** Review round 39: every SEC check keys on US-GAAP concept names and the filing window bounds only 10-Q and
+10-K. SAP's, Philips', Barrick's and RBC's revenue x10 and flipped profit were served, and a domestic 10-Q relabelled
+20-F and re-dated was served fresh. The QA (D-036) was calibrated on 10-K and 10-Q filers only.
+**Consequence.** Foreign private issuers (TSM, SAP, Toyota, Shell and others) have no fundamentals until a later phase
+maps IFRS concepts to the checks, measures their annual cadence and sets a 20-F/40-F filing window.

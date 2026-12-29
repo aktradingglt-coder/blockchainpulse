@@ -4,10 +4,10 @@ _Last updated: 2026-12-29_
 
 ## Current phase
 
-**P0 Foundations — PASSED (review round 4).** **P1 Data layer — review rounds 1–38 returned ONE MORE PASS; major
-findings worked through in ledger rows 5–42. Exit criterion 2 is judged against the fixed seed catalogue
+**P0 Foundations — PASSED (review round 4).** **P1 Data layer — review rounds 1–39 returned ONE MORE PASS; major
+findings worked through in ledger rows 5–43. Exit criterion 2 is judged against the fixed seed catalogue
 `docs/qa/SEED_CATALOGUE.md` (D-038, the owner's decision of 2026-12-29: every catalogued seed caught by its test,
-clean data clean, stated limits recorded in D-039); awaiting review round 39 on that basis.** P2 does not start until the P1 reviewer returns PASS.
+clean data clean, stated limits recorded in D-039); awaiting review round 40 on that basis.** P2 does not start until the P1 reviewer returns PASS.
 
 ## Done (P0), with evidence
 
@@ -41,7 +41,7 @@ clean data clean, stated limits recorded in D-039); awaiting review round 39 on 
 | HTTP: host allow-list (SSRF guard), retries with full jitter + Retry-After, typed errors, redacted URLs | `test_http.py` |
 | Shared rate limits (atomic Lua token buckets), circuit breaker, response cache — on real Valkey | `test_resilience.py`, `tests/integration/test_data_redis.py` |
 | Freshness per §5.4 with exchange calendars; COT measured from release (D-027); Treasury weekend rows refused and exchange-holiday rows held (D-033); other sources' rows are not checked against a calendar | `test_freshness.py` |
-| QA checks for seeded bad data, judged against the fixed seed catalogue (D-038): every seed class of the catalogue (review rounds 1–38) caught by a named test, or listed in D-039 with its measurement as a stated limit (single SEC lines in no relation, single-line sign flips with no identity, whole-window unit slips with no anchor, coherent COT rewrites, Treasury tenor swaps, Kraken scale slips). Where a P2 minor below is a seed served, its class is in D-039; the rest are warnings, resilience and calibration work | `docs/qa/SEED_CATALOGUE.md`, `test_seed_catalogue.py`, `test_quality.py`, `test_hardening.py` |
+| QA checks for seeded bad data, judged against the fixed seed catalogue (D-038): every seed class of the catalogue (review rounds 1–39) caught by a named test, or listed in D-039 with its measurement as a stated limit (single SEC lines in no relation, single-line sign flips with no identity, whole-window unit slips with no anchor, coherent COT rewrites, Treasury tenor swaps, Kraken scale slips). Where a P2 minor below is a seed served, its class is in D-039; the rest are warnings, resilience and calibration work | `docs/qa/SEED_CATALOGUE.md`, `test_seed_catalogue.py`, `test_quality.py`, `test_hardening.py` |
 | Seeded bad data end to end through the adapters, mostly by corrupting real cassettes (bad prints, impossible values, NaN, wrong subject/series/year, renamed columns, malformed payloads, stale symbols) | `test_hardening.py` |
 | Provider circuit state on the status page | `/v1/status` → `providers`, `tests/integration/test_services.py` |
 | Adapters: CFTC (6 datasets), SEC EDGAR, US Treasury, EIA, Kraken Futures (CCXT), FRED (flag off), Twelve Data (flag off) | `test_adapters_unit.py`, `test_kraken_unit.py` |
@@ -179,6 +179,8 @@ Owner-facing list: `docs/OWNER_LAUNCH_CHECKLIST.md`.
   relation contains are taken with a slipped cash-flow statement by element name.
 - Before wider SEC coverage (from P1 review round 12): the size tiers of D-036 were measured on 15 large filers; the
   20× bound on revenue and cost lines is set for low-margin distributors and traders that were not measured.
+- Before foreign coverage (from P1 review round 39, D-040): 20-F and 40-F filers are not served; map IFRS concepts
+  to the SEC checks, measure their annual cadence (freshness assumes a quarterly next filing) and set a filing window.
 - P3 (from P1 review round 8, minor): report `indices` refer to the records QA saw, not to the records returned after
   holds; the ledger must store record identities (concept/period/accession, bar time), not positions.
 - P11 (from P1 review round 7, minor): keep status-page quality notes per request subject (one passing fetch of another

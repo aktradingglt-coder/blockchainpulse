@@ -158,6 +158,38 @@ SIGN_CHECKED = frozenset(
         "AccumulatedOtherComprehensiveIncomeLossNetOfTax",
     }
 )
+#: Headline lines that are never 0: a 0 has no logarithm, so the scale and relation checks skip it (round 39: revenue,
+#: net income, assets, cash or equity set to 0 in a newest filing were served fresh). Of 184,903 genuine 10-K and 10-Q
+#: facts of these concepts of 45 filers, one is 0 (BAC's 2008 assets, in a 2011 10-K). Lines a filer can genuinely
+#: report as 0 (dividends, debt, lease and amortization lines, EPS, income tax) are not listed.
+NEVER_ZERO = frozenset(
+    {
+        "Assets",
+        "AssetsCurrent",
+        "Liabilities",
+        "LiabilitiesCurrent",
+        "LiabilitiesAndStockholdersEquity",
+        "StockholdersEquity",
+        "Revenues",
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "CostOfGoodsAndServicesSold",
+        "GrossProfit",
+        "CostsAndExpenses",
+        "OperatingExpenses",
+        "OperatingIncomeLoss",
+        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+        "NetIncomeLoss",
+        "ProfitLoss",
+        "CashAndCashEquivalentsAtCarryingValue",
+        "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+        "NetCashProvidedByUsedInOperatingActivities",
+        "NetCashProvidedByUsedInInvestingActivities",
+        "NetCashProvidedByUsedInFinancingActivities",
+        "WeightedAverageNumberOfSharesOutstandingBasic",
+        "WeightedAverageNumberOfDilutedSharesOutstanding",
+        "CommonStockSharesOutstanding",
+    }
+)
 #: When the sign history does not single out one side of a sign error, hold every candidate (True) or none (False).
 SIGN_UNDECIDED_HOLDS = False
 #: Balances, totals, expenses and outflows that cannot be negative: of 66,747 clean 10-K and 10-Q facts of these
@@ -878,6 +910,7 @@ def scale_errors(records: list[FundamentalFact]) -> tuple[set[int], set[int]]:
     }
     held, flagged = _fact_holds(records, distance)
     held |= {i for i, f in enumerate(records) if f.value < 0 and f.concept in NEVER_NEGATIVE}
+    held |= {i for i, f in enumerate(records) if f.value == 0 and f.concept in NEVER_ZERO}
     held |= _flipped_statements(records, held, neighbours)
     held |= _filing_disagreements(records, logs, by_period, neighbours)
     held |= _sign_disagreements(records, by_period, neighbours)
@@ -901,6 +934,7 @@ def scale_errors(records: list[FundamentalFact]) -> tuple[set[int], set[int]]:
     held |= _turnover_slips(records)
     held |= _thousand_slips(records)
     held |= _copied_columns(records)
+    held |= _split_filings(records)
     held |= _unit_slips(records)
     held |= _relabelled_periods(records)
     held |= _unpaired_lengths(records)
@@ -1366,6 +1400,30 @@ def _copied_columns(records: list[FundamentalFact]) -> set[int]:
     return out
 
 
+def _split_filings(records: list[FundamentalFact]) -> set[int]:
+    """Filings of one form (an amendment counts as its form) filed the same day for the same current period, unless
+    one re-files the other (at least REFILED_SHARE of its current lines equal the other's). Lines moved to an
+    accession of their own escaped their filing's relations (round 39: AAPL's revenue x10, net income flipped and
+    assets /10 each served from a one-fact accession); every such filing is held whole. Of 3,059 genuine filings of 45
+    filers, one pair shares a day, form and period: CVX's 10-Q and its 10-Q/A of 2022-05-04, equal on all 141 lines."""
+    columns = current_columns(records)
+    lines: dict[str, dict[tuple[str, str, date | None], float]] = {}
+    groups: dict[tuple[str, date, date], list[str]] = {}
+    for acc, idx in columns.items():
+        head = records[idx[0]]
+        lines[acc] = {(records[i].concept, records[i].unit, records[i].period_start): records[i].value for i in idx}
+        groups.setdefault((head.form.removesuffix("/A"), head.filed, head.period_end), []).append(acc)
+
+    def refiles(acc: str, other: str) -> bool:
+        own, theirs = lines[acc], lines[other]
+        return sum(theirs.get(k) == v for k, v in own.items()) >= REFILED_SHARE * len(own)
+
+    split = {
+        a for accs in groups.values() if len(accs) > 1 for a in accs if not any(refiles(a, o) for o in accs if o != a)
+    }
+    return {i for i, f in enumerate(records) if f.accession in split}
+
+
 def _previous_originals(records: list[FundamentalFact], columns: dict[str, list[int]]) -> dict[str, str]:
     """Each original 10-Q or 10-K filing with a current column: the original filed on the latest earlier day (of
     several that day, the one whose column ends last). Filings of one day are not ordered against each other."""
@@ -1601,10 +1659,10 @@ def _own_comparative(f: FundamentalFact, lines: dict[_LineKey, list[FundamentalF
 
 
 def current_columns(records: list[FundamentalFact]) -> dict[str, list[int]]:
-    """Each filing's current-period column: its us-gaap currency facts for its latest period end reported with at least
-    half as many facts as its busiest one (a 10-K's prior-year end can carry more facts than its current one). A
-    cover-page public float or a single later-dated footnote fact does not move it, and a filing with no such facts (a
-    cover-only amendment) has none."""
+    """Each filing's current-period column: its currency facts outside the cover page (dei) for its latest period
+    end reported with at least half as many facts as its busiest one (a 10-K's prior-year end can carry more facts
+    than its current one). A cover-page public float or a single later-dated footnote fact does not move it, and a
+    filing with no such facts (a cover-only amendment) has none."""
     ends: dict[str, Counter[date]] = {}
     money = [i for i, f in enumerate(records) if _CURRENCY.match(f.unit) and f.taxonomy != "dei"]
     for i in money:

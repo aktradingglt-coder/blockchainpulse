@@ -2434,7 +2434,14 @@ async def test_a_newest_10k_line_off_its_own_comparatives_is_held(factor: float)
     assert sorted(shown) == [2023, 2024]  # the comparatives stay; the mis-scaled 2025 cell does not
 
 
-def _filing(facts: list[tuple[str, int, float]], *, accession: str = "a", unit: str = "USD") -> list[FundamentalFact]:
+def _filing(
+    facts: list[tuple[str, int, float]],
+    *,
+    accession: str = "a",
+    unit: str = "USD",
+    form: str = "10-K",
+    filed: date = date(2026, 2, 1),
+) -> list[FundamentalFact]:
     """Annual facts of one 10-K: (concept, fiscal year, value); "<concept>@<year>" instants are written as year < 0."""
     out = []
     for concept, year, value in facts:
@@ -2449,8 +2456,8 @@ def _filing(facts: list[tuple[str, int, float]], *, accession: str = "a", unit: 
                 value=value,
                 period_start=None if instant else date(y, 1, 1),
                 period_end=date(y, 12, 31),
-                form="10-K",
-                filed=date(2026, 2, 1),
+                form=form,
+                filed=filed,
                 accession=accession,
             )
         )
@@ -2501,7 +2508,12 @@ def test_a_few_disputed_facts_never_hold_a_whole_filing() -> None:
         return 1e9 * (k + 1) * (1 + 0.04 * (y - 2013))
 
     older = _filing([(c, y, grown(k, y)) for k, c in enumerate(concepts) for y in (2014, 2015)], accession="old")
-    newer = _filing([(c, y, grown(k, y)) for k, c in enumerate(concepts) for y in (2014, 2015)], accession="new")
+    newer = _filing(  # an amendment re-filing the same years (two filings of one day and period are split, round 39)
+        [(c, y, grown(k, y)) for k, c in enumerate(concepts) for y in (2014, 2015)],
+        accession="new",
+        form="10-K/A",
+        filed=date(2026, 3, 2),
+    )
     for f in newer[:4]:
         object.__setattr__(f, "value", f.value * 1000)
     third = _filing([(c, y, grown(k, y)) for k, c in enumerate(concepts) for y in (2013, 2016)], accession="third")
@@ -6001,3 +6013,102 @@ async def test_a_treasury_newest_day_missing_a_tenor_is_dated_back_with_a_warnin
     assert clean.as_of is not None
     assert resp.as_of < clean.as_of
     assert any(w.startswith("missing_tenors") and "10Y" in w for w in resp.quality.warnings)
+
+
+# ------------------------------------------------------------------------------------- review round 39 (P1)
+
+
+def _newest(data: dict[str, Any], concept: str) -> dict[str, Any]:
+    """The recorded AMZN fact of the concept in its newest 10-Q or 10-K's current column."""
+    facts = [f for f in data["facts"]["us-gaap"][concept]["units"]["USD"] if f.get("form") in ("10-Q", "10-K")]
+    newest = max(f["filed"] for f in facts)
+    return max((f for f in facts if f["filed"] == newest), key=lambda f: (f["end"], f.get("start", "")))
+
+
+@pytest.mark.parametrize("zero", [0, -0.0])
+@pytest.mark.parametrize("concept", ["NetIncomeLoss", "Assets"])
+async def test_a_headline_line_set_to_zero_is_held(concept: str, zero: float) -> None:
+    """The newest filing's net income or total assets set to 0 (or -0.0): a 0 has no logarithm, so every scale and
+    relation check skipped it and it was served fresh. Of 184,903 genuine facts of these headline lines one is 0."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+    target: dict[str, Any] = {}
+
+    def seed(data: dict[str, Any]) -> None:
+        fact = _newest(data, concept)
+        target.update(fact)
+        fact["val"] = zero
+
+    resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(seed)})
+    served = [
+        f
+        for f in resp.records
+        if isinstance(f, FundamentalFact) and f.concept == concept and f.accession == target["accn"]
+        and f.period_end.isoformat() == target["end"]
+    ]  # fmt: skip
+    assert served == []
+    assert any(isinstance(f, FundamentalFact) and f.value == 0 for f in resp.quarantined)
+
+
+async def test_a_filing_relabelled_as_a_twenty_f_or_ifrs_facts_are_not_served() -> None:
+    """Foreign issuers' 20-F and 40-F facts (IFRS concepts, no filing window) had none of the checks: revenue x10
+    and flipped profits were served at SAP, Philips, Barrick and RBC, and a 10-Q relabelled 20-F and re-dated was
+    served fresh. Their facts are left out, IFRS facts with them, and a filer with nothing else is named as such."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+    clean = await _replay(SecEdgarAdapter, request)
+    newest = max(f.accession for f in clean.records if isinstance(f, FundamentalFact) and f.filed == clean.as_of)
+
+    def ifrs(data: dict[str, Any]) -> None:
+        fact = {**_newest(data, "RevenueFromContractWithCustomerExcludingAssessedTax"), "val": 1e15}
+        data["facts"]["ifrs-full"] = {"Revenue": {"units": {"USD": [fact]}}}
+
+    resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(ifrs)})
+    assert not any(isinstance(f, FundamentalFact) and f.taxonomy == "ifrs-full" for f in resp.records)
+
+    def relabel_newest(data: dict[str, Any]) -> None:
+        for body in data["facts"]["us-gaap"].values():
+            for facts in body["units"].values():
+                for f in facts:
+                    if f.get("accn") == newest:
+                        f["form"] = "20-F"
+
+    with pytest.raises(Stale):  # the newest 10-Q's figures are not served as a current 20-F's
+        await _replay(SecEdgarAdapter, request, {0: _json_edit(relabel_newest)})
+
+    def all_foreign(data: dict[str, Any]) -> None:
+        for taxonomy in data["facts"].values():
+            for body in taxonomy.values():
+                for facts in body["units"].values():
+                    for f in facts:
+                        f["form"] = "20-F"
+
+    with pytest.raises(NotFound, match="20-F or 40-F"):
+        await _replay(SecEdgarAdapter, request, {0: _json_edit(all_foreign)})
+
+
+def test_lines_moved_to_an_accession_of_their_own_hold_both_parts() -> None:
+    """Synthetic: one line of a filing moved, x10, to an accession of its own with the filing's date and form. It sat
+    outside its filing's relations and was served; both parts are now held whole. A same-day amendment that re-files
+    every line (CVX's 10-Q/A of 2022-05-04, the one genuine pair) holds nothing."""
+    lines = [(f"Line{k}", 2025, 1e9 * (k + 1)) for k in range(12)]
+    main = _filing(lines[1:], accession="main")
+    moved = _filing([(lines[0][0], 2025, lines[0][2] * 10)], accession="moved")
+    assert {f.accession for i, f in enumerate([*main, *moved]) if i in sec_scale._split_filings([*main, *moved])} == {
+        "main",
+        "moved",
+    }
+    refiled = _filing(lines, accession="amended", form="10-K/A")
+    assert not sec_scale._split_filings([*_filing(lines, accession="original"), *refiled])
+
+
+@pytest.mark.parametrize("field", ["accn", "form"])
+@pytest.mark.parametrize("value", [None, 5])
+async def test_a_fact_without_a_string_accession_or_form_is_malformed(field: str, value: object) -> None:
+    """An accession of null or 5 was read as "None" or "5", a filing of its own; a null form was dropped without a
+    word. Every genuine fact carries both as strings (1.38 million facts of 45 filers): such a row is malformed."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+
+    def seed(data: dict[str, Any]) -> None:
+        _newest(data, "RevenueFromContractWithCustomerExcludingAssessedTax")[field] = value
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _json_edit(seed)})
