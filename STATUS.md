@@ -1,13 +1,13 @@
 # STATUS.md
 
-_Last updated: 2026-11-27_
+_Last updated: 2026-12-29_
 
 ## Current phase
 
-**P0 Foundations — PASSED (review round 4).** **P1 Data layer — review rounds 1–31 returned ONE MORE PASS; major
-findings worked through in ledger rows 5–35 (row 35 lists what round 31's seeds still serve: single revenue lines
-×10 at PG, SBUX and DIS, Treasury near-copies, tenor swaps, header swaps and multi-day curve shifts, Kraken bar shifts
-under ×2.5 and volume slips); awaiting review round 32.** P2 does not start until the P1 reviewer returns PASS.
+**P0 Foundations — PASSED (review round 4).** **P1 Data layer — review rounds 1–32 returned ONE MORE PASS; major
+findings worked through in ledger rows 5–36 (row 36 lists what round 32's seeds still serve: single quarters slipped
+at PG, SBUX, DIS, COST and MCD, Kraken volume and open-interest slips, the newest Kraken close alone, unadjusted
+Twelve Data splits); awaiting review round 33.** P2 does not start until the P1 reviewer returns PASS.
 
 ## Done (P0), with evidence
 
