@@ -4,10 +4,10 @@ _Last updated: 2026-12-29_
 
 ## Current phase
 
-**P0 Foundations — PASSED (review round 4).** **P1 Data layer — review rounds 1–33 returned ONE MORE PASS; major
-findings worked through in ledger rows 5–37 (row 37 lists what round 33's seeds still serve: dividends per share,
-long-term debt and equity slipped alone, capex slips where the genuine capex ratio rises fast, Treasury tenor and
-header swaps, Kraken scale slips); awaiting review round 34.** P2 does not start until the P1 reviewer returns PASS.
+**P0 Foundations — PASSED (review round 4).** **P1 Data layer — review rounds 1–34 returned ONE MORE PASS; major
+findings worked through in ledger rows 5–38 (row 38 lists what round 34's seeds still serve: dividends per share,
+operating cash flow, tax and equity slipped alone, some inventory and long-term debt slips, Treasury swaps and
+whole-file slips, Kraken scale slips); awaiting review round 35.** P2 does not start until the P1 reviewer returns PASS.
 
 ## Done (P0), with evidence
 
