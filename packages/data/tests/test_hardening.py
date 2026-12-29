@@ -6297,3 +6297,78 @@ def test_a_balance_moved_onto_the_last_quarter_end_is_held_against_the_earlier_f
         records = [*last, *newest]
         got = [records[i] for i in sec_scale._moved_back(records)]
         assert got == ([equity] if held else [])
+
+
+# ------------------------------------------------------------------------------------- review round 43 (P1)
+
+
+def test_a_table_of_zeros_teaches_no_sign_and_does_not_crash() -> None:
+    """Synthetic: a learned table (a UTB rollforward: closing = opening + additions - settlements) of three years, one
+    of them all zeros. A row of zeros balances under every sign, and the sign learner divided by its largest term, an
+    untyped ZeroDivisionError that escaped the fetch (genuine at EIX, RGLD and eight more of 78 filers outside the
+    calibration). The zero year now tells no sign apart, and the other two still learn them."""
+    facts = []
+    for year, (opening, added, settled) in {
+        2023: (0.0, 0.0, 0.0),
+        2024: (5e8, 2e8, 1e8),
+        2025: (6e8, 3e8, 4e8),
+    }.items():
+        facts += _filing(
+            [("Closing", year, opening + added - settled), ("Opening", year, opening), ("Added", year, added),
+             ("Settled", year, settled)],
+            accession=str(year),
+        )  # fmt: skip
+    rows = [([(4 * k, -1.0), (4 * k + 1, 1.0)], {"Added": 4 * k + 2, "Settled": 4 * k + 3}) for k in range(3)]
+    assert sec_scale._learn_signs(facts, rows, ["Added", "Settled"]) == {"Added": -1.0, "Settled": 1.0}
+
+
+async def test_a_subnormal_comparative_of_a_moved_line_is_judged_not_a_crash() -> None:
+    """The newest filing's current net income removed and its comparative set to 5e-324: the moved-back check divided
+    the figures and the quotient underflowed to 0 (an untyped ZeroDivisionError). It compares without dividing, and
+    the comparative, 1e-313 times what the earlier filing reported, is held."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+    target: dict[str, Any] = {}
+
+    def seed(data: dict[str, Any]) -> None:
+        current = _newest(data, "NetIncomeLoss")
+        facts = data["facts"]["us-gaap"]["NetIncomeLoss"]["units"]["USD"]
+        facts.remove(current)
+        length = date.fromisoformat(current["end"]) - date.fromisoformat(current["start"])
+        comparative = next(
+            f for f in facts
+            if f["accn"] == current["accn"] and "start" in f
+            and abs((date.fromisoformat(f["end"]) - date.fromisoformat(f["start"])) - length).days <= 10
+        )  # fmt: skip
+        comparative["val"] = 5e-324
+        target.update(comparative)
+
+    resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(seed)})
+    assert not [f for f in resp.records if isinstance(f, FundamentalFact) and f.value == 5e-324]
+    assert any(isinstance(f, FundamentalFact) and f.value == 5e-324 for f in resp.quarantined)
+
+
+async def test_a_fact_copied_into_another_taxonomy_is_refused() -> None:
+    """The newest net income copied into the srt taxonomy x1.2: duplicates were keyed on taxonomy, so both values were
+    served fresh. No concept, unit, period and filing appears in two taxonomies in 2.53 million facts of 123 filers."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+
+    def seed(data: dict[str, Any]) -> None:
+        copy = {**_newest(data, "NetIncomeLoss")}
+        copy["val"] = copy["val"] * 1.2
+        data["facts"].setdefault("srt", {})["NetIncomeLoss"] = {"units": {"USD": [copy]}}
+
+    with pytest.raises(DataQualityError, match="no_duplicates"):
+        await _replay(SecEdgarAdapter, request, {0: _json_edit(seed)})
+
+
+async def test_an_arithmetic_error_in_the_checks_is_a_typed_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A check that cannot judge the facts (a division by zero, an overflow) refuses the response as a data-quality
+    error rather than escaping as a raw exception that no caller or breaker expects."""
+
+    def broken(records: list[FundamentalFact]) -> tuple[set[int], set[int]]:
+        raise ZeroDivisionError("float division by zero")
+
+    monkeypatch.setattr(sec_edgar, "scale_errors", broken)
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+    with pytest.raises(DataQualityError, match="could not judge"):
+        await _replay(SecEdgarAdapter, request)

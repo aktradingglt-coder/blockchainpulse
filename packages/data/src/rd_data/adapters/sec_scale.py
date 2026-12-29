@@ -1454,8 +1454,9 @@ def _moved_back(records: list[FundamentalFact]) -> set[int]:
         before = max(earlier, key=lambda g: g.filed).value
         if not before:
             return False
-        ratio = abs(f.value / before)
-        return (f.value > 0) != (before > 0) or max(ratio, 1 / ratio) >= MOVED_BACK_FACTOR
+        # compared without dividing: a subnormal figure's quotient underflows to 0 (round 43)
+        big, small = max(abs(f.value), abs(before)), min(abs(f.value), abs(before))
+        return (f.value > 0) != (before > 0) or big >= MOVED_BACK_FACTOR * small
 
     return {
         i
@@ -2585,9 +2586,12 @@ def _learn_signs(
                 *(coef * records[i].value for i, coef in anchor),
                 *(-signs[c] * records[i].value for c, i in lines.items()),
             ]
-            if _balances(terms):
+            largest = max(abs(v) for v in terms)
+            if largest and _balances(terms):
+                # a row of zeros closes under every sign and tells none apart (round 43: an all-zero UTB rollforward
+                # or OCI year, genuine at EIX, RGLD and eight more filers, divided by zero)
                 closed += 1
-                residual += abs(sum(terms)) / max(abs(v) for v in terms)
+                residual += abs(sum(terms)) / largest
         if (closed, -residual) > (best_score[0], -best_score[1]) or best is None:
             best, best_score = signs, (closed, residual)
     if best_score[0] < 2 or best_score[0] < len(rows) - 1:

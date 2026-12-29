@@ -25,7 +25,7 @@ from rd_data.adapters.base import (
     require_param,
 )
 from rd_data.adapters.sec_scale import current_columns, scale_errors
-from rd_data.errors import InvalidArgs, NotFound, ProviderDown
+from rd_data.errors import DataQualityError, InvalidArgs, NotFound, ProviderDown
 from rd_data.licence import public_domain
 from rd_data.quality import (
     CheckResult,
@@ -295,12 +295,21 @@ class SecEdgarAdapter(BaseAdapter):
             raise NotFound(f"sec: none of the requested concepts for CIK {cik}", provider=self.name)
         records.sort(key=lambda f: (f.filed, f.concept, f.period_end, f.unit, f.accession))
         # one filing reports a fact once: a second value for the same concept, unit, period and filing (whatever its
-        # frame) is refused (none in 1.31 million facts of 45 filers, identical or not); a copy given the other period
-        # type is another period, held by the period-type check (D-036 11l)
-        keys = [(f.taxonomy, f.concept, f.unit, f.period_start, f.period_end, f.accession) for f in records]
+        # frame or taxonomy) is refused (none in 1.31 million facts of 45 filers, identical or not; no concept, unit,
+        # period and filing in two taxonomies in 2.53 million facts of 123 filers: round 43, a copy into srt x1.2 was
+        # served beside the us-gaap cell); a copy given the other period type is another period, held by the
+        # period-type check (D-036 11l)
+        keys = [(f.concept, f.unit, f.period_start, f.period_end, f.accession) for f in records]
         # The checks run on every concept the company reports (total assets, identity parts and relation peers are the
         # evidence); a `concepts` filter only narrows what is returned and reported.
-        held_all, flagged_all = scale_errors(records)
+        try:
+            held_all, flagged_all = scale_errors(records)
+        except ArithmeticError as exc:
+            # a check that cannot judge the facts refuses them, typed, rather than escaping as a raw exception (round
+            # 43: two divisions by zero, both fixed, reached callers untyped)
+            raise DataQualityError(
+                f"sec: the quality checks could not judge CIK {cik}'s facts ({type(exc).__name__})", provider=self.name
+            ) from exc
         kept = [i for i, f in enumerate(records) if not wanted or f.concept in wanted]
         position = {i: k for k, i in enumerate(kept)}
         held = {position[i] for i in held_all if i in position}

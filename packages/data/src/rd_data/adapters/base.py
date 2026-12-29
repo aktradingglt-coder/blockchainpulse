@@ -268,7 +268,8 @@ class BaseAdapter(ABC):
             return None, None
 
     async def _parse_checked(self, request: DataRequest, raw: RawPayload, *, from_cache: bool) -> ParseResult:
-        """Run the parser; a payload it cannot understand becomes :class:`ProviderDown`, never a raw exception.
+        """Run the parser; a payload it cannot understand becomes :class:`ProviderDown`, never a raw exception (a
+        parser's own checks raise typed errors: the SEC QA turns an arithmetic error into :class:`DataQualityError`).
 
         A malformed live response counts as a provider failure for the circuit breaker.
         """

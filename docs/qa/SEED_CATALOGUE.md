@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–42 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–43 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -157,7 +157,7 @@ its outcome.
 | Synthetic: the newest 10-Q's dates moved back a quarter, so it reports the previous 10-Q's period with the next quarter's figures (no genuine original filing ends before the one filed before it; the 3 that end on the same day re-file the same figures). The whole later filing is held; a re-filing of the same figures is not. | `test_a_filing_dated_back_onto_the_previous_filings_period_is_held_unless_it_refiles_it` (`test_hardening.py`) |
 | Every value of 45 filers' facts is a JSON number: a string, even one float() reads, is a malformed row. | `test_a_company_fact_sent_as_a_string_fails_the_schema` (`test_hardening.py`) |
 | A newest-filing revenue whose start is "" was served as an instant: every start of 45 filers' facts is a date, so the row is malformed. | `test_a_duration_fact_with_an_empty_start_fails_the_schema` (`test_hardening.py`) |
-| A newest-filing fact of 5e-324 against its total underflowed a quotient to 0 and the QA's own math error became an outage on the breaker; logs are now taken apart, and the response is judged like any other. | `test_a_subnormal_company_fact_is_judged_not_an_outage` (`test_hardening.py`) |
+| A newest-filing fact of 5e-324 against its total underflowed a quotient to 0 and the QA's own math error became an outage on the breaker; logs are now taken apart, and the response is judged like any other (a subnormal comparative of a moved line: below). | `test_a_subnormal_company_fact_is_judged_not_an_outage` (`test_hardening.py`) |
 | Synthetic: operating, investing and financing cash flows x10 (or a tenth) with the change in cash left genuine, in a filer that tags that change only before exchange-rate effects (HD): the totals no longer add up to it, and they are the side of the relation that sits a decimal from its history. | `test_cash_flow_totals_slipped_beside_a_change_in_cash_tagged_before_exchange_rates_are_held` (`test_hardening.py`) |
 | (no docstring) sec requires fair access user agent. | `test_sec_requires_fair_access_user_agent` (`test_adapters_unit.py`) |
 | (no docstring) sec facts are point in time and validated. | `test_sec_facts_are_point_in_time_and_validated` (`test_adapters_unit.py`) |
@@ -180,6 +180,10 @@ its outcome.
 | Synthetic: the newest 10-K's revenue x10 moved to RevenueFromContractWithCustomerExcludingAssessedTax, its comparative left under Revenues (AAPL, MSFT served at ten times). No genuine original filing of 45 filers carries a headline flow's current cell alone under one tag and the comparatives under another. | `test_current_revenue_moved_to_another_revenue_tag_is_held` (`test_hardening.py`) |
 | Synthetic: the newest 10-K's net income (x10, or as filed) dated three years back, or its assets x10 dated a year before the last balance sheet: a period no other line of the filing reports, and the line has no current cell while the rest of the column does (GE's, AMZN's, TSLA's, GOOGL's quarter figures dated the quarter before, served fresh). The filing's own comparatives are served; of 102,056 genuine headline facts of earlier periods one is held (HAS's 2015 third-quarter revenue, dated as its second quarter). | `test_a_current_cell_moved_onto_an_earlier_period_is_held` (`test_hardening.py`) |
 | Synthetic: the newest 10-Q's equity x10 dated at the last quarter end, a date the filing's equity statement reports for other lines, so the period is not one of its own (TSLA, GE, PEP, served fresh). The last 10-Q reported equity at that date at a tenth of it: held. The same cell moved as filed (a 10% change) is the D-039 limit and is served. | `test_a_balance_moved_onto_the_last_quarter_end_is_held_against_the_earlier_filing` (`test_hardening.py`) |
+| Synthetic: a learned table (a UTB rollforward: closing = opening + additions - settlements) of three years, one of them all zeros. A row of zeros balances under every sign, and the sign learner divided by its largest term, an untyped ZeroDivisionError that escaped the fetch (genuine at EIX, RGLD and eight more of 78 filers outside the calibration). The zero year now tells no sign apart, and the other two still learn them. | `test_a_table_of_zeros_teaches_no_sign_and_does_not_crash` (`test_hardening.py`) |
+| The newest filing's current net income removed and its comparative set to 5e-324: the moved-back check divided the figures and the quotient underflowed to 0 (an untyped ZeroDivisionError). It compares without dividing, and the comparative, 1e-313 times what the earlier filing reported, is held. | `test_a_subnormal_comparative_of_a_moved_line_is_judged_not_a_crash` (`test_hardening.py`) |
+| The newest net income copied into the srt taxonomy x1.2: duplicates were keyed on taxonomy, so both values were served fresh. No concept, unit, period and filing appears in two taxonomies in 2.53 million facts of 123 filers. | `test_a_fact_copied_into_another_taxonomy_is_refused` (`test_hardening.py`) |
+| A check that cannot judge the facts (a division by zero, an overflow) refuses the response as a data-quality error rather than escaping as a raw exception that no caller or breaker expects. | `test_an_arithmetic_error_in_the_checks_is_a_typed_refusal` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -376,6 +380,7 @@ These tests assert a warning, not a hold.
 | A genuine -33% day matches the 3:2 ratio; with no corporate-actions feed it is flagged, not blocking. | `test_split_like_jump_only_warns_without_a_corporate_actions_source` (`test_quality.py`) |
 
 ### SEC EDGAR
+- Filers outside the 45 calibrated: genuine facts of a newest filing may be held (193 at 21 of 78 others).
 - A single line slipped by a power of ten with no relation and no stable ratio to anchor it: dividends per share,
   income tax, equity, capex where the genuine ratio rises fast, inventory or long-term debt where the filer's
   genuine ratio moved or no total liabilities is tagged. (Operating cash flow is tied by the change in cash and held.)

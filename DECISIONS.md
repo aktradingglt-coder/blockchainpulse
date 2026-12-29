@@ -1108,6 +1108,14 @@ are on 45 filers' company facts to 2026-12-29.
   another commodity are rejected (a market code begins with its commodity code on every recorded row), and several
   names for one code are reported; a name alone is the label the source gives a code, with nothing to check it by.
 
+- Filers outside the 45 calibrated: the checks are calibrated on 45 large 10-K and 10-Q filers (D-036). On 78
+  others fetched on 2026-12-29 (40 reporting zero tax-benefit tables, 38 drawn at random; round 43), none raises an
+  untyped error (two divisions by zero, at 10 of them, are fixed and an arithmetic error in the checks is now a typed
+  refusal); 63 are served fresh, the rest refused as stale (filers that stopped filing) or foreign (D-040), and 21
+  have genuine facts of their newest filing held (193 in all; Z Squared 76, Zura Bio 53, STRATEGY 16, its operating
+  income among them). Held facts are withheld, never served wrong; calibrating small filers belongs with the
+  universe the resolver serves (P2).
+
 *Treasury yield curve.*
 - A whole file keyed in another unit (÷10, ×2): no anchor in the file, and the host could not be reached to fetch the
   previous year or calibrate further. The bills ×10 at low rates sit inside the 1.0-point band.
