@@ -4,10 +4,10 @@ _Last updated: 2026-12-29_
 
 ## Current phase
 
-**P0 Foundations — PASSED (review round 4).** **P1 Data layer — review rounds 1–34 returned ONE MORE PASS; major
-findings worked through in ledger rows 5–38. Exit criterion 2 is now judged against the fixed seed catalogue
+**P0 Foundations — PASSED (review round 4).** **P1 Data layer — review rounds 1–35 returned ONE MORE PASS; major
+findings worked through in ledger rows 5–39. Exit criterion 2 is judged against the fixed seed catalogue
 `docs/qa/SEED_CATALOGUE.md` (D-038, the owner's decision of 2026-12-29: every catalogued seed caught by its test,
-clean data clean, stated limits documented); awaiting review round 35 on that basis.** P2 does not start until the P1 reviewer returns PASS.
+clean data clean, stated limits recorded in D-039); awaiting review round 36 on that basis.** P2 does not start until the P1 reviewer returns PASS.
 
 ## Done (P0), with evidence
 

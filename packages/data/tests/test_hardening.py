@@ -1312,6 +1312,10 @@ def _treasury_csv(days: list[datetime], tenyr: list[float]) -> str:
     for k, (d, ten) in enumerate(sorted(zip(days, tenyr, strict=True), reverse=True)):  # newest first, like Treasury
         base = 3.7 + 0.02 * math.cos(k)
         curve = [f"{base + 0.05 * i:.2f}" for i in range(len(COLUMNS))]
+        # synthetic, but no two days alike in every tenor, as on every recorded pair of days
+        day = d.toordinal()  # keyed by date, so two years' files never share a curve either
+        curve[0] = f"{base + 0.01 * (day % 13):.2f}"
+        curve[1] = f"{base + 0.05 + 0.01 * (day // 13 % 20):.2f}"
         curve[list(COLUMNS).index("10 Yr")] = f"{ten:.2f}"
         rows.append(d.strftime("%m/%d/%Y") + "," + ",".join(curve))
     return "\n".join([header, *rows]) + "\n"
@@ -2481,11 +2485,17 @@ def test_a_few_disputed_facts_never_hold_a_whole_filing() -> None:
     """Four mis-scaled debt-table cells in a filing that agrees with its peers on everything else (Tesla's FY2016
     10-K): the four are held, the other 40 shared facts are served."""
     concepts = [f"Line{k}" for k in range(11)]
-    older = _filing([(c, y, 1e9 * (k + 1)) for k, c in enumerate(concepts) for y in (2014, 2015)], accession="old")
-    newer = _filing([(c, y, 1e9 * (k + 1)) for k, c in enumerate(concepts) for y in (2014, 2015)], accession="new")
+
+    def grown(
+        k: int, y: int
+    ) -> float:  # genuine lines move between years (a column equal to its comparatives is a copy)
+        return 1e9 * (k + 1) * (1 + 0.04 * (y - 2013))
+
+    older = _filing([(c, y, grown(k, y)) for k, c in enumerate(concepts) for y in (2014, 2015)], accession="old")
+    newer = _filing([(c, y, grown(k, y)) for k, c in enumerate(concepts) for y in (2014, 2015)], accession="new")
     for f in newer[:4]:
         object.__setattr__(f, "value", f.value * 1000)
-    third = _filing([(c, y, 1e9 * (k + 1)) for k, c in enumerate(concepts) for y in (2013, 2016)], accession="third")
+    third = _filing([(c, y, grown(k, y)) for k, c in enumerate(concepts) for y in (2013, 2016)], accession="third")
     records = [*older, *newer, *third]
     held, _ = sec_scale.scale_errors(records)
     assert {i for i in held if records[i].accession == "new"} == {len(older) + k for k in range(4)}
@@ -2879,10 +2889,14 @@ def test_a_young_filers_mis_scaled_current_column_is_held() -> None:
     """A filer with one earlier filing: the newest 10-K's 2025 column is /1000 while its 2024 comparatives are right.
     No neighbouring periods vouch for either filing, but the whole column sits 1000x below the year before."""
     concepts = [f"Line{k}" for k in range(12)]
-    earlier = _filing([(c, y, 1e9 * (k + 1)) for k, c in enumerate(concepts) for y in (2023, 2024)], accession="old")
-    newest = _filing(
-        [(c, y, 1e9 * (k + 1) * (1.1 if y == 2025 else 1.0)) for k, c in enumerate(concepts) for y in (2024, 2025)]
-    )
+
+    def grown(
+        k: int, y: int
+    ) -> float:  # genuine lines move between years (a column equal to its comparatives is a copy)
+        return 1e9 * (k + 1) * (1 + 0.1 * (y - 2023))
+
+    earlier = _filing([(c, y, grown(k, y)) for k, c in enumerate(concepts) for y in (2023, 2024)], accession="old")
+    newest = _filing([(c, y, grown(k, y)) for k, c in enumerate(concepts) for y in (2024, 2025)])
     for f in newest:
         if f.period_end.year == 2025:
             object.__setattr__(f, "value", f.value / 1000)
