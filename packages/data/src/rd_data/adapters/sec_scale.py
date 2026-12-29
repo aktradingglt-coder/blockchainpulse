@@ -1296,14 +1296,25 @@ def _copied_columns(records: list[FundamentalFact]) -> set[int]:
 
 
 def _previous_originals(records: list[FundamentalFact], columns: dict[str, list[int]]) -> dict[str, str]:
-    """Each original 10-Q or 10-K filing with a current column: the original filed just before it (by filing date)."""
+    """Each original 10-Q or 10-K filing with a current column: the original filed on the latest earlier day (of
+    several that day, the one whose column ends last). Filings of one day are not ordered against each other."""
     filed: dict[str, date] = {}
     form: dict[str, str] = {}
     for f in records:
         filed[f.accession] = max(filed.get(f.accession, f.filed), f.filed)
         form[f.accession] = f.form
-    originals = sorted((a for a in columns if form[a] in ("10-Q", "10-K")), key=lambda a: (filed[a], a))
-    return dict(zip(originals[1:], originals, strict=False))
+    end = {acc: records[idx[0]].period_end for acc, idx in columns.items()}
+    by_day: dict[date, list[str]] = {}
+    for acc in columns:
+        if form[acc] in ("10-Q", "10-K"):
+            by_day.setdefault(filed[acc], []).append(acc)
+    out: dict[str, str] = {}
+    last: str | None = None
+    for day in sorted(by_day):
+        if last is not None:
+            out.update(dict.fromkeys(by_day[day], last))
+        last = max(by_day[day], key=lambda a: (end[a], a))
+    return out
 
 
 def _dated_back(
