@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–36 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–37 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -11,8 +11,9 @@ against (D-038). It has three parts:
 - **Supporting tests**: tests on genuine data (what must not be held) and on plumbing (redaction, rate limits,
   freshness windows, licence tags). They are not seeds; they are listed so every test is accounted for.
 
-`packages/data/tests/test_seed_catalogue.py` fails if a listed test is missing from the file named beside it, or if a
-test in `test_hardening.py` is in no part.
+`packages/data/tests/test_seed_catalogue.py` fails if a listed test is missing from the file named beside it, if a
+test of any file the catalogue names (and of `test_hardening.py`) is not in exactly one part, or if a Stated-limits
+heading has no paragraph in D-039.
 
 How a review uses it (D-038): run the suite; reproduce caught seeds through the real fetch path; check that clean data
 stays clean (the recorded cassettes, and the SEC clean baseline `docs/qa/sec_clean_baseline.json`); check that each
@@ -151,6 +152,12 @@ its outcome.
 | A stale filer's last 10-Q relabelled 10-Q/A and re-dated: amendments restate periods already reported, so only original filings date the response; amendments date it only when nothing else is shown. | `test_an_amendment_does_not_make_old_figures_current` (`test_hardening.py`) |
 | Net income relabelled EUR, or revenue relabelled shares, in the newest filing of a filer that reported them in USD in every earlier filing: held. A euro line beside its dollar total in the same filing is not. | `test_a_fact_relabelled_out_of_the_reporting_currency_is_held` (`test_hardening.py`) |
 | Synthetic: a third quarter's revenue re-labelled April to September in its 10-Q. Nine months less the first quarter gives the six months; the relabelled figure is a quarter's, so it is held. The genuine six months (that difference) and a monthly figure with no parts to check are not. | `test_a_quarter_relabelled_as_six_months_is_held` (`test_hardening.py`) |
+| Synthetic: a 10-Q whose balance sheet is its prior year-end's (every balance line equal to the comparative it prints) while its quarter's flows are genuine. The whole column is only half copied, so the column test missed it; each part is judged alone (genuine balance parts reach 0.222 at most), and only the balances are held. | `test_a_balance_sheet_copied_from_its_own_comparative_is_held_while_its_flows_stand` (`test_hardening.py`) |
+| Synthetic: the newest 10-Q's quarter flows equal the previous 10-Q's (the last quarter keyed again) while its prior-year comparatives differ. Against the previous filing's current figures genuine quarter parts reach 0.296; the carried part is held, a genuine next quarter is not. | `test_a_quarter_carried_forward_from_the_previous_filing_is_held` (`test_hardening.py`) |
+| Synthetic: the newest 10-Q's dates moved back a quarter, so it reports the previous 10-Q's period with the next quarter's figures (no genuine original filing ends before the one filed before it; the 3 that end on the same day re-file the same figures). The whole later filing is held; a re-filing of the same figures is not. | `test_a_filing_dated_back_onto_the_previous_filings_period_is_held_unless_it_refiles_it` (`test_hardening.py`) |
+| Every value of 45 filers' facts is a JSON number: a string, even one float() reads, is a malformed row. | `test_a_company_fact_sent_as_a_string_fails_the_schema` (`test_hardening.py`) |
+| A newest-filing revenue whose start is "" was served as an instant: every start of 45 filers' facts is a date, so the row is malformed. | `test_a_duration_fact_with_an_empty_start_fails_the_schema` (`test_hardening.py`) |
+| A newest-filing fact of 5e-324 against its total underflowed a quotient to 0 and the QA's own math error became an outage on the breaker; logs are now taken apart, and the response is judged like any other. | `test_a_subnormal_company_fact_is_judged_not_an_outage` (`test_hardening.py`) |
 | Synthetic: operating, investing and financing cash flows x10 (or a tenth) with the change in cash left genuine, in a filer that tags that change only before exchange-rate effects (HD): the totals no longer add up to it, and they are the side of the relation that sits a decimal from its history. | `test_cash_flow_totals_slipped_beside_a_change_in_cash_tagged_before_exchange_rates_are_held` (`test_hardening.py`) |
 | (no docstring) sec requires fair access user agent. | `test_sec_requires_fair_access_user_agent` (`test_adapters_unit.py`) |
 | (no docstring) sec facts are point in time and validated. | `test_sec_facts_are_point_in_time_and_validated` (`test_adapters_unit.py`) |
@@ -176,6 +183,7 @@ its outcome.
 | A week whose positions were swapped breaks its own printed change and the next week's, but the weeks either side reconcile through both weeks' printed changes: only that week is held. | `test_one_wrong_cot_week_inside_the_window_is_held_alone` (`test_hardening.py`) |
 | Rows re-keyed under the code asked for but carrying another commodity's code (a market code begins with its commodity code on every recorded row) are rejected; several names for one code are reported. | `test_cot_rows_of_another_commodity_under_the_code_asked_are_rejected` (`test_hardening.py`) |
 | The newest week's other-reportables spreading x2: alone it disagrees with its printed share of open interest (all 960 recorded spreading shares are within 0.05 points), so the row fails the schema; moved with its share, it no longer follows from the week before by its printed change (all 944 recorded within 1 contract), so that week is held. | `test_a_cot_spreading_position_off_its_printed_share_or_change_is_not_served` (`test_hardening.py`) |
+| The newest week dated the Wednesday or Thursday after its Tuesday: of 360 recorded rows 354 are Tuesdays and 6 the Monday before a Tuesday holiday, so the row is malformed (it was served as of that day). | `test_a_cot_week_dated_off_its_tuesday_fails_the_schema` (`test_hardening.py`) |
 | (no docstring) cftc blocking conditions. | `test_cftc_blocking_conditions` (`test_adapters_unit.py`) |
 | (no docstring) cftc rejects bad params before any request. | `test_cftc_rejects_bad_params_before_any_request` (`test_adapters_unit.py`) |
 
@@ -229,6 +237,7 @@ its outcome.
 | Every recorded perpetual's mark is within 1% of its index: a mark x1.05 (its funding moved with it) is held with what is derived from it. | `test_a_mark_five_percent_off_its_index_is_held` (`test_hardening.py`) |
 | PF_XBTUSD's index x1.009 alone: the pair's other contracts carry indexes within 0.03% of each other, so it is held with the mark and funding (bound 0.3%). | `test_a_kraken_index_slipped_alone_past_its_pairs_spread_is_held` (`test_hardening.py`) |
 | The newest candle sent twice: CCXT keeps one, and the response says so rather than passing over it. | `test_a_kraken_candle_sent_twice_is_reported` (`test_hardening.py`) |
+| One ticker's markPrice "NaN" or "Infinity" made CCXT's funding parse raise for every ticker (an outage on the breaker); that ticker is now a rejected row, a typed schema refusal like any malformed ticker. | `test_a_ticker_mark_ccxt_cannot_divide_by_is_a_rejected_row_not_an_outage` (`test_hardening.py`) |
 
 ### EIA weekly inventories
 
@@ -347,11 +356,14 @@ These tests assert a warning, not a hold.
 
 ### SEC EDGAR
 - A single line slipped by a power of ten with no relation and no stable ratio to anchor it: dividends per share,
-  operating cash flow, income tax, equity, capex where the genuine ratio rises fast, inventory or long-term debt
-  where the filer's genuine ratio moved or no total liabilities is tagged.
-- Non-decimal factors (×2, ×1.25, assets ×1.5 against liabilities and equity): flagged, not held.
+  income tax, equity, capex where the genuine ratio rises fast, inventory or long-term debt where the filer's
+  genuine ratio moved or no total liabilities is tagged. (Operating cash flow is tied by the change in cash and held.)
+- Non-decimal factors (×2, ×1.25, assets ×1.5 against liabilities and equity), and two lines of one filing
+  exchanging values: flagged where an identity breaks, not held; a swap inside one sum breaks nothing.
+- A copy or carry-forward of fewer than 10 lines of a part, or of under half of them (60% against the previous
+  filing): served (MSFT's 2 carried quarter lines).
 - A filing date moved earlier but still 7 days or more after its period end, or later but within the filing window
-  (200 days for a 10-Q, 150 for a 10-K).
+  (200 days for a 10-Q, 150 for a 10-K), and a filing's dates moved back a month (the same lag).
 - A fast grower's newest balance sheet ÷10 over consecutive filings, income statements with every sign reversed,
   historical as-of statements the relations cannot reach, and lines outside any relation.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD).

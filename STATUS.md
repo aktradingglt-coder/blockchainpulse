@@ -4,10 +4,10 @@ _Last updated: 2026-12-29_
 
 ## Current phase
 
-**P0 Foundations — PASSED (review round 4).** **P1 Data layer — review rounds 1–36 returned ONE MORE PASS; major
-findings worked through in ledger rows 5–40. Exit criterion 2 is judged against the fixed seed catalogue
+**P0 Foundations — PASSED (review round 4).** **P1 Data layer — review rounds 1–37 returned ONE MORE PASS; major
+findings worked through in ledger rows 5–41. Exit criterion 2 is judged against the fixed seed catalogue
 `docs/qa/SEED_CATALOGUE.md` (D-038, the owner's decision of 2026-12-29: every catalogued seed caught by its test,
-clean data clean, stated limits recorded in D-039); awaiting review round 37 on that basis.** P2 does not start until the P1 reviewer returns PASS.
+clean data clean, stated limits recorded in D-039); awaiting review round 38 on that basis.** P2 does not start until the P1 reviewer returns PASS.
 
 ## Done (P0), with evidence
 
@@ -41,7 +41,7 @@ clean data clean, stated limits recorded in D-039); awaiting review round 37 on 
 | HTTP: host allow-list (SSRF guard), retries with full jitter + Retry-After, typed errors, redacted URLs | `test_http.py` |
 | Shared rate limits (atomic Lua token buckets), circuit breaker, response cache — on real Valkey | `test_resilience.py`, `tests/integration/test_data_redis.py` |
 | Freshness per §5.4 with exchange calendars; COT measured from release (D-027); Treasury weekend rows refused and exchange-holiday rows held (D-033); other sources' rows are not checked against a calendar | `test_freshness.py` |
-| QA checks for seeded bad data, judged against the fixed seed catalogue (D-038): every seed class of review rounds 1–36 caught by a named test, or listed with its measurement as a stated limit (single SEC lines in no relation, whole-window unit slips with no anchor, coherent COT rewrites, Treasury tenor swaps, Kraken scale slips) | `docs/qa/SEED_CATALOGUE.md`, `test_seed_catalogue.py`, `test_quality.py`, `test_hardening.py` |
+| QA checks for seeded bad data, judged against the fixed seed catalogue (D-038): every seed class of review rounds 1–37 caught by a named test, or listed with its measurement as a stated limit (single SEC lines in no relation, whole-window unit slips with no anchor, coherent COT rewrites, Treasury tenor swaps, Kraken scale slips) | `docs/qa/SEED_CATALOGUE.md`, `test_seed_catalogue.py`, `test_quality.py`, `test_hardening.py` |
 | Seeded bad data end to end through the adapters, mostly by corrupting real cassettes (bad prints, impossible values, NaN, wrong subject/series/year, renamed columns, malformed payloads, stale symbols) | `test_hardening.py` |
 | Provider circuit state on the status page | `/v1/status` → `providers`, `tests/integration/test_services.py` |
 | Adapters: CFTC (6 datasets), SEC EDGAR, US Treasury, EIA, Kraken Futures (CCXT), FRED (flag off), Twelve Data (flag off) | `test_adapters_unit.py`, `test_kraken_unit.py` |
@@ -119,8 +119,8 @@ Owner-facing list: `docs/OWNER_LAUNCH_CHECKLIST.md`.
   newest filing, mostly the filers' own errors); sign checks across filings cover headline totals only; a ticker map
   of 8,000–10,442 rows is served as complete; a company's very first filing mis-scaled whole has no in-source evidence
   beyond the size bounds.
-- P2 (from P1 review round 15, minor): non-headline sign flips (cost of goods, S&M, G&A, taxes paid) are served where
-  the filing has no line they must add up with; `Revenues` sign flips have no closing relation (left off the
+- P2 (from P1 review round 15, minor): taxes-paid sign flips are served where the filing has no line they must add
+  up with (cost of goods, S&M and G&A are on the never-negative list since and held); `Revenues` sign flips have no closing relation (left off the
   never-negative list: asset managers can report it negative); MMM's cash-flow statement does not close as tagged, so
   its flips are served; a small OCI flip can sit within the 1% tolerance. Measure cost lines for the never-negative
   list before widening coverage.

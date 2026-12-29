@@ -298,7 +298,7 @@ class SecEdgarAdapter(BaseAdapter):
                                     taxonomy=taxonomy,
                                     unit=unit,
                                     value=_fact_value(fact["val"], concept, unit),
-                                    period_start=date.fromisoformat(fact["start"]) if fact.get("start") else None,
+                                    period_start=_fact_start(fact),
                                     period_end=date.fromisoformat(fact["end"]),
                                     fiscal_year=fact.get("fy"),
                                     fiscal_period=fact.get("fp"),
@@ -438,10 +438,22 @@ def _date_or_none(values: Any, i: int) -> date | None:  # noqa: ANN401 - provide
 
 def _fact_value(val: object, concept: str, unit: str) -> float:
     """A company-facts value as a float. true is not 1.0, a fact with no concept or unit names nothing, and an integer
-    past a float's range raises OverflowError (round 35): each leaves only that fact out."""
-    if isinstance(val, bool) or not isinstance(val, (int, float, str)) or not concept or not unit:
+    past a float's range raises OverflowError (round 35): each leaves only that fact out. Values are JSON numbers (all
+    1.38 million of 45 filers): a string ("1_000", " 42 ", which float() reads) is malformed too (round 37)."""
+    if isinstance(val, bool) or not isinstance(val, (int, float)) or not concept or not unit:
         raise ValueError("not a fact value")
     return float(val)
+
+
+def _fact_start(fact: Mapping[str, Any]) -> date | None:
+    """A fact's period start: None for an instant (no start). A start present but empty or not a string would serve a
+    duration as an instant (round 37); every start of the 836,085 in 45 filers' facts is a date."""
+    if "start" not in fact:
+        return None
+    start = fact["start"]
+    if not isinstance(start, str) or not start:
+        raise ValueError("malformed period start")
+    return date.fromisoformat(start)
 
 
 def _parse_accepted(text: str) -> datetime | None:

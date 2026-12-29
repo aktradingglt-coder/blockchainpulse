@@ -831,6 +831,12 @@ def _scale_like(log_ratio: float, tolerance: float = SCALE_TOLERANCE) -> bool:
     return k != 0 and abs(log_ratio - 3 * k) < tolerance
 
 
+def _log_ratio(a: float, b: float) -> float:
+    """log10 |a / b| for nonzero a and b, taken apart: the quotient itself can underflow to 0 or overflow to infinity
+    (a subnormal fact against a large one, round 37), which made the QA's own error an outage."""
+    return math.log10(abs(a)) - math.log10(abs(b))
+
+
 def _duration(f: FundamentalFact) -> int | None:
     return None if f.period_start is None else round((f.period_end - f.period_start).days / 91)
 
@@ -951,15 +957,15 @@ def _cover_share_errors(records: list[FundamentalFact]) -> set[int]:
         if accession not in cover_total or accession not in average:
             continue
         mean = records[average[accession][2]].value
-        gap = abs(math.log10(cover_total[accession] / mean))
+        gap = abs(_log_ratio(cover_total[accession], mean))
         if not any(abs(gap - step) <= COVER_SHARE_NEAR for step in COVER_SHARE_STEPS):
             continue
         before = [a for a in order[:k] if a in cover_total and a in average]
         prior = before[-1] if before else None
         cover_broke = (
-            prior is not None and abs(math.log10(cover_total[accession] / cover_total[prior])) > COVER_SHARE_NEAR
+            prior is not None and abs(_log_ratio(cover_total[accession], cover_total[prior])) > COVER_SHARE_NEAR
         )
-        mean_broke = prior is not None and abs(math.log10(mean / records[average[prior][2]].value)) > COVER_SHARE_NEAR
+        mean_broke = prior is not None and abs(_log_ratio(mean, records[average[prior][2]].value)) > COVER_SHARE_NEAR
         if cover_broke or not mean_broke:
             out.update(cover[accession])
         if mean_broke or not cover_broke:
@@ -1095,7 +1101,7 @@ def _ratio_steps(
         lines.setdefault((f.accession, f.concept, f.unit, _duration(f)), []).append(f)
         total = totals.get((base, f.accession, f.period_end))
         if total:
-            ratio = math.log10(f.value / total)
+            ratio = _log_ratio(f.value, total)
             series.setdefault((f.concept, _duration(f)), []).append((f.period_end, f.accession, ratio))
             picked.append((i, ratio))
     out: set[int] = set()
@@ -1123,6 +1129,19 @@ def _ratio_steps(
 #: year); a column copied from its comparatives scores 1.
 COPIED_SHARE = 0.5
 COPIED_MIN_LINES = 10
+#: The same test for each part of a current column alone (its balances, its quarter's flows, its longer flows), so a
+#: statement copied while the rest is genuine is caught (round 37: balance sheets copied from the prior year-end were
+#: served at 41 of 43 filers). Largest genuine share by part on the 45 filers: balances 0.222, quarter flows 0.25,
+#: longer flows 0.113. Against the previous original filing's current figures (a statement carried forward a quarter,
+#: round 37: 37 of 37 filers served), CARRIED_SHARE: largest genuine share balances 0.413 (GAP, whose unchanged
+#: balances repeat quarter to quarter), quarter flows 0.296, longer flows 0.077; a carried statement scores 1.
+CARRIED_SHARE = 0.6
+#: An original 10-Q or 10-K whose current column ends on or before the previous original filing's ends before it in
+#: time: its periods were dated back (round 37: a newest filing's dates moved back a quarter, serving the next
+#: quarter's figures as the last one's, at 43 of 43 filers). On 3,037 genuine original filings none ends before the
+#: filing before it; 3 end on the same day, re-filings whose figures all equal it (LLY 2010, T 2014 and 2019). A
+#: filing is a re-filing when at least REFILED_SHARE of its current lines equal the previous filing's.
+REFILED_SHARE = 0.9
 
 
 def _is_currency(unit: str) -> bool:
@@ -1226,24 +1245,74 @@ def _cash_flow_followers(records: list[FundamentalFact], held: set[int], neighbo
 
 
 def _copied_columns(records: list[FundamentalFact]) -> set[int]:
-    """A filing's whole current column when most of its lines equal the comparative the filing prints beside them: the
-    prior period keyed into the current one (round 35: every line of the newest 10-Q set to its prior-year figure was
-    served fresh). Genuine figures move between periods; few lines repeat exactly."""
+    """A filing's current column, or one part of it (its balances, its quarter's flows, its longer flows), when most
+    of its lines equal the comparative the filing prints beside them (the prior period keyed into the current one,
+    round 35) or the previous original filing's current figures (a statement carried forward, round 37). Genuine
+    figures move between periods; few lines repeat exactly. An original filing whose column ends on or before the
+    previous one's is held whole unless it is a re-filing of the same figures (_dated_back)."""
     lines: dict[_LineKey, list[FundamentalFact]] = {}
     for f in records:
         lines.setdefault((f.accession, f.concept, f.unit, _duration(f)), []).append(f)
+    columns = current_columns(records)
+    end = {acc: records[idx[0]].period_end for acc, idx in columns.items()}
+    previous = _previous_originals(records, columns)
     out: set[int] = set()
-    for idx in current_columns(records).values():
-        judged = same = 0
+
+    def carried(i: int, before: str) -> float | None:
+        f = records[i]
+        found = [
+            g.value for g in lines.get((before, f.concept, f.unit, _duration(f)), ()) if g.period_end == end[before]
+        ]
+        return found[0] if found and found[0] else None
+
+    for acc, idx in columns.items():
+        before = previous.get(acc)
+        if before is not None and end[before] >= end[acc]:
+            if _dated_back(records, idx, before, carried):
+                out |= {i for i, f in enumerate(records) if f.accession == acc}
+            continue
+        parts: dict[str, list[int]] = {}
         for i in idx:
-            own = _own_comparative(records[i], lines)
-            if own is None:
+            d = _duration(records[i])
+            parts.setdefault("balance" if d is None else "quarter" if d == 1 else "longer", []).append(i)
+        for part in [idx, *parts.values()]:
+            judged = same = 0
+            for i in part:
+                own = _own_comparative(records[i], lines)
+                if own is not None:
+                    judged += 1
+                    same += own[1] == records[i].value
+            if judged >= COPIED_MIN_LINES and same >= COPIED_SHARE * judged:
+                out.update(part)
                 continue
-            judged += 1
-            same += own[1] == records[i].value
-        if judged >= COPIED_MIN_LINES and same >= COPIED_SHARE * judged:
-            out.update(idx)
+            if before is None or part is idx:
+                continue
+            prior = [(i, v) for i in part if (v := carried(i, before)) is not None]
+            if len(prior) >= COPIED_MIN_LINES and sum(records[i].value == v for i, v in prior) >= CARRIED_SHARE * len(
+                prior
+            ):
+                out.update(part)
     return out
+
+
+def _previous_originals(records: list[FundamentalFact], columns: dict[str, list[int]]) -> dict[str, str]:
+    """Each original 10-Q or 10-K filing with a current column: the original filed just before it (by filing date)."""
+    filed: dict[str, date] = {}
+    form: dict[str, str] = {}
+    for f in records:
+        filed[f.accession] = max(filed.get(f.accession, f.filed), f.filed)
+        form[f.accession] = f.form
+    originals = sorted((a for a in columns if form[a] in ("10-Q", "10-K")), key=lambda a: (filed[a], a))
+    return dict(zip(originals[1:], originals, strict=False))
+
+
+def _dated_back(
+    records: list[FundamentalFact], idx: list[int], before: str, carried: Callable[[int, str], float | None]
+) -> bool:
+    """A column ending on or before the previous original filing's that is not a re-filing of its figures."""
+    prior = [(i, v) for i in idx if (v := carried(i, before)) is not None]
+    same = sum(records[i].value == v for i, v in prior)
+    return not prior or same < REFILED_SHARE * len(prior)
 
 
 def _statement_family(f: FundamentalFact) -> str:
@@ -2383,7 +2452,7 @@ def _weighed(
     if _agrees(records[idx[-1]].value, records[ni].value):
         out.add(idx[-1])
         return level, idx
-    return level + math.log10(abs(records[idx[-1]].value / records[ni].value)), [*idx[:-1], ni]  # income: denominator
+    return level + _log_ratio(records[idx[-1]].value, records[ni].value), [*idx[:-1], ni]  # income: denominator
 
 
 def _vouched_incomes(
@@ -2422,7 +2491,7 @@ def _held_income(
 def _agrees(a: float, b: float) -> bool:
     """Whether income to common stock and net income are the same figure (within 10^0.05: no preferred dividends to
     tell them apart)."""
-    return abs(math.log10(abs(a / b))) < TWIN_POWER
+    return abs(_log_ratio(a, b)) < TWIN_POWER
 
 
 def _slipped_column(records: list[FundamentalFact], neighbours: _Neighbours, i: int, off: float) -> list[int]:

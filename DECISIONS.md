@@ -260,8 +260,8 @@ terms allow display but forbid derived data, which the three-tag model could not
   funding over the mark) must agree with the ticker's own relative funding within 5% and in sign (within 2.6% on
   every perpetual of the recording), else the funding rate is quarantined (round 29: mark and index ×10 together,
   every price of the ticker ÷10, and the absolute funding ×100 or sign-reversed alone were served). Open interest has
-  no such anchor: its ratio to the 24h quote volume ranges from 0.01 to 2,840 across the recording, so a slipped open
-  interest is not detected.
+  no such anchor: its ratio to the 24h contract volume ranges from 0.013 to 2,814 across the 205 recorded perpetuals that
+  traded (to the 24h quote volume, from 5e-6 to 3.6e7), so a slipped open interest is not detected.
 - Bars (every source): a high more than 3× the bar's larger of open and close, or a low under a third of the smaller,
   is a bad print even when every bar shares it (a column keyed in the wrong unit, which the field's own series cannot
   show): the recorded Kraken bars' widest wicks are +3.0% and −4.5%; a genuine flash-crash wick beyond 3× would be
@@ -302,7 +302,15 @@ terms allow display but forbid derived data, which the three-tag model could not
   positions are held to the same two checks (round 36: other reportables' spreading ×2, ×0 or ×1.8 was served, the
   balance tolerance being 1% of open interest): the CFTC spells their share and change columns irregularly
   (`pct_of_oi_noncomm_spread`, `change_in_noncomm_spead_all`), and on the recorded rows all 960 spreading shares are
-  within 0.05 point and all 944 spreading changes within 1 contract.
+  within 0.05 point and all 944 spreading changes within 1 contract. A row dated other than a Tuesday, or the Monday
+  before a Tuesday holiday, is malformed (round 37: the newest week dated a Wednesday or Thursday was served as of
+  that day); of the 360 recorded rows, 354 are Tuesdays and 6 Monday 2025-11-10, the day before Veterans Day.
+- Kraken tickers CCXT cannot parse (round 37: one markPrice "NaN" or "Infinity" made CCXT's funding parse raise for
+  every ticker, an outage on the breaker) are set aside one by one as rejected rows, a typed schema refusal like any
+  malformed ticker. SEC company facts take JSON numbers only (round 37: "1_000" and " 42 " were read by float()), and
+  a duration's start present but empty is malformed (it was served as an instant): every value of 45 filers' 1.38
+  million facts is a number and every start a date. Ratios of SEC facts are taken as differences of logs, as a
+  subnormal fact underflowed a quotient to 0 and the QA's own math error became an outage.
 - Rows copied forward (P1 review round 30, widened in round 31): a COT week whose every position and open interest
   repeat the week before, a Treasury day repeating any earlier day of the file in every tenor (round 35: older
   curves replayed as the newest days were served; of the 20,100 pairs of recorded days none share more than 12 of
@@ -667,7 +675,20 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     ones) 76 genuine facts would be, small or swinging lines such as securities sold in a quarter.
 11c. *Copied columns* (round 35). A filing's current column is held whole when at least half of the lines that print
     a comparative (at least 10) equal it exactly: the prior period keyed into the current one. On the 3,058 genuine
-    current columns of 45 filers with that many lines, the largest share is 0.15 (GAP).
+    current columns of 45 filers with that many lines, the largest share is 0.15 (GAP). Each part of the column (its
+    balances, its quarter's flows, its longer flows) is also judged alone, so a statement copied while the rest of
+    the column is genuine is held (round 37: balance sheets set to the prior year-end's were served at 41 of 43
+    filers); largest genuine share by part: balances 0.222, quarter flows 0.25, longer flows 0.113. A part is also
+    held when at least 60% of its lines (at least 10) equal the previous original filing's current figures: a
+    statement carried forward a quarter (round 37: the previous quarter's flows keyed again were served at 37 of 37
+    filers). Largest genuine share against the previous filing, leaving out same-period re-filings: balances 0.413
+    (GAP, whose unchanged balances repeat quarter to quarter), quarter flows 0.296, longer flows 0.077.
+11g. *Filings dated back* (round 37). An original 10-Q or 10-K whose current column ends on or before that of the
+    original filed just before it is held whole, unless at least 90% of its current lines equal that filing's (a
+    re-filing): its periods were dated back (a newest filing's dates moved back a quarter served the next quarter's
+    figures as the last one's at 43 of 43 filers). Of 3,037 genuine original filings none ends before the filing
+    before it; 3 end on the same day, and each re-files the same figures (LLY 2010, 66 of 66 lines; T 2014, 149 of
+    149; T 2019, 144 of 144). A month's shift keeps the order and is a later filing date inside the window (D-039).
 11d. *Units relabelled* (round 36). A fact whose concept the filer reported only in its reporting currency in at
     least two earlier filings, now in another unit with no reporting-currency fact for it in the same filing, is held
     (a 10-Q's USD facts relabelled EUR, revenue relabelled shares, were served). Of 1.31 million genuine facts none is
@@ -926,10 +947,19 @@ are on 45 filers' company facts to 2026-12-29.
   total liabilities (AMZN); NVDA's inventory ×10 lands above total assets, but PART_BOUND 2.0 is set by genuine
   parts reaching 0.84 of their totals.
 - Non-decimal factors (×2, ×1.25, assets ×1.5 against liabilities and equity) are flagged by the identity checks, not
-  held: genuine restatements and acquisitions move lines by such factors.
+  held: genuine restatements and acquisitions move lines by such factors. Two lines of one filing exchanging values
+  (revenue and cost of goods, current assets and liabilities, investing and financing cash flows) are the same
+  class: where the swap breaks an identity it breaks it by no power of ten, which the checks flag but cannot pin on
+  either line, as genuine filings also leave relations broken as tagged (MMM's cash-flow statement, AMZN's rate
+  reconciliation); a swap inside one sum (R&D and SG&A) breaks nothing.
+- A copy or carry-forward too small to tell from genuine repeats: fewer than 10 lines of a part, or under half of
+  them equal to their comparative (60% to the previous filing's figures). Genuine parts repeat up to 0.25 of their
+  lines against the comparative and 0.413 against the previous filing (D-036 11c); MSFT's newest 10-Q carries 2
+  quarter lines its 10-K also reports, so 2 carried lines are served.
 - A filing date moved earlier but still 7 days or more after its period end, or later but within the filing window
-  (200 days for a 10-Q, 150 for a 10-K; genuine lags reach 133 and 66 days). The filings index carries the true
-  date and is not yet cross-checked against company facts.
+  (200 days for a 10-Q, 150 for a 10-K; genuine lags reach 133 and 66 days), and a filing's dates moved back a
+  month, which keeps it after the filing before it (D-036 11g) and amounts to the same lag. The filings index
+  carries the true date and is not yet cross-checked against company facts.
 - A fast grower's newest balance sheet ÷10 over consecutive filings (NVDA: its genuine history sits 10^0.7 below);
   income statements with every sign reversed (a genuine loss reverses a whole statement: C and BRK 2009); historical
   as-of statements the relations cannot reach (GE's first-quarter 2017 income statement, TSLA's 2015 cash flows); and
@@ -957,8 +987,8 @@ are on 45 filers' company facts to 2026-12-29.
 *Treasury yield curve.*
 - A whole file keyed in another unit (÷10, ×2): no anchor in the file, and the host could not be reached to fetch the
   previous year or calibrate further. The bills ×10 at low rates sit inside the 1.0-point band.
-- Tenor values or headers swapped between tenors whose yields lie close together: 19% of adjacent tenor pairs on the
-  201 recorded days are within 0.02 of each other, and some are equal. One tenor frozen for days, or a copy with one
+- Tenor values or headers swapped between tenors whose yields lie close together: of the 2,613 adjacent tenor pairs on
+  the 201 recorded days, 18.1% are within 0.01 of each other and 27.6% within 0.02, and some are equal. One tenor frozen for days, or a copy with one
   tenor nudged: a genuine quiet day (2026-02-03) moved only two tenors, by 0.01.
 - A whole-curve shift under 1.5 points held over several days is flagged as a large move, not held (the largest
   recorded daily move of any tenor is 0.16 point, but policy moves of 0.5 happen in a day).
@@ -970,8 +1000,8 @@ are on 45 filers' company facts to 2026-12-29.
   MAX_GAP_FRACTION of the expected periods are missing; a hole at the start of a window asked from a date is refused.
 
 *Kraken Futures.*
-- Open interest scale slips: open interest to quote volume ranges from 0.01 to 2,840 across the 211 recorded
-  perpetuals, so nothing anchors it.
+- Open interest scale slips: open interest to 24h contract volume ranges from 0.013 to 2,814 across the 205
+  recorded perpetuals that traded (to quote volume, from 5e-6 to 3.6e7), so nothing anchors it.
 - Funding scaled with its relative figure, or 24h volume scaled with its quote volume: the two figures that would
   disagree move together.
 - The newest close slipped alone within the spike bounds (no later candle breaks the open = previous close chain),

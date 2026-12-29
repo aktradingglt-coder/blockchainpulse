@@ -195,12 +195,16 @@ class KrakenFuturesAdapter(BaseAdapter):
                 symbols = str(request.params["symbols"]).split(",")
                 _require_known(symbols, exchange.markets)
                 tickers = await exchange.fetch_tickers(symbols)
-                decoded = {
-                    "funding": {
-                        s: exchange.parse_funding_rate(t["info"], exchange.market(s)) for s, t in tickers.items()
-                    },
-                    "tickers": tickers,
-                }
+                funding: dict[str, Any] = {}
+                unparsed: list[str] = []
+                for s, t in tickers.items():
+                    # CCXT divides by the mark as a decimal string: a ticker whose mark is "NaN" or "Infinity" raises
+                    # there, and is set aside as a rejected row rather than failing every other ticker (round 37)
+                    try:
+                        funding[s] = exchange.parse_funding_rate(t["info"], exchange.market(s))
+                    except (ArithmeticError, TypeError, ValueError):
+                        unparsed.append(s)
+                decoded = {"funding": funding, "tickers": tickers, "unparsed": unparsed}
         except (NotFound, InvalidArgs, ProviderDown, RateLimited):
             raise
         except ccxt_async.BadSymbol as exc:
@@ -347,7 +351,7 @@ class KrakenFuturesAdapter(BaseAdapter):
 
     def _parse_derivatives(self, request: DataRequest, parsed: Mapping[str, Any], raw: RawPayload) -> ParseResult:
         metrics: list[CryptoDerivativeMetric] = []
-        rejected = 0
+        rejected = len(parsed.get("unparsed", ()))
         for symbol, fr in parsed["funding"].items():
             info = parsed["tickers"][symbol]["info"]
             try:

@@ -6,6 +6,7 @@ and assert that the pipeline quarantines it, blocks it or raises a typed error â
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import functools
 import io
@@ -5648,3 +5649,160 @@ def test_the_larger_side_search_stays_bounded_in_a_large_relation_system() -> No
         explained=set(),
     )
     assert held == set()
+
+
+# ------------------------------------------------------------------------------------- review round 37 (P1)
+
+
+def _synthetic_filing(
+    accession: str, filed: date, rows: Sequence[tuple[str, date | None, date, float]], *, form: str = "10-Q"
+) -> list[FundamentalFact]:
+    """One synthetic filing: (concept, start, end, value) rows, instants without a start."""
+    return [
+        FundamentalFact(
+            cik="0000000001",
+            concept=concept,
+            taxonomy="us-gaap",
+            unit="USD",
+            value=value,
+            period_start=start,
+            period_end=end,
+            form=form,
+            filed=filed,
+            accession=accession,
+        )
+        for concept, start, end, value in rows
+    ]
+
+
+_Q2 = (date(2026, 4, 1), date(2026, 6, 30))
+_Q3 = (date(2026, 7, 1), date(2026, 9, 30))
+_Q3_PRIOR = (date(2025, 7, 1), date(2025, 9, 30))
+
+
+def _flows(period: tuple[date, date], base: float, step: float, n: int = 12) -> list[tuple[str, date, date, float]]:
+    return [(f"Flow{k}", period[0], period[1], base + step * k) for k in range(n)]
+
+
+def _balances(end: date, base: float, step: float, n: int = 12) -> list[tuple[str, None, date, float]]:
+    return [(f"Balance{k}", None, end, base + step * k) for k in range(n)]
+
+
+def test_a_balance_sheet_copied_from_its_own_comparative_is_held_while_its_flows_stand() -> None:
+    """Synthetic: a 10-Q whose balance sheet is its prior year-end's (every balance line equal to the comparative it
+    prints) while its quarter's flows are genuine. The whole column is only half copied, so the column test missed
+    it; each part is judged alone (genuine balance parts reach 0.222 at most), and only the balances are held."""
+    year_end = date(2025, 12, 31)
+    rows = [
+        *_balances(_Q3[1], 500e6, 41e6),
+        *_balances(year_end, 500e6, 41e6),
+        *_flows(_Q3, 90e6, 7e6, 16),
+        *_flows(_Q3_PRIOR, 80e6, 6e6, 16),
+    ]  # 12 of 28 lines copied: under half of the whole column
+    records = _synthetic_filing("q3", date(2026, 11, 1), rows)
+    held = sec_scale._copied_columns(records)
+    assert {(records[i].period_start, records[i].period_end) for i in held} == {(None, _Q3[1])}
+    genuine = _synthetic_filing("q3", date(2026, 11, 1), [*_balances(_Q3[1], 530e6, 43e6), *rows[12:]])
+    assert not sec_scale._copied_columns(genuine)
+
+
+def test_a_quarter_carried_forward_from_the_previous_filing_is_held() -> None:
+    """Synthetic: the newest 10-Q's quarter flows equal the previous 10-Q's (the last quarter keyed again) while its
+    prior-year comparatives differ. Against the previous filing's current figures genuine quarter parts reach 0.296;
+    the carried part is held, a genuine next quarter is not."""
+    q2 = _synthetic_filing("q2", date(2026, 8, 1), _flows(_Q2, 90e6, 7e6))
+    carried = _synthetic_filing("q3", date(2026, 11, 1), [*_flows(_Q3, 90e6, 7e6), *_flows(_Q3_PRIOR, 70e6, 5e6)])
+    records = q2 + carried
+    held = sec_scale._copied_columns(records)
+    assert {records[i].accession for i in held} == {"q3"}
+    assert all(records[i].period_end == _Q3[1] for i in held)
+    genuine = _synthetic_filing("q3", date(2026, 11, 1), [*_flows(_Q3, 95e6, 8e6), *_flows(_Q3_PRIOR, 70e6, 5e6)])
+    assert not sec_scale._copied_columns(q2 + genuine)
+
+
+def test_a_filing_dated_back_onto_the_previous_filings_period_is_held_unless_it_refiles_it() -> None:
+    """Synthetic: the newest 10-Q's dates moved back a quarter, so it reports the previous 10-Q's period with the next
+    quarter's figures (no genuine original filing ends before the one filed before it; the 3 that end on the same day
+    re-file the same figures). The whole later filing is held; a re-filing of the same figures is not."""
+    q2 = _synthetic_filing("q2", date(2026, 8, 1), [*_flows(_Q2, 90e6, 7e6), *_balances(_Q2[1], 500e6, 41e6)])
+    shifted = _synthetic_filing("q3", date(2026, 11, 1), [*_flows(_Q2, 97e6, 8e6), *_balances(_Q2[1], 520e6, 44e6)])
+    records = q2 + shifted
+    assert {records[i].accession for i in sec_scale._copied_columns(records)} == {"q3"}
+    assert len(sec_scale._copied_columns(records)) == len(shifted)
+    refiled = _synthetic_filing(
+        "q2b",
+        date(2026, 8, 9),
+        [(c, s, e, v) for c, s, e, v in ((f.concept, f.period_start, f.period_end, f.value) for f in q2)],
+    )
+    assert not sec_scale._copied_columns(q2 + refiled)
+
+
+@pytest.mark.parametrize("days", [1, 2])
+async def test_a_cot_week_dated_off_its_tuesday_fails_the_schema(days: int) -> None:
+    """The newest week dated the Wednesday or Thursday after its Tuesday: of 360 recorded rows 354 are Tuesdays and 6
+    the Monday before a Tuesday holiday, so the row is malformed (it was served as of that day)."""
+    request = _plan(CftcAdapter, RequestKind.COT, report_type="legacy", futures_only=None)
+
+    def moved(body: str) -> str:
+        rows = json.loads(body)
+        day = date.fromisoformat(rows[0]["report_date_as_yyyy_mm_dd"][:10]) + timedelta(days=days)
+        rows[0]["report_date_as_yyyy_mm_dd"] = f"{day.isoformat()}T00:00:00.000"
+        return json.dumps(rows)
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(CftcAdapter, request, {0: moved})
+
+
+@pytest.mark.parametrize("val", ["1_000", " 42 "])
+async def test_a_company_fact_sent_as_a_string_fails_the_schema(val: str) -> None:
+    """Every value of 45 filers' facts is a JSON number: a string, even one float() reads, is a malformed row."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+
+    def edit(data: dict[str, Any], newest: str) -> None:
+        facts = data["facts"]["us-gaap"]["Assets"]["units"]["USD"]
+        next(f for f in facts if f["accn"] == newest)["val"] = val
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _sec_edit_newest(edit)})
+
+
+async def test_a_duration_fact_with_an_empty_start_fails_the_schema() -> None:
+    """A newest-filing revenue whose start is "" was served as an instant: every start of 45 filers' facts is a date,
+    so the row is malformed."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+
+    def edit(data: dict[str, Any], newest: str) -> None:
+        for body in data["facts"]["us-gaap"].values():
+            for facts in body["units"].values():
+                for f in facts:
+                    if f["accn"] == newest and f.get("start"):
+                        f["start"] = ""
+                        return
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _sec_edit_newest(edit)})
+
+
+async def test_a_subnormal_company_fact_is_judged_not_an_outage() -> None:
+    """A newest-filing fact of 5e-324 against its total underflowed a quotient to 0 and the QA's own math error became
+    an outage on the breaker; logs are now taken apart, and the response is judged like any other."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+
+    def edit(data: dict[str, Any], newest: str) -> None:
+        for body in data["facts"]["us-gaap"].values():
+            for facts in body["units"].values():
+                for f in facts:
+                    if f["accn"] == newest and not f.get("start") and f["val"] > 0:
+                        f["val"] = 5e-324
+
+    with contextlib.suppress(DataQualityError, Stale):  # held or refused by QA is fine; an outage is not
+        await _replay(SecEdgarAdapter, request, {0: _sec_edit_newest(edit)})
+    assert sec_scale._log_ratio(5e-324, 1e12) < -330
+
+
+@pytest.mark.parametrize("mark", ["NaN", "Infinity"])
+async def test_a_ticker_mark_ccxt_cannot_divide_by_is_a_rejected_row_not_an_outage(mark: str) -> None:
+    """One ticker's markPrice "NaN" or "Infinity" made CCXT's funding parse raise for every ticker (an outage on the
+    breaker); that ticker is now a rejected row, a typed schema refusal like any malformed ticker."""
+    with pytest.raises(DataQualityError, match="schema"):
+        await _derivatives(lambda t: t.__setitem__("markPrice", mark))

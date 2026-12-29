@@ -237,6 +237,12 @@ def check_changes(days: list[date], changes: list[dict[str, tuple[float, float |
     return CheckResult("printed_changes", passed=True, blocking=False, detail="ok")
 
 
+#: Positions are taken as of Tuesday, or the Monday when that Tuesday is a federal holiday: of 360 recorded rows, 354
+#: are Tuesdays and 6 Monday 2025-11-10 (Veterans Day fell on the Tuesday). A row dated another day is malformed (round
+#: 37: the newest week dated a Wednesday or Thursday was served as of that day).
+REPORT_WEEKDAYS = (0, 1)
+
+
 class CftcAdapter(BaseAdapter):
     name: ClassVar[str] = "cftc"
     asset_classes = frozenset(
@@ -394,6 +400,8 @@ class CftcAdapter(BaseAdapter):
                 raise ValueError(f"{category} spreading disagrees with its printed share of open interest")
             categories[category] = PositionCounts(long=long_v, short=short_v, spreading=spread_v)
         report_date = str(row["report_date_as_yyyy_mm_dd"])[:10]
+        if date.fromisoformat(report_date).weekday() not in REPORT_WEEKDAYS:
+            raise ValueError(f"report date {report_date} is not a Tuesday (or the Monday before a Tuesday holiday)")
         return PositioningReport(
             market_code=str(row["cftc_contract_market_code"]),
             market_name=str(row.get("market_and_exchange_names") or row.get("contract_market_name") or ""),
