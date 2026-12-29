@@ -631,7 +631,11 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     10^0.25) from that ratio in the filer's earlier periods of the same length (a quarter to a year; capex is reported
     year to date) and it sits the same power from the prior-year figure its own filing prints: growth or an
     acquisition moves the line and the assets together. On the 45 filers' clean data (3,712 revenue and 1,836 capex
-    facts) no fact meets both within 10^0.3 but one (TSLA's 2013 ramp at 10^0.73 and 10^1.18, outside 10^0.25). Long-term debt and
+    facts) no fact meets both within 10^0.3 but one (TSLA's 2013 ramp at 10^0.73 and 10^1.18, outside 10^0.25).
+    Through the adapter it holds two genuine TSLA 2012 revenue facts (its sales ramp, in a 2013 filing) and nothing
+    else on clean data. A slipped capex is still served where the filer's genuine capex ratio is rising fast (MSFT,
+    GOOGL, ORCL's AI build-out moved it 10^0.6 in a year, so a slip lands past 10^1.25); widening the window to reach
+    them would hold ORCL's genuine 2025–26 capex. Long-term debt and
     equity are not judged this way: a debt issue or a buyback moves them 10x on both counts (AMZN 2012, BA and MCD
     2016), and dividends per share have no balance to anchor them (a special dividend is 10x the regular one), so a
     slip of one of those lines alone is still not caught.
