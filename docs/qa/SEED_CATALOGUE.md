@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–37 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–38 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -163,6 +163,10 @@ its outcome.
 | (no docstring) sec facts are point in time and validated. | `test_sec_facts_are_point_in_time_and_validated` (`test_adapters_unit.py`) |
 | (no docstring) sec filings and tickers. | `test_sec_filings_and_tickers` (`test_adapters_unit.py`) |
 | (no docstring) sec empty filings not found. | `test_sec_empty_filings_not_found` (`test_adapters_unit.py`) |
+| Synthetic: a 10-Q's nine-month operating cash flow labelled as the quarter, or its quarter's revenue as the trailing year, beside comparatives of the true lengths (both were served fresh). Of 21,417 genuine headline concept-filings none has a current length with no comparative of that length while a comparative's length has no current figure, so the relabelled figure is held and nothing else. | `test_a_headline_flow_relabelled_to_a_length_its_comparatives_lack_is_held` (`test_hardening.py`) |
+| Synthetic: a 10-K whose full-year revenue is labelled as the fourth quarter, beside last year's full year, is held; a genuine fourth quarter printed beside the current full year (Ford 2011, Hasbro 2013) is not. | `test_a_ten_k_year_relabelled_as_its_fourth_quarter_is_held_not_a_quarter_beside_its_year` (`test_hardening.py`) |
+| Synthetic: diluted EPS or diluted shares reported per share or in shares for three filings, then in USD (the value kept). Only the reporting currency was watched, so it was served; no genuine fact moves shares or a per-share figure into a currency, so the USD fact is held, even beside one in the old unit. | `test_shares_or_a_per_share_figure_relabelled_as_money_is_held` (`test_hardening.py`) |
+| Synthetic: AAPL's row given MSFT's CIK, its title kept. Apple resolved to Microsoft's filings, which pass the facts' subject check. No recorded CIK carries two registrant names, so both tickers on that CIK are left out with a warning; the rest of the map is served. | `test_a_ticker_map_row_pointing_at_another_registrants_cik_is_left_out` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -186,6 +190,7 @@ its outcome.
 | The newest week dated the Monday before its Tuesday (no holiday), or the Wednesday or Thursday after it: of 360 recorded rows 354 are Tuesdays and 6 the Monday before Veterans Day, so the row is malformed (it was served as of that day). A Monday before a Tuesday federal holiday stands. | `test_a_cot_week_dated_off_its_tuesday_fails_the_schema` (`test_hardening.py`) |
 | (no docstring) cftc blocking conditions. | `test_cftc_blocking_conditions` (`test_adapters_unit.py`) |
 | (no docstring) cftc rejects bad params before any request. | `test_cftc_rejects_bad_params_before_any_request` (`test_adapters_unit.py`) |
+| Synthetic: every row's report date moved back 7 days (a Tuesday still), the rows' ids left as they were. The window was served fresh with each week labelled as the one before; each id names its true report date and market code (360 of 360 recorded rows), so the rows are malformed. | `test_a_cot_window_dated_back_a_week_fails_its_row_ids` (`test_hardening.py`) |
 
 ### Treasury yield curve
 
@@ -210,6 +215,7 @@ its outcome.
 | The newest three days repeating the day before (no two genuine consecutive days share more than 12 of 14 tenors), and the newest bars repeating the bar before in open, high, low and volume with the close nudged: copies, held, so the responses are only as fresh as the genuine rows. | `test_treasury_near_copies_and_kraken_near_copy_bars_are_held` (`test_hardening.py`) |
 | The newest three days carrying the curves of three or five rows earlier: no two recorded days share every tenor (20,100 pairs, at most 12 of 14), so each replayed day is held, not only a copy of the day before, and with the newest days held the curve is refused as stale. | `test_treasury_newest_days_replaying_older_curves_are_held` (`test_hardening.py`) |
 | (no docstring) treasury curve. | `test_treasury_curve` (`test_adapters_unit.py`) |
+| The newest day's 10-year yield left blank: the response is dated by the day before's full curve (labelled stale where that is too old), and a warning now names the missing tenor. | `test_a_treasury_newest_day_missing_a_tenor_is_dated_back_with_a_warning` (`test_hardening.py`) |
 
 ### Kraken Futures (bars and derivatives)
 
@@ -226,7 +232,7 @@ its outcome.
 | (no docstring) unlisted eia series hold impossible latest and kraken overflow is typed. | `test_unlisted_eia_series_hold_impossible_latest_and_kraken_overflow_is_typed` (`test_hardening.py`) |
 | (no docstring) hole at the start of a since window is reported. | `test_hole_at_the_start_of_a_since_window_is_reported` (`test_hardening.py`) |
 | (no docstring) kraken gaps before since do not block and a bad first bar is reported. | `test_kraken_gaps_before_since_do_not_block_and_a_bad_first_bar_is_reported` (`test_hardening.py`) |
-| The mark price (with its index, or with every price of the ticker) x10 or /10: the mark-index gap cannot see a pair moved together, but the ticker's own last trade, bid and ask, the index on the pair's other contracts and the ticker's relative funding can. Mark, index and funding are held; open interest is still shown. | `test_kraken_mark_keyed_a_digit_off_is_held_with_what_it_feeds` (`test_hardening.py`) |
+| The mark price (with its index, or with every price of the ticker) x10 or /10: the mark-index gap cannot see a pair moved together, but the ticker's own last trade, bid and ask, the index on the pair's other contracts and the ticker's relative funding can. Mark, index and funding are held; open interest is still shown when only the mark moved, and held with the rest once the index is off the pair's other contracts (the ticker's identity is then in doubt, round 38). | `test_kraken_mark_keyed_a_digit_off_is_held_with_what_it_feeds` (`test_hardening.py`) |
 | The absolute funding figure x100, sign-reversed or halved, the relative one genuine: the served rate (absolute over mark) disagrees with the ticker's own relative funding, so the funding rate is held and the rest shown. | `test_kraken_absolute_funding_slipped_alone_is_held` (`test_hardening.py`) |
 | (no docstring) kraken recorded tickers pass the mark and funding checks. | `test_kraken_recorded_tickers_pass_the_mark_and_funding_checks` (`test_hardening.py`) |
 | Candle 20 repeated on the next seven days, or nine closes frozen at one price (the range widened to stay sane) inside the window: no market prints the same candle, or the same daily close nine days running. | `test_kraken_candles_copied_forward_or_with_frozen_closes_are_held` (`test_hardening.py`) |
@@ -238,6 +244,8 @@ its outcome.
 | PF_XBTUSD's index x1.009 alone: the pair's other contracts carry indexes within 0.03% of each other, so it is held with the mark and funding (bound 0.3%). | `test_a_kraken_index_slipped_alone_past_its_pairs_spread_is_held` (`test_hardening.py`) |
 | The newest candle sent twice: CCXT keeps one, and the response says so rather than passing over it. | `test_a_kraken_candle_sent_twice_is_reported` (`test_hardening.py`) |
 | One ticker's markPrice "NaN" or "Infinity" made CCXT's funding parse raise for every ticker (an outage on the breaker); that ticker is now a rejected row, a typed schema refusal like any malformed ticker. | `test_a_ticker_mark_ccxt_cannot_divide_by_is_a_rejected_row_not_an_outage` (`test_hardening.py`) |
+| Synthetic: PF_XBTUSD and PF_ETHUSD exchange `symbol` (their pairs left as they were), so CCXT served ETH's mark, index and open interest as BTC's, fresh. Every recorded ticker's symbol begins with its pair's base and quote, so both are rejected rows and the response is a typed schema refusal. | `test_two_kraken_tickers_with_their_symbols_exchanged_are_rejected_rows` (`test_hardening.py`) |
+| Synthetic: PF_ETHUSD's ticker sent as PF_XBTUSD with BTC's pair (and BTC's as ETH's). The marks were held by the pair-index check but ETH's open interest and volume were served as BTC's; a ticker whose index is off its pair's other contracts now has every figure held (no recorded ticker's index is), so the request is refused. | `test_another_contracts_ticker_under_a_perpetuals_symbol_and_pair_is_held_whole` (`test_hardening.py`) |
 
 ### EIA weekly inventories
 
@@ -368,6 +376,13 @@ These tests assert a warning, not a hold.
 - A fast grower's newest balance sheet ÷10 over consecutive filings, income statements with every sign reversed,
   historical as-of statements the relations cannot reach, and lines outside any relation.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD).
+- One line's sign reversed with no identity to tie it: EPS, treasury stock, income taxes paid, buyback payments
+  (each genuinely negative at some filers, and reported with opposite signs by two genuine filings).
+- A sign flip in a table that does not close as tagged, or that moves an identity by less than 1% (`Revenues`, bank
+  equity components, small OCI and NCI lines, MMM's cash flows).
+- A company's first filing mis-scaled whole; a ticker map of 8,000 to 10,442 rows served as complete.
+- A footnote flow (not a headline line) relabelled to another period.
+- The ticker map's CIK mistyped to an unused CIK, or two rows exchanging CIKs.
 - Cash-flow lines in no relation whose own history swings by a decimal (debt issued and repaid), unless they sit at
   their held total's step.
 - Fiscal-year and fiscal-period labels served as reported; amendments not bounded by the filing window (they never
@@ -376,14 +391,13 @@ These tests assert a warning, not a hold.
 ### CFTC
 - Every week swapped coherently, a week scaled coherently by a factor the open-interest bounds accept, or positions
   and open interest scaled together across the whole window.
-- A dataset without `change_in_*` columns.
+- A dataset without `change_in_*` columns; a row with no `id` (its date is not checked by one).
 - A market's name changed coherently on every row, with its code, commodity code and commodity name kept.
 
 ### Treasury
 - A whole file keyed in another unit (÷10, ×2), and the bills ×10 at low rates.
 - Tenor values or headers swapped between close tenors, one tenor frozen for days, a copy with one tenor nudged.
 - A whole-curve shift under 1.5 points held over several days (flagged as a large move).
-- A newest day missing tenors, labelled stale without a missing-tenor warning.
 
 ### Kraken
 - Open interest scale slips, and an open interest of 0.
@@ -391,6 +405,7 @@ These tests assert a warning, not a hold.
 - The newest close slipped alone within the spike bounds, whole-window scale slips, shifts under ×2.5.
 - Volume slips, zero volumes and flat candles.
 - A mark slip of 3% or less, or an index slip of 0.3% or less.
+- A ticker with both its symbol and pair taken from another contract on the same pair.
 
 ### EIA, FRED and Twelve Data (tested on schema-derived, synthetic cassettes only)
 - Window-wide unit slips with no anchor, and multi-week moderate slips (EIA ×1.1, Twelve Data's newest bars ×1.2).

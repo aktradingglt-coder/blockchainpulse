@@ -147,27 +147,15 @@ class SecEdgarAdapter(BaseAdapter):
         for r in records:
             ciks.setdefault(r.symbol, set()).add(r.provider_symbol)
         ambiguous = sorted(t for t, c in ciks.items() if len(c) > 1)
+        shared = _ciks_named_twice(records)
+        misnamed = sorted({r.symbol for r in records if r.provider_symbol in shared})
         seen: set[str] = set()
         unique = []
         for r in records:
-            if r.symbol not in seen and r.symbol not in ambiguous:
+            if r.symbol not in seen and r.symbol not in ambiguous and r.provider_symbol not in shared:
                 seen.add(r.symbol)
                 unique.append(r)
-        # A few bad rows in a map of 10,000+ registrants are left out with a warning, never blocking every lookup.
-        checks: list[CheckResult] = []
-        if rejected:
-            checks.append(
-                CheckResult("schema", passed=False, blocking=False, detail=f"{rejected} malformed row(s) left out")
-            )
-        if ambiguous:
-            checks.append(
-                CheckResult(
-                    "unique_ticker",
-                    passed=False,
-                    blocking=False,
-                    detail=f"{len(ambiguous)} ticker(s) on several CIKs left out: {', '.join(ambiguous[:5])}",
-                )
-            )
+        checks = _map_warnings(rejected, ambiguous, misnamed)
         return ParseResult(
             tuple(unique), DataQualityReport("sec:company_tickers", tuple(checks), (), len(unique)), None, None
         )
@@ -409,6 +397,33 @@ class SecEdgarAdapter(BaseAdapter):
 TICKER_REJECT_SHARE = 0.01
 #: The SEC map lists every registrant with a ticker (10,443 rows when recorded); under 8,000 means a cut-off download.
 MIN_TICKER_ROWS = 8000
+
+
+def _map_warnings(rejected: int, ambiguous: list[str], misnamed: list[str]) -> list[CheckResult]:
+    """Non-blocking warnings for the rows a ticker map leaves out: a few bad rows in a map of 10,000+ registrants are
+    left out with a warning, never blocking every lookup."""
+    checks: list[CheckResult] = []
+    if rejected:
+        checks.append(
+            CheckResult("schema", passed=False, blocking=False, detail=f"{rejected} malformed row(s) left out")
+        )
+    if ambiguous:
+        detail = f"{len(ambiguous)} ticker(s) on several CIKs left out: {', '.join(ambiguous[:5])}"
+        checks.append(CheckResult("unique_ticker", passed=False, blocking=False, detail=detail))
+    if misnamed:
+        detail = f"{len(misnamed)} ticker(s) on a CIK named for two registrants left out: {', '.join(misnamed[:5])}"
+        checks.append(CheckResult("unique_registrant", passed=False, blocking=False, detail=detail))
+    return checks
+
+
+def _ciks_named_twice(records: list[Instrument]) -> set[str | None]:
+    """CIKs the map lists under two registrant names: one row points at another registrant (round 38: AAPL's row
+    carrying MSFT's CIK resolved Apple to Microsoft's filings). None of the 8,029 recorded CIKs carries two names; the
+    rows of such a CIK are not served."""
+    titles: dict[str | None, set[str]] = {}
+    for r in records:
+        titles.setdefault(r.provider_symbol, set()).add(" ".join((r.name or "").casefold().split()))
+    return {c for c, names in titles.items() if len(names) > 1}
 
 
 def _instrument(row: Any) -> Instrument | None:  # noqa: ANN401 - provider rows are untyped

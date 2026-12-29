@@ -903,6 +903,7 @@ def scale_errors(records: list[FundamentalFact]) -> tuple[set[int], set[int]]:
     held |= _copied_columns(records)
     held |= _unit_slips(records)
     held |= _relabelled_periods(records)
+    held |= _unpaired_lengths(records)
     held |= _statement_shifts(records, neighbours, held)
     held |= _cash_flow_followers(records, held, neighbours)
     tables = {(records[i].concept, records[i].unit, records[i].accession, records[i].period_end) for i in held}
@@ -1157,7 +1158,13 @@ def _unit_slips(records: list[FundamentalFact]) -> set[int]:
     relabelled (round 36: a 10-Q's USD facts relabelled EUR, revenue relabelled shares, were served). Genuine filers
     move a concept to another currency only beside the reporting-currency fact (a euro bond's face value next to its
     dollar total): of 1.31 million facts of 45 filers none is held; 12 concepts gained a second currency, 11 of them
-    beside the usual one, and the 12th (GE's damages sought, in euros before) moved into the reporting currency."""
+    beside the usual one, and the 12th (GE's damages sought, in euros before) moved into the reporting currency. A
+    concept reported in at least two earlier filings in shares (or, for a per-share concept, per share), never in a
+    currency, that now carries a currency fact was relabelled too; its currency facts are held even beside the old
+    unit (round 38: diluted shares and EPS served as USD). Of 1.31 million genuine facts none is held: of 73 genuine
+    unit moves in 552,004 concept-filing pairs, none moves shares or a per-share figure into a currency; PEP's
+    acquisition share price (ZAR per share, then ZAR) is not a per-share concept and 3M's businesses acquired (a
+    count, then USD) not shares, so both are served."""
     currencies = Counter(f.unit for f in records if _is_currency(f.unit))
     if not currencies:
         return set()
@@ -1168,14 +1175,26 @@ def _unit_slips(records: list[FundamentalFact]) -> set[int]:
         by_concept.setdefault(f.concept, {}).setdefault(f.accession, set()).add(f.unit)
         filed[f.accession] = min(filed.get(f.accession, f.filed), f.filed)
     slipped: set[tuple[str, str]] = set()
+    as_money: set[tuple[str, str]] = set()
     for concept, filings in by_concept.items():
         seen: list[set[str]] = []
         for acc in sorted(filings, key=lambda a: (filed[a], a)):
             units = filings[acc]
             if len(seen) >= 2 and all(u == {reporting} for u in seen) and reporting not in units:
                 slipped.add((concept, acc))
+            counted = [e for e in seen if e & {"shares"} or ("PerShare" in concept and any("/shares" in u for u in e))]
+            if (
+                len(counted) >= 2
+                and not any(_is_currency(u) for earlier in seen for u in earlier)
+                and any(_is_currency(u) for u in units)
+            ):
+                as_money.add((concept, acc))  # shares or a per-share figure relabelled as money (round 38)
             seen.append(units)
-    return {i for i, f in enumerate(records) if (f.concept, f.accession) in slipped}
+    return {
+        i
+        for i, f in enumerate(records)
+        if (f.concept, f.accession) in slipped or ((f.concept, f.accession) in as_money and _is_currency(f.unit))
+    }
 
 
 RELABELLED_TOLERANCE = 0.01
@@ -1217,6 +1236,55 @@ def _relabelled_periods(records: list[FundamentalFact]) -> set[int]:
                 scale = max(abs(whole), abs(part), abs(f.value), 1.0)
                 if abs(whole - part - f.value) > RELABELLED_TOLERANCE * scale:
                     out.add(i)
+    return out
+
+
+#: Headline flows a filing prints beside a comparative of the same length a year earlier.
+_PAIRED_FLOWS = frozenset(
+    {
+        "Revenues",
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "SalesRevenueNet",
+        "CostOfRevenue",
+        "GrossProfit",
+        "OperatingIncomeLoss",
+        "NetIncomeLoss",
+        "ProfitLoss",
+    }
+)  # and every NetCashProvidedByUsedIn* total (continuing and discontinued operations included)
+#: Days within which two periods have the same length, and a comparative ends a year before the current column.
+PAIRED_TOLERANCE_DAYS = 10
+
+
+def _unpaired_lengths(records: list[FundamentalFact]) -> set[int]:
+    """A headline flow of a filing's current column whose length has no comparative of that length a year earlier in
+    the same filing, while a comparative's length has no current figure: one period was relabelled as another (round
+    38: year-to-date cash flows served as the quarter, a quarter's revenue as the trailing year, a 10-K's year as its
+    fourth quarter). Of 21,417 genuine headline concept-filings of 45 filers (5,329 10-K, 16,088 10-Q), none breaks
+    the pairing on both sides; 63 footnote lines do (lease costs, goodwill movements, other comprehensive income), so
+    only headline flows are judged. A current length without a comparative alone (a new quarter column) is not
+    held."""
+    tol = PAIRED_TOLERANCE_DAYS
+    columns = current_columns(records)
+    in_column = {i for idx in columns.values() for i in idx}
+    end = {acc: records[idx[0]].period_end for acc, idx in columns.items()}
+    current: dict[tuple[str, str, str], list[tuple[int, int]]] = {}
+    earlier: dict[tuple[str, str, str], list[int]] = {}
+    for i, f in enumerate(records):
+        paired = f.concept in _PAIRED_FLOWS or f.concept.startswith("NetCashProvidedByUsedIn")
+        if f.period_start is None or not paired or f.accession not in end:
+            continue
+        key, days = (f.accession, f.concept, f.unit), (f.period_end - f.period_start).days
+        if i in in_column:
+            current.setdefault(key, []).append((i, days))
+        elif abs((end[f.accession] - f.period_end).days - 365) <= tol:
+            earlier.setdefault(key, []).append(days)
+    out: set[int] = set()
+    for key, lens in earlier.items():
+        now = current.get(key, [])
+        unmatched = [i for i, n in now if not any(abs(n - c) <= tol for c in lens)]
+        if unmatched and any(not any(abs(n - c) <= tol for _, n in now) for c in lens):
+            out.update(unmatched)
     return out
 
 

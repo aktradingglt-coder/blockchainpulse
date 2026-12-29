@@ -146,6 +146,7 @@ class TreasuryAdapter(BaseAdapter):
         days = sorted({p.ts for p in all_points})
         checks: list[CheckResult] = [
             _missing_business_days(sorted({p.ts for p in points})),
+            _missing_tenors(points),
             _frozen_curve(all_points, days),
             copies,
             off_session,
@@ -276,6 +277,23 @@ def _complete_row(row: Mapping[str | None, object]) -> bool:
         return False
     last = str(list(row.values())[-1]).strip()
     return not last or bool(_YIELD_TEXT.match(last))
+
+
+def _missing_tenors(points: list[TreasuryYieldPoint]) -> CheckResult:
+    """The newest day without a core tenor the day before carried: the response is dated by the newest full curve
+    (and so labelled stale), and this says why (round 38: no warning named the missing tenors)."""
+    core = {COLUMNS[c] for c in REQUIRED_COLUMNS if c in COLUMNS}
+    by_day: dict[datetime, set[str]] = {}
+    for p in points:
+        by_day.setdefault(p.ts, set()).add(p.tenor)
+    days = sorted(by_day)
+    gone = sorted((core & by_day[days[-2]]) - by_day[days[-1]]) if len(days) >= 2 else []
+    return CheckResult(
+        "missing_tenors",
+        passed=not gone,
+        blocking=False,
+        detail=f"newest day {days[-1].date().isoformat()} lacks tenor(s) {', '.join(gone)}" if gone else "ok",
+    )
 
 
 def _latest_full_curve(points: list[TreasuryYieldPoint]) -> datetime | None:

@@ -307,6 +307,16 @@ terms allow display but forbid derived data, which the three-tag model could not
   that day); of the 360 recorded rows, 354 are Tuesdays and 6 Monday 2025-11-10, the day before Veterans Day. A
   Monday stands only before a fixed-date federal holiday (1 Jan, 19 Jun, 4 Jul, 11 Nov, 25 Dec), the only ones that
   can fall on a Tuesday.
+  The date must be written YYYY-MM-DD, and a row's Socrata `id` must begin with its report date (YYMMDD) and market
+  code, as on 360 of 360 recorded rows (round 38: a 45-week window dated a week early was served fresh, each week
+  labelled as the one before).
+- Kraken ticker identity (round 38): a ticker's `symbol`, past its prefix, must begin with its pair's base and quote
+  (229 of 229 recorded, ignoring case), or it is a rejected row (two tickers with their symbols exchanged served
+  ETH's mark and open interest as BTC's); a ticker whose index is off its pair's other contracts has every figure
+  held, open interest and volume included, as it may be another contract's ticker. A SEC ticker-map CIK named for
+  two registrants (none of the 8,029 recorded CIKs is) has its tickers left out with a warning (AAPL's row carrying
+  MSFT's CIK resolved Apple to Microsoft's filings). A Treasury newest day without a core tenor the day before
+  carried warns `missing_tenors` (it was dated back to the last full curve without a word).
 - Kraken tickers CCXT cannot parse (round 37: one markPrice "NaN" or "Infinity" made CCXT's funding parse raise for
   every ticker, an outage on the breaker) are set aside one by one as rejected rows, a typed schema refusal like any
   malformed ticker. SEC company facts take JSON numbers only (round 37: "1_000" and " 42 " were read by float()), and
@@ -699,6 +709,18 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     (a 10-Q's USD facts relabelled EUR, revenue relabelled shares, were served). Of 1.31 million genuine facts none is
     held: 12 concepts gained a second currency, 11 beside the usual one, and GE's damages sought moved from euros
     into dollars.
+    A concept reported in at least two earlier filings in shares (or, for a per-share concept, per share) and never in
+    a currency, that now carries a currency fact, has its currency facts held even beside the old unit (round 38:
+    diluted shares and EPS served as USD). Of 73 genuine unit moves none takes shares or a per-share figure into a
+    currency; PEP's acquisition share price (ZAR per share, then ZAR) and 3M's businesses acquired (a count, then
+    USD) are not such concepts and are served.
+11h. *Lengths unpaired* (round 38). A headline flow of a filing's current column (revenue, cost of revenue, gross
+    profit, operating and net income, every `NetCashProvidedByUsedIn*` total) is held when its length has no
+    comparative of that length a year earlier in the same filing while a comparative's length has no current figure
+    (nine-month cash flows labelled as the quarter, a quarter's revenue as the trailing year, a 10-K's year as its
+    fourth quarter were served). Of 21,417 genuine headline concept-filings of 45 filers (5,329 10-K, 16,088 10-Q)
+    none breaks the pairing on both sides; a genuine fourth quarter printed beside the current year (Ford 2011,
+    Hasbro 2013) keeps the year's pairing. Footnote flows break it 63 times and are not judged (D-039).
 11e. *Periods relabelled* (round 36). A 10-Q currency flow whose period is neither a quarter (80–100 days), a
     trailing year nor a year to date (from a fiscal-year start the filer's 10-Ks show, or one or two years on) is held
     when it is not, within 1%, a longer period of the filer ending that day less that period's earlier part (KO's
@@ -971,6 +993,28 @@ are on 45 filers' company facts to 2026-12-29.
   as-of statements the relations cannot reach (GE's first-quarter 2017 income statement, TSLA's 2015 cash flows); and
   lines outside any relation (non-operating, minority-interest and loan-loss lines). D-036 limits.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD tags its shares in millions).
+- One line's sign reversed in the newest filing where no identity of the filing ties it: diluted and basic EPS,
+  treasury stock (held or bought), income taxes paid and buyback payments. Each is genuinely negative at some filers
+  (EPS of a loss: 681 of 11,686 diluted EPS facts; GE books treasury stock and its purchases negative, 10 of 3,298
+  and 52 of 1,995; tax refunds, 109 of 2,796 net taxes paid; 14 of 5,759 buybacks), so no sign rule is safe, and one
+  period reported with opposite signs by two filings is genuine too (EPS 11 of 4,440 periods; treasury stock 6 of
+  472 and 20 of 719; net taxes paid 9 of 1,098; buybacks 5 of 2,251: GE's 2014 change of convention flips every
+  comparative, exactly like the seed). An EPS sign check against net income would hold 28 of 3,600 genuine filings
+  (preferred dividends and minority interest turn the sign). The same holds for a flip of a line in a table that
+  does not close as tagged, or that moves a closing identity by less than its 1% tolerance: `Revenues` (asset
+  managers report it negative), cost of revenue with no gross-profit line, MMM's cash flows, bank and GOOGL equity
+  components, BRK's minority interest (0.6% of equity), small OCI, AOCI and NCI lines, current-tax parts, SG&A parts
+  and foreign-exchange effects on cash (STATUS, rounds 15–25). The calculation linkbase is the complete fix.
+- A company's very first filing mis-scaled whole (no earlier filing to compare with; only the size bounds apply),
+  and a ticker map of 8,000 to 10,442 rows served as complete (the recorded map has 10,443; under 8,000 is refused as
+  cut off, and the map carries no count of its own).
+- A footnote flow relabelled to another period (a lease cost, a goodwill movement, other comprehensive income): 63
+  genuine footnote concept-filings already pair no comparative of their length (D-036 11h judges headline flows
+  only).
+- The ticker map's CIK for a ticker mistyped to a CIK no other row carries, or two rows exchanging CIKs: the map has
+  no anchor inside it (a CIK under two registrant names is left out, D-033). The facts fetch checks the CIK it was
+  asked for, not the ticker's name; checking the facts' entity name against the map's title belongs to the resolver
+  that turns tickers into CIKs (P2).
 - Labels served as reported: a fact's fiscal year and fiscal period are the filer's own labels, not checked against
   its dates (KO's newest filing relabelled fiscal 2016 is served with its true dates, which point-in-time use keys
   on). Amendments are not bounded by the filing window (genuine 10-Q/A and 10-K/A lags reach 131 and 121 days, on 22
@@ -985,7 +1029,8 @@ are on 45 filers' company facts to 2026-12-29.
   a week scaled coherently by a factor the open-interest bounds accept (×1.15, ×2: flagged as a large move), or
   positions and open interest scaled together across the whole window: every in-source relation (shares of open
   interest, printed changes, open-interest moves) still holds, so the source carries no anchor.
-- A dataset without `change_in_*` columns: the printed-change check has nothing to compare.
+- A dataset without `change_in_*` columns: the printed-change check has nothing to compare. A row with no `id`
+  has no id to check its report date by; a date moved together with its id is a coherent rewrite (above).
 - A market's name changed coherently on every row with its code, commodity code and commodity name kept. Rows of
   another commodity are rejected (a market code begins with its commodity code on every recorded row), and several
   names for one code are reported; a name alone is the label the source gives a code, with nothing to check it by.
@@ -998,7 +1043,6 @@ are on 45 filers' company facts to 2026-12-29.
   tenor nudged: a genuine quiet day (2026-02-03) moved only two tenors, by 0.01.
 - A whole-curve shift under 1.5 points held over several days is flagged as a large move, not held (the largest
   recorded daily move of any tenor is 0.16 point, but policy moves of 0.5 happen in a day).
-- A newest day missing tenors is labelled stale without a missing-tenor warning.
 
 *Any weekly or daily series.*
 - A single missing period inside a window (one week of ten) is reported as a warning, not refused: sources skip a
@@ -1019,6 +1063,8 @@ are on 45 filers' company facts to 2026-12-29.
   mark is within 1.0% of its index (a fast market's premium is wider), and the indexes of one pair within 0.03%.
 - Funding and relative funding both sign-reversed, and an open interest of 0: consistent with each other and with
   the rest of the ticker.
+- A ticker whose `symbol` and `pair` are both another contract's on the same pair (PF_XBTUSD's figures under
+  PI_XBTUSD's name): the pair's indexes agree, and nothing in a ticker names its contract type's figures.
 
 *EIA, FRED and Twelve Data* (contract-tested on schema-derived, synthetic cassettes only until keys exist, STATUS H8).
 - Window-wide unit slips with no anchor (FRED, Twelve Data) and multi-week moderate slips (EIA ×1.1 over four weeks,

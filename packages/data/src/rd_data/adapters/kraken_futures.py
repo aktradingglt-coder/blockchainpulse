@@ -112,6 +112,19 @@ class _RoutedKrakenFutures(ccxt_async.krakenfutures):  # type: ignore[misc]  # c
         return parsed
 
 
+def _symbol_matches_pair(info: Mapping[str, Any]) -> bool:
+    """A ticker's contract id names its pair: PF_XBTUSD is XBT:USD. CCXT keys a ticker by its `symbol` alone, so two
+    tickers with their symbols exchanged served one contract's figures as the other's (round 38: ETH's mark and open
+    interest as BTC's); every recorded ticker's symbol, past its prefix, begins with its pair's base and quote (229 of
+    229, ignoring case). A ticker with no pair has nothing to check."""
+    pair, symbol = info.get("pair"), info.get("symbol")
+    if pair is None:
+        return True
+    if not isinstance(pair, str) or not isinstance(symbol, str):
+        return False
+    return symbol.upper().split("_", 1)[-1].startswith(pair.replace(":", "").upper())
+
+
 def _require_known(symbols: list[str], markets: Mapping[str, Any]) -> None:
     unknown = [s for s in symbols if s not in markets]
     if unknown:
@@ -354,6 +367,9 @@ class KrakenFuturesAdapter(BaseAdapter):
         rejected = len(parsed.get("unparsed", ()))
         for symbol, fr in parsed["funding"].items():
             info = parsed["tickers"][symbol]["info"]
+            if not _symbol_matches_pair(info):
+                rejected += 1
+                continue
             try:
                 ts = datetime.fromisoformat(str(info["lastTime"]).replace("Z", "+00:00"))
                 pairs = [
@@ -396,12 +412,14 @@ class KrakenFuturesAdapter(BaseAdapter):
         )
         off_quotes = _mark_off_quotes(parsed["tickers"], set(parsed["funding"]), _all_tickers(raw))
         diverged = sorted({*_mark_index_divergence(metrics), *off_quotes})
+        index_off = _index_off_pair(parsed["tickers"], set(parsed["funding"]), _all_tickers(raw))
         funding_off = _funding_off(parsed["tickers"], metrics)
         volume_off = _volume_inconsistent(parsed["tickers"], set(parsed["funding"]))
         quarantine_idx = sorted(
             out_of_range
             | {i for i, m in enumerate(metrics) if m.symbol in stale_symbols}
             | {i for i, m in enumerate(metrics) if m.symbol in diverged and m.metric in _MARK_DERIVED}
+            | {i for i, m in enumerate(metrics) if m.symbol in index_off}
             | {i for i, m in enumerate(metrics) if m.symbol in volume_off and m.metric == "volume_24h"}
             | {i for i, m in enumerate(metrics) if m.symbol in funding_off and m.metric == "funding_rate"}
         )
@@ -418,6 +436,12 @@ class KrakenFuturesAdapter(BaseAdapter):
                 "from the ticker's own last trade, bid and ask (or its index more than 0.3% from the pair's other "
                 "contracts), quarantined",
                 "mark_vs_index",
+            ),
+            _warning(
+                index_off,
+                f"index more than {MAX_PAIR_INDEX_FACTOR - 1:.1%} from the pair's other contracts: every figure of "
+                "the ticker quarantined",
+                "index_vs_pair",
             ),
             _warning(funding_off, "funding rate disagrees with the ticker's relative funding, quarantined", "funding"),
             _warning(volume_off, "24h volume x 24h VWAP differs from the quote volume, quarantined", "volume_vs_quote"),
@@ -561,20 +585,32 @@ def _mark_off_quotes(tickers: Mapping[str, Any], symbols: set[str], everything: 
     """Perpetuals whose mark price is more than MAX_MARK_QUOTE_FACTOR from the median of their own last trade, bid and
     ask, or whose index is that far from the index the exchange's other contracts on the same pair carry (every price
     of one ticker keyed a digit off together): the mark (and what is derived from it) is not shown on that evidence."""
+    out = []
+    limit = math.log(MAX_MARK_QUOTE_FACTOR)
+    for symbol in sorted(symbols):
+        info = tickers[symbol]["info"]
+        mark = as_float(info.get("markPrice"))
+        quotes = [q for q in (as_float(info.get(k)) for k in ("last", "bid", "ask")) if q is not None and q > 0]
+        if _off(mark, quotes, limit):
+            out.append(symbol)
+    return sorted({*out, *_index_off_pair(tickers, symbols, everything)})
+
+
+def _index_off_pair(tickers: Mapping[str, Any], symbols: set[str], everything: list[Mapping[str, Any]]) -> list[str]:
+    """Perpetuals whose index is more than MAX_PAIR_INDEX_FACTOR from the index the exchange's other contracts on the
+    same pair carry. Every figure of such a ticker is in doubt, open interest and volume included: it is another
+    contract's ticker under this one's name, or one keyed off together (round 38: ETH's ticker with BTC's symbol and
+    pair served ETH's open interest as BTC's). No recorded ticker's index is off its pair's."""
     indexes: dict[str, list[tuple[str, float]]] = {}
     for info in everything:
         index = as_float(info.get("indexPrice"))
         if info.get("pair") and index is not None and index > 0:
             indexes.setdefault(str(info["pair"]), []).append((str(info.get("symbol")), index))
     out = []
-    limit = math.log(MAX_MARK_QUOTE_FACTOR)
     for symbol in sorted(symbols):
         info = tickers[symbol]["info"]
-        mark = as_float(info.get("markPrice"))
-        index = as_float(info.get("indexPrice"))
-        quotes = [q for q in (as_float(info.get(k)) for k in ("last", "bid", "ask")) if q is not None and q > 0]
         others = [v for s, v in indexes.get(str(info.get("pair")), []) if s != str(info.get("symbol"))]
-        if _off(mark, quotes, limit) or _off(index, others, math.log(MAX_PAIR_INDEX_FACTOR)):
+        if _off(as_float(info.get("indexPrice")), others, math.log(MAX_PAIR_INDEX_FACTOR)):
             out.append(symbol)
     return out
 

@@ -245,12 +245,28 @@ TUESDAY_HOLIDAYS = frozenset({(1, 1), (6, 19), (7, 4), (11, 11), (12, 25)})
 
 
 def _report_day(text: str) -> date:
-    """A COT report date: a Tuesday, or a Monday before a Tuesday federal holiday."""
+    """A COT report date: a Tuesday, or a Monday before a Tuesday federal holiday, written YYYY-MM-DD (an integer
+    20261013 was read through the compact ISO form, round 38)."""
+    if len(text) != 10 or text[4] != "-" or text[7] != "-":
+        raise ValueError(f"report date {text!r} is not YYYY-MM-DD")
     day = date.fromisoformat(text)
     after = day + timedelta(days=1)
     if day.weekday() == 1 or (day.weekday() == 0 and (after.month, after.day) in TUESDAY_HOLIDAYS):
         return day
     raise ValueError(f"report date {text} is not a Tuesday (or the Monday before a Tuesday holiday)")
+
+
+def _id_matches(row: Mapping[str, Any], report_date: str) -> None:
+    """A row's Socrata id begins with its report date (YYMMDD) and market code (261013067651F: 2026-10-13, 067651) on
+    360 of 360 recorded rows. A report date moved alone (round 38: every week of a 45-week window dated a week early
+    was served fresh, each week labelled as the one before) no longer matches it. A row with no id has nothing to
+    check."""
+    rid = row.get("id")
+    if rid is None:
+        return
+    expected = report_date[2:4] + report_date[5:7] + report_date[8:10] + str(row.get("cftc_contract_market_code"))
+    if not isinstance(rid, str) or not rid.startswith(expected):
+        raise ValueError(f"row id {rid!r} does not name report date {report_date} and its market code")
 
 
 class CftcAdapter(BaseAdapter):
@@ -411,6 +427,7 @@ class CftcAdapter(BaseAdapter):
             categories[category] = PositionCounts(long=long_v, short=short_v, spreading=spread_v)
         report_date = str(row["report_date_as_yyyy_mm_dd"])[:10]
         _report_day(report_date)
+        _id_matches(row, report_date)
         return PositioningReport(
             market_code=str(row["cftc_contract_market_code"]),
             market_name=str(row.get("market_and_exchange_names") or row.get("contract_market_name") or ""),

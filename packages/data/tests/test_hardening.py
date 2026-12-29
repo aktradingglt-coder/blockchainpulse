@@ -22,7 +22,7 @@ import pytest
 
 from rd_core.clock import FixedClock
 from rd_core.settings import Settings
-from rd_data.adapters import cftc, sec_edgar, sec_scale
+from rd_data.adapters import cftc, kraken_futures, sec_edgar, sec_scale
 from rd_data.adapters.base import AdapterContext, BaseAdapter, DataRequest, DataResponse, RequestKind
 from rd_data.adapters.cftc import FIELDS, CftcAdapter, check_changes
 from rd_data.adapters.eia import EiaAdapter
@@ -673,6 +673,12 @@ def _prepend_row(edit: Callable[[dict[str, Any]], None]) -> Mutator:
     return apply
 
 
+def _cot_id(row: dict[str, Any]) -> str:
+    """The Socrata id a COT row carries: its report date as YYMMDD, its market code and the id's suffix."""
+    d = str(row["report_date_as_yyyy_mm_dd"])
+    return d[2:4] + d[5:7] + d[8:10] + str(row["cftc_contract_market_code"]) + str(row.get("id", "F"))[-1]
+
+
 @pytest.mark.parametrize("day", ["2026-11-03", "2026-10-20"])
 async def test_cot_rows_from_the_future_or_before_release_are_refused(day: str) -> None:
     """11-03 has not happened; positions of Tue 10-20 are not published until Fri 10-23."""
@@ -680,6 +686,7 @@ async def test_cot_rows_from_the_future_or_before_release_are_refused(day: str) 
 
     def dated(row: dict[str, Any]) -> None:
         row["report_date_as_yyyy_mm_dd"] = f"{day}T00:00:00.000"
+        row["id"] = _cot_id(row)
 
     with pytest.raises(DataQualityError, match="2026-1"):
         await _replay(CftcAdapter, request, {0: _prepend_row(dated)})
@@ -4647,11 +4654,13 @@ def _scale(t: dict[str, Any], factor: float, *fields: str) -> None:
 async def test_kraken_mark_keyed_a_digit_off_is_held_with_what_it_feeds(fields: tuple[str, ...], factor: float) -> None:
     """The mark price (with its index, or with every price of the ticker) x10 or /10: the mark-index gap cannot see a
     pair moved together, but the ticker's own last trade, bid and ask, the index on the pair's other contracts and the
-    ticker's relative funding can. Mark, index and funding are held; open interest is still shown."""
+    ticker's relative funding can. Mark, index and funding are held; open interest is still shown when only the mark
+    moved, and held with the rest once the index is off the pair's other contracts (the ticker's identity is then in
+    doubt, round 38)."""
     resp = await _derivatives(lambda t: _scale(t, factor, *fields))
     shown = {m.metric for m in resp.records if isinstance(m, CryptoDerivativeMetric) and m.symbol == "BTC/USD:USD"}
     assert not shown & {"mark_price", "index_price", "funding_rate"}
-    assert "open_interest" in shown
+    assert ("open_interest" in shown) == ("indexPrice" not in fields)
 
 
 @pytest.mark.parametrize("factor", [100.0, -1.0, 0.5])
@@ -4863,6 +4872,7 @@ async def test_cot_weeks_copied_from_the_week_before_are_held(weeks: int) -> Non
         rows = json.loads(body)  # newest first
         for k in range(weeks - 1, -1, -1):
             rows[k] = {**rows[k + 1], "report_date_as_yyyy_mm_dd": rows[k]["report_date_as_yyyy_mm_dd"]}
+            rows[k]["id"] = _cot_id(rows[k])
         return json.dumps(rows)
 
     try:
@@ -5746,6 +5756,8 @@ async def test_a_cot_week_dated_off_its_tuesday_fails_the_schema(days: int) -> N
     recorded rows 354 are Tuesdays and 6 the Monday before Veterans Day, so the row is malformed (it was served as of
     that day). A Monday before a Tuesday federal holiday stands."""
     assert cftc._report_day("2025-11-10") == date(2025, 11, 10)
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        cftc._report_day("20261013")
     with pytest.raises(ValueError, match="not a Tuesday"):
         cftc._report_day("2025-11-17")
     request = _plan(CftcAdapter, RequestKind.COT, report_type="legacy", futures_only=None)
@@ -5813,3 +5825,179 @@ async def test_a_ticker_mark_ccxt_cannot_divide_by_is_a_rejected_row_not_an_outa
     breaker); that ticker is now a rejected row, a typed schema refusal like any malformed ticker."""
     with pytest.raises(DataQualityError, match="schema"):
         await _derivatives(lambda t: t.__setitem__("markPrice", mark))
+
+
+# ------------------------------------------------------------------------------------- review round 38 (P1)
+
+_YTD = (date(2026, 1, 1), date(2026, 9, 30))
+_YTD_PRIOR = (date(2025, 1, 1), date(2025, 9, 30))
+
+
+def _third_quarter(**current: tuple[date, date]) -> list[FundamentalFact]:
+    """Synthetic: a third-quarter 10-Q with revenue for the quarter and the nine months, operating cash flow for the
+    nine months, each beside its comparative a year earlier; `current` relabels a current figure's period."""
+    rows: list[tuple[str, date | None, date, float]] = [
+        ("Revenues", *current.get("revenue_quarter", _Q3), 30e9),
+        ("Revenues", *_YTD, 88e9),
+        ("Revenues", *_Q3_PRIOR, 28e9),
+        ("Revenues", *_YTD_PRIOR, 81e9),
+        ("NetCashProvidedByUsedInOperatingActivities", *current.get("cash_ytd", _YTD), 21e9),
+        ("NetCashProvidedByUsedInOperatingActivities", *_YTD_PRIOR, 19e9),
+        *_flows(_Q3, 90e6, 7e6),
+        *_flows(_Q3_PRIOR, 80e6, 6e6),
+    ]
+    return _synthetic_filing("q3", date(2026, 11, 1), rows)
+
+
+@pytest.mark.parametrize(
+    ("relabel", "concept"),
+    [
+        ({"cash_ytd": _Q3}, "NetCashProvidedByUsedInOperatingActivities"),
+        ({"revenue_quarter": (date(2025, 10, 1), date(2026, 9, 30))}, "Revenues"),
+    ],
+)
+def test_a_headline_flow_relabelled_to_a_length_its_comparatives_lack_is_held(
+    relabel: dict[str, tuple[date, date]], concept: str
+) -> None:
+    """Synthetic: a 10-Q's nine-month operating cash flow labelled as the quarter, or its quarter's revenue as the
+    trailing year, beside comparatives of the true lengths (both were served fresh). Of 21,417 genuine headline
+    concept-filings none has a current length with no comparative of that length while a comparative's length has no
+    current figure, so the relabelled figure is held and nothing else."""
+    assert not sec_scale._unpaired_lengths(_third_quarter())
+    records = _third_quarter(**relabel)
+    assert {records[i].concept for i in sec_scale._unpaired_lengths(records)} == {concept}
+
+
+def test_a_ten_k_year_relabelled_as_its_fourth_quarter_is_held_not_a_quarter_beside_its_year() -> None:
+    """Synthetic: a 10-K whose full-year revenue is labelled as the fourth quarter, beside last year's full year, is
+    held; a genuine fourth quarter printed beside the current full year (Ford 2011, Hasbro 2013) is not."""
+    year, prior = (date(2026, 1, 1), date(2026, 12, 31)), (date(2025, 1, 1), date(2025, 12, 31))
+    q4 = (date(2026, 10, 1), date(2026, 12, 31))
+    genuine = [("Revenues", *year, 120e9), ("Revenues", *q4, 31e9), ("Revenues", *prior, 110e9)]
+    relabelled = [("Revenues", *q4, 120e9), ("Revenues", *prior, 110e9)]
+    rest = [*_flows(year, 90e6, 7e6), *_flows(prior, 80e6, 6e6)]
+    assert not sec_scale._unpaired_lengths(_synthetic_filing("k", date(2027, 2, 1), [*genuine, *rest], form="10-K"))
+    records = _synthetic_filing("k", date(2027, 2, 1), [*relabelled, *rest], form="10-K")
+    assert {(records[i].concept, records[i].value) for i in sec_scale._unpaired_lengths(records)} == {
+        ("Revenues", 120e9)
+    }
+
+
+async def test_two_kraken_tickers_with_their_symbols_exchanged_are_rejected_rows() -> None:
+    """Synthetic: PF_XBTUSD and PF_ETHUSD exchange `symbol` (their pairs left as they were), so CCXT served ETH's mark,
+    index and open interest as BTC's, fresh. Every recorded ticker's symbol begins with its pair's base and quote, so
+    both are rejected rows and the response is a typed schema refusal."""
+
+    def swap(body: str) -> str:
+        data = json.loads(body)
+        for t in data.get("tickers", []):
+            t["symbol"] = {"PF_XBTUSD": "PF_ETHUSD", "PF_ETHUSD": "PF_XBTUSD"}.get(t.get("symbol"), t.get("symbol"))
+        return json.dumps(data)
+
+    request = _plan(KrakenFuturesAdapter, RequestKind.CRYPTO_DERIVATIVES)
+    cassette = Cassette.load(CASSETTES / "kraken_futures" / cassette_name(request))
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(KrakenFuturesAdapter, request, dict.fromkeys(range(len(cassette.interactions)), swap))
+    assert kraken_futures._symbol_matches_pair({"symbol": "PF_ANTHROPICXUSD", "pair": "ANTHROPICx:USD"})
+    assert not kraken_futures._symbol_matches_pair({"symbol": "PF_ETHUSD", "pair": "XBT:USD"})
+
+
+async def test_another_contracts_ticker_under_a_perpetuals_symbol_and_pair_is_held_whole() -> None:
+    """Synthetic: PF_ETHUSD's ticker sent as PF_XBTUSD with BTC's pair (and BTC's as ETH's). The marks were held by
+    the pair-index check but ETH's open interest and volume were served as BTC's; a ticker whose index is off its
+    pair's other contracts now has every figure held (no recorded ticker's index is), so the request is refused."""
+    names = {"PF_XBTUSD": ("PF_ETHUSD", "ETH:USD"), "PF_ETHUSD": ("PF_XBTUSD", "XBT:USD")}
+
+    def swap(body: str) -> str:
+        data = json.loads(body)
+        for t in data.get("tickers", []):
+            if t.get("symbol") in names:
+                t["symbol"], t["pair"] = names[t["symbol"]]
+        return json.dumps(data)
+
+    request = _plan(KrakenFuturesAdapter, RequestKind.CRYPTO_DERIVATIVES)
+    cassette = Cassette.load(CASSETTES / "kraken_futures" / cassette_name(request))
+    with pytest.raises(DataQualityError, match="quarantined"):  # both requested tickers held: nothing to show
+        await _replay(KrakenFuturesAdapter, request, dict.fromkeys(range(len(cassette.interactions)), swap))
+    assert kraken_futures._index_off_pair(
+        {"BTC/USD:USD": {"info": {"symbol": "PF_XBTUSD", "pair": "XBT:USD", "indexPrice": 2459.46}}},
+        {"BTC/USD:USD"},
+        [{"symbol": "PI_XBTUSD", "pair": "XBT:USD", "indexPrice": 83412.27}],
+    ) == ["BTC/USD:USD"]
+
+
+@pytest.mark.parametrize(
+    ("concept", "unit"),
+    [("EarningsPerShareDiluted", "USD/shares"), ("WeightedAverageNumberOfDilutedSharesOutstanding", "shares")],
+)
+def test_shares_or_a_per_share_figure_relabelled_as_money_is_held(concept: str, unit: str) -> None:
+    """Synthetic: diluted EPS or diluted shares reported per share or in shares for three filings, then in USD (the
+    value kept). Only the reporting currency was watched, so it was served; no genuine fact moves shares or a
+    per-share figure into a currency, so the USD fact is held, even beside one in the old unit."""
+
+    def fact(acc: str, filed: date, u: str, value: float) -> FundamentalFact:
+        return FundamentalFact(
+            cik="0000000001", concept=concept, taxonomy="us-gaap", unit=u, value=value,
+            period_start=date(filed.year - 1, 1, 1), period_end=date(filed.year - 1, 12, 31),
+            form="10-K", filed=filed, accession=acc,
+        )  # fmt: skip
+
+    records = [fact(f"k{y}", date(y, 2, 1), unit, 8.9 + y - 2023) for y in (2023, 2024, 2025)]
+    relabelled = [*records, fact("k2026", date(2026, 2, 1), "USD", 11.9)]
+    beside = [*relabelled, fact("k2026", date(2026, 2, 1), unit, 11.9)]
+    assert not sec_scale._unit_slips(records)
+    assert {relabelled[i].unit for i in sec_scale._unit_slips(relabelled)} == {"USD"}
+    assert {beside[i].unit for i in sec_scale._unit_slips(beside)} == {"USD"}
+
+
+async def test_a_cot_window_dated_back_a_week_fails_its_row_ids() -> None:
+    """Synthetic: every row's report date moved back 7 days (a Tuesday still), the rows' ids left as they were. The
+    window was served fresh with each week labelled as the one before; each id names its true report date and market
+    code (360 of 360 recorded rows), so the rows are malformed."""
+    request = _plan(CftcAdapter, RequestKind.COT, report_type="legacy", futures_only=None)
+
+    def back(body: str) -> str:
+        rows = json.loads(body)
+        for r in rows:
+            day = date.fromisoformat(r["report_date_as_yyyy_mm_dd"][:10]) - timedelta(days=7)
+            r["report_date_as_yyyy_mm_dd"] = f"{day.isoformat()}T00:00:00.000"
+        return json.dumps(rows)
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(CftcAdapter, request, {0: back})
+    row = {"id": "261013067651F", "cftc_contract_market_code": "067651"}
+    cftc._id_matches(row, "2026-10-13")
+    with pytest.raises(ValueError, match="does not name"):
+        cftc._id_matches(row, "2026-10-06")
+
+
+async def test_a_ticker_map_row_pointing_at_another_registrants_cik_is_left_out() -> None:
+    """Synthetic: AAPL's row given MSFT's CIK, its title kept. Apple resolved to Microsoft's filings, which pass the
+    facts' subject check. No recorded CIK carries two registrant names, so both tickers on that CIK are left out
+    with a warning; the rest of the map is served."""
+    request = _plan(SecEdgarAdapter, RequestKind.INSTRUMENTS)
+
+    def point(body: str) -> str:
+        data = json.loads(body)
+        for row in data.values():
+            if row["ticker"] == "AAPL":
+                row["cik_str"] = 789019
+        return json.dumps(data)
+
+    resp = await _replay(SecEdgarAdapter, request, {0: point})
+    shown = {r.symbol for r in resp.records if isinstance(r, Instrument)}
+    assert not shown & {"AAPL", "MSFT"}
+    assert "GOOGL" in shown
+    assert any("unique_registrant" in w for w in resp.quality.warnings)
+
+
+async def test_a_treasury_newest_day_missing_a_tenor_is_dated_back_with_a_warning() -> None:
+    """The newest day's 10-year yield left blank: the response is dated by the day before's full curve (labelled
+    stale where that is too old), and a warning now names the missing tenor."""
+    request = _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE, year=2026)
+    clean = await _replay(TreasuryAdapter, request)
+    resp = await _replay(TreasuryAdapter, request, {0: _set_latest("10 Yr", "")})
+    assert resp.as_of is not None
+    assert clean.as_of is not None
+    assert resp.as_of < clean.as_of
+    assert any(w.startswith("missing_tenors") and "10Y" in w for w in resp.quality.warnings)
