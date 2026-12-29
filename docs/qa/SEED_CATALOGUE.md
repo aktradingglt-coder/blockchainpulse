@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–35 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–36 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -147,6 +147,11 @@ its outcome.
 | A 10-Q or 10-K dated past its filing window (round 35: a March 10-Q re-dated to December served old figures as current); genuine lags reach 133 and 66 days. An amendment is not bounded. | `test_a_filing_dated_long_after_its_period_is_left_out` (`test_hardening.py`) |
 | The newest filing's acceptance time moved to 2031, or its report date to 2030: no filing of 2026 carries them (none of the 1,001 recorded rows fails), so the row fails the schema and the list is refused, as for any row that cannot be a filing. | `test_a_filings_list_row_accepted_in_the_future_is_rejected` (`test_hardening.py`) |
 | A fact valued true (served as 1.0 before) or an integer past a float's range (an untyped overflow before): the row fails the schema, a typed refusal like any malformed row, never a number served or an outage. | `test_a_company_fact_that_is_no_number_fails_the_schema` (`test_hardening.py`) |
+| A 10-Q reporting on a period that ends after it was filed, or an 8-K on an event after it (on the recorded list 10-Q and 10-K periods end 32 to 37 days before filing and no 8-K reports a later date): the row fails the schema. A proxy statement may report a later meeting date and keeps the wide bound. | `test_a_filings_list_report_date_after_its_filing_is_rejected` (`test_hardening.py`) |
+| A stale filer's last 10-Q relabelled 10-Q/A and re-dated: amendments restate periods already reported, so only original filings date the response; amendments date it only when nothing else is shown. | `test_an_amendment_does_not_make_old_figures_current` (`test_hardening.py`) |
+| Net income relabelled EUR, or revenue relabelled shares, in the newest filing of a filer that reported them in USD in every earlier filing: held. A euro line beside its dollar total in the same filing is not. | `test_a_fact_relabelled_out_of_the_reporting_currency_is_held` (`test_hardening.py`) |
+| Synthetic: a third quarter's revenue re-labelled April to September in its 10-Q. Nine months less the first quarter gives the six months; the relabelled figure is a quarter's, so it is held. The genuine six months (that difference) and a monthly figure with no parts to check are not. | `test_a_quarter_relabelled_as_six_months_is_held` (`test_hardening.py`) |
+| Synthetic: operating, investing and financing cash flows x10 (or a tenth) with the change in cash left genuine, in a filer that tags that change only before exchange-rate effects (HD): the totals no longer add up to it, and they are the side of the relation that sits a decimal from its history. | `test_cash_flow_totals_slipped_beside_a_change_in_cash_tagged_before_exchange_rates_are_held` (`test_hardening.py`) |
 | (no docstring) sec requires fair access user agent. | `test_sec_requires_fair_access_user_agent` (`test_adapters_unit.py`) |
 | (no docstring) sec facts are point in time and validated. | `test_sec_facts_are_point_in_time_and_validated` (`test_adapters_unit.py`) |
 | (no docstring) sec filings and tickers. | `test_sec_filings_and_tickers` (`test_adapters_unit.py`) |
@@ -170,6 +175,7 @@ its outcome.
 | Long and short swapped in every category of the newest week (or three) together with their printed shares of open interest, so the shares still agree: the positions no longer move from the week before by the changes the row prints, so the swapped weeks are held and no reversed net is served. | `test_cot_long_short_swapped_with_their_shares_is_held` (`test_hardening.py`) |
 | A week whose positions were swapped breaks its own printed change and the next week's, but the weeks either side reconcile through both weeks' printed changes: only that week is held. | `test_one_wrong_cot_week_inside_the_window_is_held_alone` (`test_hardening.py`) |
 | Rows re-keyed under the code asked for but carrying another commodity's code (a market code begins with its commodity code on every recorded row) are rejected; several names for one code are reported. | `test_cot_rows_of_another_commodity_under_the_code_asked_are_rejected` (`test_hardening.py`) |
+| The newest week's other-reportables spreading x2: alone it disagrees with its printed share of open interest (all 960 recorded spreading shares are within 0.05 points), so the row fails the schema; moved with its share, it no longer follows from the week before by its printed change (all 944 recorded within 1 contract), so that week is held. | `test_a_cot_spreading_position_off_its_printed_share_or_change_is_not_served` (`test_hardening.py`) |
 | (no docstring) cftc blocking conditions. | `test_cftc_blocking_conditions` (`test_adapters_unit.py`) |
 | (no docstring) cftc rejects bad params before any request. | `test_cftc_rejects_bad_params_before_any_request` (`test_adapters_unit.py`) |
 
@@ -210,6 +216,7 @@ its outcome.
 | (no docstring) short kraken windows are still checked for bad prints. | `test_short_kraken_windows_are_still_checked_for_bad_prints` (`test_hardening.py`) |
 | ``since_ms`` = the last stored bar: only a few bars are new, but QA still sees 30 of history. | `test_incremental_kraken_polls_since_the_last_bar_are_checked` (`test_hardening.py`) |
 | (no docstring) unlisted eia series hold impossible latest and kraken overflow is typed. | `test_unlisted_eia_series_hold_impossible_latest_and_kraken_overflow_is_typed` (`test_hardening.py`) |
+| (no docstring) hole at the start of a since window is reported. | `test_hole_at_the_start_of_a_since_window_is_reported` (`test_hardening.py`) |
 | (no docstring) kraken gaps before since do not block and a bad first bar is reported. | `test_kraken_gaps_before_since_do_not_block_and_a_bad_first_bar_is_reported` (`test_hardening.py`) |
 | The mark price (with its index, or with every price of the ticker) x10 or /10: the mark-index gap cannot see a pair moved together, but the ticker's own last trade, bid and ask, the index on the pair's other contracts and the ticker's relative funding can. Mark, index and funding are held; open interest is still shown. | `test_kraken_mark_keyed_a_digit_off_is_held_with_what_it_feeds` (`test_hardening.py`) |
 | The absolute funding figure x100, sign-reversed or halved, the relative one genuine: the served rate (absolute over mark) disagrees with the ticker's own relative funding, so the funding rate is held and the rest shown. | `test_kraken_absolute_funding_slipped_alone_is_held` (`test_hardening.py`) |
@@ -333,7 +340,6 @@ These tests assert a warning, not a hold.
 | Seed and the outcome the test asserts | Test |
 | --- | --- |
 | (no docstring) cot moderate latest moves are flagged and old gaps do not block. | `test_cot_moderate_latest_moves_are_flagged_and_old_gaps_do_not_block` (`test_hardening.py`) |
-| (no docstring) hole at the start of a since window is reported. | `test_hole_at_the_start_of_a_since_window_is_reported` (`test_hardening.py`) |
 | (no docstring) single missing bar warns instead of blocking. | `test_single_missing_bar_warns_instead_of_blocking` (`test_hardening.py`) |
 | Assets x1.5 beside liabilities and equity: no rescale or flip explains the break, and a filer's own tagging breaks relations in clean filings too, so the pair is flagged for review (named in the quality report), not held; the filer's other filings close the relation every year. | `test_assets_off_liabilities_and_equity_by_any_factor_is_flagged` (`test_hardening.py`) |
 | (no docstring) cross source reconciliation. | `test_cross_source_reconciliation` (`test_quality.py`) |
@@ -349,6 +355,10 @@ These tests assert a warning, not a hold.
 - A fast grower's newest balance sheet ÷10 over consecutive filings, income statements with every sign reversed,
   historical as-of statements the relations cannot reach, and lines outside any relation.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD).
+- Cash-flow lines in no relation whose own history swings by a decimal (debt issued and repaid), unless they sit at
+  their held total's step.
+- Fiscal-year and fiscal-period labels served as reported; amendments not bounded by the filing window (they never
+  date a response); the filings list carries no freshness.
 
 ### CFTC
 - Every week swapped coherently, a week scaled coherently by a factor the open-interest bounds accept, or positions
@@ -374,6 +384,9 @@ These tests assert a warning, not a hold.
 - FRED daily values frozen for days; monthly FRED slips (flagged as large moves).
 - Twelve Data unadjusted splits (a warning only, no corporate-actions source wired).
 - FRED licence detection by the word "copyright" in a series' notes.
+
+### Any weekly or daily series
+- A single missing period inside a window is a warning, not a refusal.
 
 ### Across sources
 - Cross-source reconciliation is not wired (no series has a second source configured).

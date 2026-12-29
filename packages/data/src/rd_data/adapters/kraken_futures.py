@@ -411,7 +411,7 @@ class KrakenFuturesAdapter(BaseAdapter):
             _warning(
                 diverged,
                 f"mark and index more than {MAX_MARK_INDEX_GAP:.0%} apart, or mark more than x{MAX_MARK_QUOTE_FACTOR} "
-                "from the ticker's own last trade, bid and ask (or its index more than 1% from the pair's other "
+                "from the ticker's own last trade, bid and ask (or its index more than 0.3% from the pair's other "
                 "contracts), quarantined",
                 "mark_vs_index",
             ),

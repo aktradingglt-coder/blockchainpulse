@@ -298,7 +298,11 @@ terms allow display but forbid derived data, which the three-tag model could not
   side reconcile through both weeks' printed changes only that week is held, otherwise every week from it on (a
   swap kept in later weeks is consistent with itself). A week's positions and open interest scaled with its shares
   left alone (round 31: ×2 was served) no longer follow from the week before, whether its printed changes are scaled
-  with them or not, so that week is held too.
+  with them or not, so that week is held too. Spreading
+  positions are held to the same two checks (round 36: other reportables' spreading ×2, ×0 or ×1.8 was served, the
+  balance tolerance being 1% of open interest): the CFTC spells their share and change columns irregularly
+  (`pct_of_oi_noncomm_spread`, `change_in_noncomm_spead_all`), and on the recorded rows all 960 spreading shares are
+  within 0.05 point and all 944 spreading changes within 1 contract.
 - Rows copied forward (P1 review round 30, widened in round 31): a COT week whose every position and open interest
   repeat the week before, a Treasury day repeating any earlier day of the file in every tenor (round 35: older
   curves replayed as the newest days were served; of the 20,100 pairs of recorded days none share more than 12 of
@@ -664,6 +668,22 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
 11c. *Copied columns* (round 35). A filing's current column is held whole when at least half of the lines that print
     a comparative (at least 10) equal it exactly: the prior period keyed into the current one. On the 3,058 genuine
     current columns of 45 filers with that many lines, the largest share is 0.15 (GAP).
+11d. *Units relabelled* (round 36). A fact whose concept the filer reported only in its reporting currency in at
+    least two earlier filings, now in another unit with no reporting-currency fact for it in the same filing, is held
+    (a 10-Q's USD facts relabelled EUR, revenue relabelled shares, were served). Of 1.31 million genuine facts none is
+    held: 12 concepts gained a second currency, 11 beside the usual one, and GE's damages sought moved from euros
+    into dollars.
+11e. *Periods relabelled* (round 36). A 10-Q currency flow whose period is neither a quarter (80–100 days), a
+    trailing year nor a year to date (from a fiscal-year start the filer's 10-Ks show, or one or two years on) is held
+    when it is not, within 1%, a longer period of the filer ending that day less that period's earlier part (KO's
+    third-quarter revenue re-labelled April to October was served as six months). Of 453,221 genuine 10-Q currency
+    flows, 313 have such periods (monthly and since-acquisition figures) and none breaks the subtraction.
+11f. *Cash flows tied before exchange rates* (round 36). The change in cash before exchange-rate effects (HD tags only
+    that one) equals operating plus investing plus financing cash flows. When more than half of a relation's terms
+    slipped together, the search for the slipped side also takes the larger side when each of its facts sits the
+    decimal step from its history and the smaller side does not (HD's three totals ×10 with the change genuine were
+    served). A cash-flow line in no relation, in a filing period whose total is held as a decimal slip, is held with it
+    when it sits within 10^0.25 of that total's step from its own history.
 11. *Shifted columns.* A filing's column for one date is held whole when at least 10 of its currency facts can be
     compared with the same periods in other filings, their neighbouring periods, or (a line no other filing reports)
     the filing's own other periods within 400 days, and the column sits a power of 1000 from them (median within
@@ -824,6 +844,12 @@ company's very first filing has nothing in the response to be compared with, bey
   float's range, fails the schema instead of being served as 1.0 or escaping as an overflow. Not detected: a filing
   date moved within those bounds; the filings index carries the true date and is not yet cross-checked against
   company facts.
+- *Amendments (P1 review round 36).* A response is dated by the original filings whose figures it shows; an
+  amendment dates it only when nothing else is shown (a stale filer's last 10-Q relabelled 10-Q/A and re-dated was
+  served fresh). In the filings list, a 10-Q or 10-K must report on a period ending at least 7 days before its
+  filing, and an 8-K, 3, 4 or 5 on a date no later than it (the recorded 10-Q and 10-K periods end 32 to 37 days
+  before; no event or ownership report is later); other forms keep the 400-day bound (a proxy statement reports on
+  its meeting, up to 57 days after).
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -890,8 +916,11 @@ are on 45 filers' company facts to 2026-12-29.
 
 *SEC EDGAR.*
 - A single line slipped by a power of ten with no relation and no stable ratio to anchor it. Covers dividends per
-  share (a special dividend is 10× the regular one), operating cash flow, income tax and equity (genuine swings and
-  buybacks reach 10× on both counts: 26, 82 and 4 genuine facts within 10^0.3; BA and MCD 2016), and capex where the
+  share (a special dividend is 10× the regular one), income tax and equity where no identity of their filing ties
+  them (genuine swings and buybacks reach 10× on both counts: 82 and 4 genuine facts within 10^0.3; BA and MCD 2016;
+  operating cash flow is tied by the change in cash and held), cash-flow lines in no relation whose own history
+  swings by a decimal (debt issued and repaid, short-term borrowings: held only beside their statement's held total
+  when within 10^0.25 of its step, round 36), and capex where the
   genuine ratio rises fast (ORCL moved 10^0.6 in a year). D-036 rule 11a holds 12 lines this way. Inventory or
   long-term debt is also served where the filer's genuine ratio moved 10^0.4 (AAPL inventory) or the filing tags no
   total liabilities (AMZN); NVDA's inventory ×10 lands above total assets, but PART_BOUND 2.0 is set by genuine
@@ -906,6 +935,12 @@ are on 45 filers' company facts to 2026-12-29.
   as-of statements the relations cannot reach (GE's first-quarter 2017 income statement, TSLA's 2015 cash flows); and
   lines outside any relation (non-operating, minority-interest and loan-loss lines). D-036 limits.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD tags its shares in millions).
+- Labels served as reported: a fact's fiscal year and fiscal period are the filer's own labels, not checked against
+  its dates (KO's newest filing relabelled fiscal 2016 is served with its true dates, which point-in-time use keys
+  on). Amendments are not bounded by the filing window (genuine 10-Q/A and 10-K/A lags reach 131 and 121 days, on 22
+  amendments), and since round 36 they never date a response.
+- The filings list carries no freshness: it is an index of what was filed, and the facts it points to carry their
+  own freshness; a list missing its newest months is not labelled stale.
 - The complete fix, each filing's calculation linkbase checked against its parent sums, belongs to the phase that
   puts fundamentals into reports.
 
@@ -928,6 +963,11 @@ are on 45 filers' company facts to 2026-12-29.
 - A whole-curve shift under 1.5 points held over several days is flagged as a large move, not held (the largest
   recorded daily move of any tenor is 0.16 point, but policy moves of 0.5 happen in a day).
 - A newest day missing tenors is labelled stale without a missing-tenor warning.
+
+*Any weekly or daily series.*
+- A single missing period inside a window (one week of ten) is reported as a warning, not refused: sources skip a
+  week for holidays and revisions, and the gap is shown. Gaps block once more than one period and more than
+  MAX_GAP_FRACTION of the expected periods are missing; a hole at the start of a window asked from a date is refused.
 
 *Kraken Futures.*
 - Open interest scale slips: open interest to quote volume ranges from 0.01 to 2,840 across the 211 recorded

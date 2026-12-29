@@ -7,6 +7,7 @@ and assert that the pipeline quarantines it, blocks it or raises a typed error â
 from __future__ import annotations
 
 import csv
+import functools
 import io
 import json
 import math
@@ -5495,3 +5496,139 @@ def test_a_licence_override_is_never_looser_than_the_adapters() -> None:
     assert not served.redistribution_allowed
     assert served.delay_minutes == 15
     assert stricter(adapter, None) is adapter
+
+
+# ------------------------------------------------------------------------------------- P1 review round 36
+
+
+async def test_a_cot_spreading_position_off_its_printed_share_or_change_is_not_served() -> None:
+    """The newest week's other-reportables spreading x2: alone it disagrees with its printed share of open interest
+    (all 960 recorded spreading shares are within 0.05 points), so the row fails the schema; moved with its share,
+    it no longer follows from the week before by its printed change (all 944 recorded within 1 contract), so that
+    week is held."""
+    request = _plan(CftcAdapter, RequestKind.COT, report_type="tff", futures_only=None)
+    field, share = "other_rept_positions_spread", "pct_of_oi_other_rept_spread"
+
+    def doubled(body: str, *, with_share: bool = False) -> str:
+        rows = json.loads(body)
+        rows[0][field] = str(2 * int(rows[0][field]))
+        if with_share:
+            rows[0][share] = f"{2 * float(rows[0][share]):.1f}"
+        return json.dumps(rows)
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(CftcAdapter, request, {0: doubled})
+    try:
+        resp = await _replay(CftcAdapter, request, {0: functools.partial(doubled, with_share=True)})
+    except Stale:
+        return  # the newest week held leaves the series stale: refused, as the D-038 catalogue allows
+    held = [r for r in resp.quarantined if isinstance(r, PositioningReport)]
+    assert held
+    newest = max(r.as_of for r in held)
+    assert not any(isinstance(r, PositioningReport) and r.as_of == newest for r in resp.records)
+
+
+@pytest.mark.parametrize("form", ["10-Q", "8-K"])
+async def test_a_filings_list_report_date_after_its_filing_is_rejected(form: str) -> None:
+    """A 10-Q reporting on a period that ends after it was filed, or an 8-K on an event after it (on the recorded list
+    10-Q and 10-K periods end 32 to 37 days before filing and no 8-K reports a later date): the row fails the
+    schema. A proxy statement may report a later meeting date and keeps the wide bound."""
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+
+    def edit(data: dict[str, Any]) -> None:
+        recent = data["filings"]["recent"]
+        k = recent["form"].index(form)
+        recent["reportDate"][k] = (date.fromisoformat(recent["filingDate"][k]) + timedelta(days=30)).isoformat()
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+
+
+def test_an_amendment_does_not_make_old_figures_current() -> None:
+    """A stale filer's last 10-Q relabelled 10-Q/A and re-dated: amendments restate periods already reported, so only
+    original filings date the response; amendments date it only when nothing else is shown."""
+    facts = [
+        *_filing([("Revenues", 2025, 10e9)], accession="orig"),
+        *_filing([("Revenues", 2024, 9e9)], accession="amend"),
+    ]
+    for f in facts:
+        if f.accession == "amend":
+            object.__setattr__(f, "form", "10-K/A")
+    assert sec_edgar._dating({"orig", "amend"}, facts) == {"orig"}
+    assert sec_edgar._dating({"amend"}, facts) == {"amend"}
+
+
+@pytest.mark.parametrize(("concept", "unit"), [("NetIncomeLoss", "EUR"), ("Revenues", "shares")])
+def test_a_fact_relabelled_out_of_the_reporting_currency_is_held(concept: str, unit: str) -> None:
+    """Net income relabelled EUR, or revenue relabelled shares, in the newest filing of a filer that reported them in
+    USD in every earlier filing: held. A euro line beside its dollar total in the same filing is not."""
+    years = (2022, 2023, 2024)
+    rows = [("Revenues", y, 10e9 + y) for y in years] + [("NetIncomeLoss", y, 1e9 + y) for y in years]
+    records = [f for y in years for f in _filing([r for r in rows if r[1] == y], accession=str(y))]
+    newest = _filing([("Revenues", 2025, 11e9), ("NetIncomeLoss", 2025, 1.1e9)], accession="new")
+    for f in newest:
+        if f.concept == concept:
+            object.__setattr__(f, "unit", unit)
+    records += newest
+    held = sec_scale._unit_slips(records)
+    assert {(records[i].concept, records[i].accession) for i in held} == {(concept, "new")}
+    beside = _filing([(concept, 2025, 0.4e9)], accession="new", unit="EUR")
+    restored = [
+        *records[: -len(newest)],
+        *_filing([("Revenues", 2025, 11e9), ("NetIncomeLoss", 2025, 1.1e9)], accession="new"),
+        *beside,
+    ]
+    assert not sec_scale._unit_slips(restored)
+
+
+def _quarterly(concept: str, start: date, end: date, value: float, *, form: str = "10-Q") -> FundamentalFact:
+    return FundamentalFact(
+        cik="0000000001",
+        concept=concept,
+        taxonomy="us-gaap",
+        unit="USD",
+        value=value,
+        period_start=start,
+        period_end=end,
+        form=form,
+        filed=end + timedelta(days=30),
+        accession=f"{form}-{end.isoformat()}",
+    )
+
+
+def test_a_quarter_relabelled_as_six_months_is_held() -> None:
+    """Synthetic: a third quarter's revenue re-labelled April to September in its 10-Q. Nine months less the first
+    quarter gives the six months; the relabelled figure is a quarter's, so it is held. The genuine six months (that
+    difference) and a monthly figure with no parts to check are not."""
+    year = _quarterly("Revenues", date(2025, 1, 1), date(2025, 12, 31), 48e9, form="10-K")
+    q1 = _quarterly("Revenues", date(2026, 1, 1), date(2026, 3, 31), 12e9)
+    nine = _quarterly("Revenues", date(2026, 1, 1), date(2026, 9, 30), 39e9)
+    relabelled = _quarterly("Revenues", date(2026, 4, 1), date(2026, 9, 30), 13.4e9)
+    records = [year, q1, nine, relabelled]
+    assert sec_scale._relabelled_periods(records) == {3}
+    object.__setattr__(relabelled, "value", 27e9)
+    monthly = _quarterly("Revenues", date(2026, 9, 1), date(2026, 9, 30), 4.5e9)
+    assert sec_scale._relabelled_periods([*records, monthly]) == set()
+
+
+@pytest.mark.parametrize("factor", [10.0, 0.1])
+def test_cash_flow_totals_slipped_beside_a_change_in_cash_tagged_before_exchange_rates_are_held(factor: float) -> None:
+    """Synthetic: operating, investing and financing cash flows x10 (or a tenth) with the change in cash left
+    genuine, in a filer that tags that change only before exchange-rate effects (HD): the totals no longer add up to
+    it, and they are the side of the relation that sits a decimal from its history."""
+    tag = sec_scale._CASH_CHANGE_BEFORE_FX[0]
+    change = (2e9, -1e9, 3e9, 1e9, 2e9)  # synthetic round figures, not any filer's
+    operating = (30e9, 32e9, 35e9, 36e9, 38e9)
+    investing = (-15e9, -18e9, -17e9, -20e9, -21e9)
+    rows = {
+        tag: change,
+        "NetCashProvidedByUsedInOperatingActivities": operating,
+        "NetCashProvidedByUsedInInvestingActivities": investing,
+        "NetCashProvidedByUsedInFinancingActivities": tuple(
+            c - o - i for c, o, i in zip(change, operating, investing, strict=True)
+        ),
+    }
+    seeded = set(rows) - {tag}
+    records = _seeded({**rows, **_genuine_lines()}, seeded, factor, _YEARS, instants=False)
+    held, _ = sec_scale.scale_errors(records)
+    assert {records[i].concept for i in held if records[i].period_end.year == 2025} >= seeded

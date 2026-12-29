@@ -135,6 +135,26 @@ def _share_field(position_field: str) -> str:
     return "pct_of_oi_" + position_field.replace("__positions_", "_").replace("_positions_", "_")
 
 
+def _derived_field(row: Mapping[str, Any], prefix: str, position_field: str) -> str | None:
+    """The share (``pct_of_oi_``) or change (``change_in_``) column the row prints for a spreading position. The
+    CFTC's spreading names are irregular (``noncomm_postions_spread_all`` -> ``pct_of_oi_noncomm_spread``,
+    ``change_in_noncomm_spead_all``), so the spellings seen in the recorded rows are tried in turn."""
+    base = position_field.replace("__positions_", "_").replace("_positions_", "_").replace("_postions_", "_")
+    stems = [base, base.removesuffix("_all")] if base.endswith("_all") else [base, base + "_all"]
+    names = [prefix + st for st in stems]
+    return next((n for n in [*names, *(n.replace("spread", "spead") for n in names)] if n in row), None)
+
+
+def _spread_unshared(row: Mapping[str, Any], names: tuple[str, ...], value: float, oi: float) -> bool:
+    """`_unshared` for a spreading position, whose share column is found by `_derived_field` (round 36: a spreading
+    position x2 with its share left alone was served; on the recorded rows all 960 spreading shares are within 0.05
+    points)."""
+    name = next((n for n in names if n in row), None)
+    share_field = _derived_field(row, "pct_of_oi_", name) if name else None
+    share = as_float(row.get(share_field)) if share_field else None
+    return share is not None and oi > 0 and abs(100 * value / oi - share) > SHARE_TOLERANCE
+
+
 def _unshared(row: Mapping[str, Any], names: tuple[str, ...], value: float, oi: float) -> bool:
     """Whether the row prints a share of open interest for this position that the position does not give."""
     name = next((n for n in names if n in row), None)
@@ -161,12 +181,17 @@ def _changes(row: Mapping[str, Any], report_type: ReportType) -> dict[str, tuple
     oi = as_float(row.get("open_interest_all"))
     if oi is not None:
         out["open_interest_all"] = (oi, as_float(row.get("change_in_open_interest_all")))
-    for long_f, short_f, _ in FIELDS[report_type].values():
+    for long_f, short_f, spread_f in FIELDS[report_type].values():
         for names in (long_f, short_f):
             name = next((n for n in names if n in row), None)
             value = as_float(row.get(name)) if name else None
             if name and value is not None:
                 out[names[0]] = (value, as_float(row.get(_change_field(name))))
+        name = next((n for n in spread_f or () if n in row), None)
+        value = as_float(row.get(name)) if name else None
+        change_field = _derived_field(row, "change_in_", name) if name else None
+        if name and value is not None and change_field:  # spreading changes: all 944 recorded within 1 contract
+            out[(spread_f or (name,))[0]] = (value, as_float(row.get(change_field)))
     return out
 
 
@@ -365,6 +390,8 @@ class CftcAdapter(BaseAdapter):
             if _unshared(row, long_f, long_v, oi) or _unshared(row, short_f, short_v, oi):
                 raise ValueError(f"{category} positions disagree with their printed shares of open interest")
             spread_v = _first(row, spread_f) if spread_f else None
+            if spread_f and spread_v is not None and _spread_unshared(row, spread_f, spread_v, oi):
+                raise ValueError(f"{category} spreading disagrees with its printed share of open interest")
             categories[category] = PositionCounts(long=long_v, short=short_v, spreading=spread_v)
         report_date = str(row["report_date_as_yyyy_mm_dd"])[:10]
         return PositioningReport(

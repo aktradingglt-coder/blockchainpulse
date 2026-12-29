@@ -49,6 +49,14 @@ def cik10(value: str | int) -> str:
     return text.zfill(10)
 
 
+def _dating(shown: set[str], records: list[FundamentalFact]) -> set[str]:
+    """The filings that date a response. An amendment restates a period already reported and does not make the filer
+    current (round 36: a stale filer's last 10-Q relabelled 10-Q/A and re-dated was served fresh), so only original
+    filings count, unless amendments are all that is shown."""
+    amended = {f.accession for f in records if f.form.endswith("/A")}
+    return shown - amended or shown
+
+
 class SecEdgarAdapter(BaseAdapter):
     name: ClassVar[str] = "sec_edgar"
     asset_classes = frozenset({AssetClass.EQUITY})
@@ -209,7 +217,7 @@ class SecEdgarAdapter(BaseAdapter):
                 report_raw = str(recent.get("reportDate", [""] * n)[i] or "")
                 accepted = _parse_accepted(accepted_raw)
                 report = date.fromisoformat(report_raw) if report_raw else None
-                if not _filing_dates_agree(filed, accepted, report, latest_allowed):
+                if not _filing_dates_agree(form, filed, accepted, report, latest_allowed):
                     rejected += 1  # an acceptance time or report date no filing of that date can carry
                     continue
                 records.append(
@@ -367,7 +375,7 @@ class SecEdgarAdapter(BaseAdapter):
         shown = {acc for acc, idx in columns.items() if any(i not in held_all for i in idx)}
         superseded = set(columns) - shown
         filed_on = {f.accession: f.filed for f in records}
-        as_of = max((filed_on[acc] for acc in shown), default=usable[-1].filed if usable else None)
+        as_of = max((filed_on[acc] for acc in _dating(shown, records)), default=usable[-1].filed if usable else None)
         notes = ["Point-in-time by filing date: a fact is usable only on or after its 'filed' date."]
         superseded_at = None
         later = sorted({filed_on[acc] for acc in superseded if as_of is not None and filed_on[acc] > as_of})
@@ -468,14 +476,30 @@ ACCEPTANCE_BEFORE_FILING = timedelta(days=5)
 REPORT_AFTER_FILING = timedelta(days=400)
 
 
-def _filing_dates_agree(filed: date, accepted: datetime | None, report: date | None, latest: date) -> bool:
+#: Forms that report on a date already past when they are filed: a periodic report closes its period at least
+#: MIN_FILING_LAG before (10-Q and 10-K report dates are 32 to 37 days before filing on the 44 recorded), an event
+#: report or ownership filing reports an event that happened (8-K, 3, 4, 5: never after the filing date, on 716).
+_PERIODIC_FORMS = ("10-Q", "10-K")
+_EVENT_FORMS = ("8-K", "3", "4", "5")
+
+
+def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, report: date | None, latest: date) -> bool:
     """A filings-list row's acceptance time and report date can belong to a filing of that date: accepted no earlier
-    than a long weekend before it and not after the day after retrieval, and reporting on a date within
-    REPORT_AFTER_FILING of it (round 35: an acceptance in 2031 and a report date in 2030 were served on a 2026
-    filing). Of the 1,001 recorded rows, none fails."""
+    than a long weekend before it and not after the day after retrieval (round 35: an acceptance in 2031); a periodic
+    report's period ending at least MIN_FILING_LAG before its filing date, an event or ownership report's on or before
+    it (round 36: a 10-Q reporting on a date five months after it was filed was served), and any other form's within
+    REPORT_AFTER_FILING after it (a proxy statement reports on its meeting date, up to 57 days later on those
+    recorded). Of the 1,001 recorded rows, none fails."""
     if accepted is not None and not filed - ACCEPTANCE_BEFORE_FILING <= accepted.date() <= latest:
         return False
-    return report is None or report <= filed + REPORT_AFTER_FILING
+    if report is None:
+        return True
+    base = form.removesuffix("/A")
+    if base in _PERIODIC_FORMS:
+        return report <= filed - MIN_FILING_LAG
+    if base in _EVENT_FORMS:
+        return report <= filed
+    return report <= filed + REPORT_AFTER_FILING
 
 
 def _without_misdated_filings(records: list[FundamentalFact]) -> tuple[list[FundamentalFact], int]:

@@ -344,6 +344,10 @@ _CASH_CHANGE = (
     "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect",
     "CashAndCashEquivalentsPeriodIncreaseDecrease",
 )
+_CASH_CHANGE_BEFORE_FX = (
+    "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseExcludingExchangeRateEffect",
+    "CashAndCashEquivalentsPeriodIncreaseDecreaseExcludingExchangeRateEffect",
+)
 _FX_ON_CASH = (
     "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
     "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsIncludingDisposalGroupAnd"
@@ -426,6 +430,12 @@ SIGNED_IDENTITIES: tuple[tuple[_Term, ...], ...] = (
         _term("NetCashProvidedByUsedInInvestingActivities", coef=-1.0),
         _term("NetCashProvidedByUsedInFinancingActivities", coef=-1.0),
         _term(*_FX_ON_CASH, coef=-1.0, optional=True),
+    ),
+    (  # the change in cash before exchange-rate effects: HD tags only this one (round 36)
+        _term(*_CASH_CHANGE_BEFORE_FX, coef=1.0),
+        _term("NetCashProvidedByUsedInOperatingActivities", coef=-1.0),
+        _term("NetCashProvidedByUsedInInvestingActivities", coef=-1.0),
+        _term("NetCashProvidedByUsedInFinancingActivities", coef=-1.0),
     ),
     (
         _term("ComprehensiveIncomeNetOfTax", coef=1.0),
@@ -885,7 +895,10 @@ def scale_errors(records: list[FundamentalFact]) -> tuple[set[int], set[int]]:
     held |= _turnover_slips(records)
     held |= _thousand_slips(records)
     held |= _copied_columns(records)
+    held |= _unit_slips(records)
+    held |= _relabelled_periods(records)
     held |= _statement_shifts(records, neighbours, held)
+    held |= _cash_flow_followers(records, held, neighbours)
     tables = {(records[i].concept, records[i].unit, records[i].accession, records[i].period_end) for i in held}
     held |= {i for i, f in enumerate(records) if (f.concept, f.unit, f.accession, f.period_end) in tables}
     groups = _column_groups(records)
@@ -1110,6 +1123,106 @@ def _ratio_steps(
 #: year); a column copied from its comparatives scores 1.
 COPIED_SHARE = 0.5
 COPIED_MIN_LINES = 10
+
+
+def _is_currency(unit: str) -> bool:
+    return len(unit) == 3 and unit.isalpha() and unit.isupper()
+
+
+def _unit_slips(records: list[FundamentalFact]) -> set[int]:
+    """A fact whose concept the filer reported only in its reporting currency (its most common currency) in at least
+    two earlier filings, now in another unit with no fact in that currency beside it in the same filing: the value
+    relabelled (round 36: a 10-Q's USD facts relabelled EUR, revenue relabelled shares, were served). Genuine filers
+    move a concept to another currency only beside the reporting-currency fact (a euro bond's face value next to its
+    dollar total): of 1.31 million facts of 45 filers none is held; 12 concepts gained a second currency, 11 of them
+    beside the usual one, and the 12th (GE's damages sought, in euros before) moved into the reporting currency."""
+    currencies = Counter(f.unit for f in records if _is_currency(f.unit))
+    if not currencies:
+        return set()
+    reporting = currencies.most_common(1)[0][0]
+    by_concept: dict[str, dict[str, set[str]]] = {}
+    filed: dict[str, date] = {}
+    for f in records:
+        by_concept.setdefault(f.concept, {}).setdefault(f.accession, set()).add(f.unit)
+        filed[f.accession] = min(filed.get(f.accession, f.filed), f.filed)
+    slipped: set[tuple[str, str]] = set()
+    for concept, filings in by_concept.items():
+        seen: list[set[str]] = []
+        for acc in sorted(filings, key=lambda a: (filed[a], a)):
+            units = filings[acc]
+            if len(seen) >= 2 and all(u == {reporting} for u in seen) and reporting not in units:
+                slipped.add((concept, acc))
+            seen.append(units)
+    return {i for i, f in enumerate(records) if (f.concept, f.accession) in slipped}
+
+
+RELABELLED_TOLERANCE = 0.01
+
+
+def _relabelled_periods(records: list[FundamentalFact]) -> set[int]:
+    """A 10-Q flow whose period is neither a quarter, a trailing year nor a year to date (it starts at no fiscal-year
+    start of the filer), and which is not what its period gives by subtraction: a longer period of the filer ending on
+    the same day, less that period's part before it (round 36: a third quarter's revenue re-labelled April to
+    October was served as six months). Of 453,221 genuine 10-Q currency flows of 45 filers, 313 have such a period
+    (monthly or since-acquisition figures) and none breaks the subtraction by more than 1%."""
+    years = {
+        f.period_start
+        for f in records
+        if f.period_start is not None
+        and f.form.startswith("10-K")
+        and 350 <= (f.period_end - f.period_start).days <= 380
+    }
+    starts = {y + timedelta(days=k + d) for y in years for k in (0, 364, 728) for d in range(-7, 8)}
+    spans: dict[tuple[str, str, date, date], list[float]] = {}
+    for f in records:
+        if f.period_start is not None and _is_currency(f.unit):
+            spans.setdefault((f.concept, f.unit, f.period_start, f.period_end), []).append(f.value)
+    longer: dict[tuple[str, str, date], list[date]] = {}
+    for concept, unit, start, end in spans:
+        longer.setdefault((concept, unit, end), []).append(start)
+    out: set[int] = set()
+    for i, f in enumerate(records):
+        if f.period_start is None or not f.form.startswith("10-Q") or not _is_currency(f.unit):
+            continue
+        days = (f.period_end - f.period_start).days
+        if 80 <= days <= 100 or 350 <= days <= 380 or f.period_start in starts:
+            continue
+        for big in longer[(f.concept, f.unit, f.period_end)]:
+            before = spans.get((f.concept, f.unit, big, f.period_start - timedelta(days=1)))
+            if big >= f.period_start or not before:
+                continue
+            for whole, part in itertools.product(spans[(f.concept, f.unit, big, f.period_end)], before):
+                scale = max(abs(whole), abs(part), abs(f.value), 1.0)
+                if abs(whole - part - f.value) > RELABELLED_TOLERANCE * scale:
+                    out.add(i)
+    return out
+
+
+#: A cash-flow line follows its held statement total when it sits within 10^FOLLOWER_NEAR of the total's own step.
+FOLLOWER_NEAR = 0.25
+
+
+def _cash_flow_followers(records: list[FundamentalFact], held: set[int], neighbours: _Neighbours) -> set[int]:
+    """The cash-flow lines of a filing period whose operating, investing or financing total is held as a decimal slip,
+    when the line sits the same step from its own history: the statement was keyed in the wrong unit, and its lines
+    in no relation slipped with it (round 36: HD's dividends paid and capital expenditure x10 were served beside
+    their held totals)."""
+    steps: dict[tuple[str, date | None, date], float] = {}
+    for i in held:
+        f = records[i]
+        if f.concept.startswith("NetCashProvidedByUsedIn"):
+            d = neighbours.distance(i, frozenset({f.accession}))
+            if d is not None and min(abs(d - 1), abs(d - 2)) <= FOLLOWER_NEAR:
+                steps[(f.accession, f.period_start, f.period_end)] = round(d)
+    out: set[int] = set()
+    for i, f in enumerate(records):
+        step = steps.get((f.accession, f.period_start, f.period_end))
+        if step is None or i in held or not _CASH_FLOW_LINE.match(f.concept) or _CASH_FLOW_TOTAL.match(f.concept):
+            continue
+        d = neighbours.distance(i, frozenset({f.accession}))
+        if d is not None and abs(d - step) <= FOLLOWER_NEAR:
+            out.add(i)
+    return out
 
 
 def _copied_columns(records: list[FundamentalFact]) -> set[int]:
@@ -2095,7 +2208,49 @@ def _repair(
             margin = min(DECISIVE_MARGIN, abs(math.log10(used)) / 2)
             blamed = _blame(neighbours, list(group), [k for k in rest if k in involved], own, margin)
             held |= set(blamed) & involved if blamed is not None else involved
+    if not repairs and all(exact for _, exact in factors):
+        held |= _larger_side(
+            records,
+            system=system,
+            broken=broken,
+            neighbours=neighbours,
+            terms=terms,
+            factors=factors,
+            explained=explained,
+        )
     return held, explained
+
+
+def _larger_side(
+    records: list[FundamentalFact],
+    *,
+    system: list[_Instance],
+    broken: list[_Instance],
+    neighbours: _Neighbours,
+    terms: list[int],
+    factors: Sequence[tuple[float, bool]],
+    explained: set[_Instance],
+) -> set[int]:
+    """More than half of a relation's terms a power of 10 or 100 off together, its other terms genuine: rescaling the
+    genuine side closes the relation exactly too, but that side sits on its own history while every fact of the
+    slipped side sits the step from its history (round 36: HD's operating, investing and financing cash flows x10
+    with the change in cash genuine were served). The slipped side is held when it is the only such side."""
+    found: list[set[int]] = []
+    for size in range(1, len(terms)):
+        for group in itertools.combinations(terms, size):
+            rest = [k for k in terms if k not in group]
+            if len(rest) <= size or len(rest) > MAX_GROUP_IN_LARGE_SYSTEM:
+                continue
+            for factor, _ in factors:
+                if _all_off_by(neighbours, records, group, factor) or not _all_off_by(
+                    neighbours, records, rest, factor
+                ):
+                    continue
+                if fixed := _fixed(records, system, broken, set(group), factor, exact=True):
+                    found.append(set(rest))
+                    explained.update(fixed)
+                    break
+    return found[0] if len(found) == 1 else set()
 
 
 def _ratio_errors(records: list[FundamentalFact], held: set[int], neighbours: _Neighbours) -> set[int]:
