@@ -201,7 +201,7 @@ async def test_sec_filings_and_tickers(ctx_factory: Any) -> None:
     recent = {  # EDGAR lists the newest filing first
         "accessionNumber": ["0001-26-000002", "0001-26-000001"],
         "filingDate": ["2026-10-15", "2026-10-01"],
-        "reportDate": ["", "2026-09-30"],
+        "reportDate": ["", "2026-08-31"],  # synthetic: a period ending a month before filing, as on every recorded 10-Q
         "acceptanceDateTime": ["", "2026-10-01T20:01:02.000Z"],
         "form": ["8-K", "10-Q"],
         "primaryDocument": ["", "q.htm"],
