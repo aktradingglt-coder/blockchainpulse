@@ -6194,7 +6194,7 @@ async def test_company_facts_of_the_wrong_shape_are_refused(shape: str) -> None:
 
 
 def _statement(accession: str = "a") -> list[FundamentalFact]:
-    """Synthetic: a 10-K of six flows and three balances for 2024 and 2025."""
+    """Synthetic: a 10-K of four flows and four balances for 2024 and 2025."""
     rows = [
         (c, y, 1e9 * (k + 1) + y)
         for k, c in enumerate(("Revenues", "NetIncomeLoss", "Line2", "Line3"))
@@ -6202,7 +6202,7 @@ def _statement(accession: str = "a") -> list[FundamentalFact]:
     ]
     rows += [
         (c, -y, 5e9 * (k + 1) + y)
-        for k, c in enumerate(("Assets", "StockholdersEquity", "Line5"))
+        for k, c in enumerate(("Assets", "StockholdersEquity", "Line5", "Line6"))
         for y in (2024, 2025)
     ]
     return _filing(rows, accession=accession)  # fmt: skip
@@ -6247,3 +6247,53 @@ def test_current_revenue_moved_to_another_revenue_tag_is_held() -> None:
     object.__setattr__(cell, "concept", "RevenueFromContractWithCustomerExcludingAssessedTax")
     object.__setattr__(cell, "value", cell.value * 10)
     assert [records[i] for i in sec_scale._moved_tags(records)] == [cell]
+
+
+# ------------------------------------------------------------------------------------- review round 42 (P1)
+
+
+@pytest.mark.parametrize(("concept", "factor"), [("NetIncomeLoss", 10.0), ("NetIncomeLoss", 1.0), ("Assets", 10.0)])
+def test_a_current_cell_moved_onto_an_earlier_period_is_held(concept: str, factor: float) -> None:
+    """Synthetic: the newest 10-K's net income (x10, or as filed) dated three years back, or its assets x10 dated a year
+    before the last balance sheet: a period no other line of the filing reports, and the line has no current cell
+    while the rest of the column does (GE's, AMZN's, TSLA's, GOOGL's quarter figures dated the quarter before, served
+    fresh). The filing's own comparatives are served; of 102,056 genuine headline facts of earlier periods one is held
+    (HAS's 2015 third-quarter revenue, dated as its second quarter)."""
+    records = _statement()
+    assert not sec_scale._moved_back(records)
+    cell = next(f for f in records if f.concept == concept and f.period_end.year == 2025)
+    object.__setattr__(cell, "value", cell.value * factor)
+    object.__setattr__(cell, "period_end", date(2022 if concept == "NetIncomeLoss" else 2023, 12, 31))
+    if cell.period_start is not None:
+        object.__setattr__(cell, "period_start", date(2022, 1, 1))
+    assert [records[i] for i in sec_scale._moved_back(records)] == [cell]
+
+
+def test_a_balance_moved_onto_the_last_quarter_end_is_held_against_the_earlier_filing() -> None:
+    """Synthetic: the newest 10-Q's equity x10 dated at the last quarter end, a date the filing's equity statement
+    reports for other lines, so the period is not one of its own (TSLA, GE, PEP, served fresh). The last 10-Q
+    reported equity at that date at a tenth of it: held. The same cell moved as filed (a 10% change) is the D-039
+    limit and is served."""
+
+    def tenq(acc: str, end: date, filed: date, equity: float) -> list[FundamentalFact]:
+        rows = [("StockholdersEquity", equity), ("Assets", 9e10), ("Liabilities", 5e10), ("Line5", 1e9)]
+        return [
+            FundamentalFact(cik="0000000001", concept=c, taxonomy="us-gaap", unit="USD", value=v, period_start=None,
+                            period_end=end, form="10-Q", filed=filed, accession=acc)
+            for c, v in rows
+        ]  # fmt: skip
+
+    last = tenq("q2", date(2026, 6, 30), date(2026, 8, 1), 3.7e10)
+    newest = tenq("q3", date(2026, 9, 30), date(2026, 11, 1), 4.1e10)
+    newest += [
+        f.model_copy(update={"period_end": date(2026, 6, 30), "value": f.value * 1.01})
+        for f in newest
+        if f.concept != "StockholdersEquity"
+    ]
+    equity = next(f for f in newest if f.concept == "StockholdersEquity")
+    for factor, held in ((10.0, True), (1.0, False)):
+        object.__setattr__(equity, "period_end", date(2026, 6, 30))
+        object.__setattr__(equity, "value", 4.1e10 * factor)
+        records = [*last, *newest]
+        got = [records[i] for i in sec_scale._moved_back(records)]
+        assert got == ([equity] if held else [])

@@ -737,7 +737,8 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     its filing's current column is held: the date moved hid a slipped value from every check that pairs it with its
     column (AAPL's revenue x10 dated a day early, MSFT's net income x10, served fresh; a moved start is 11m). Of 109,868 genuine headline
     facts of original filings of 45 filers none ends 1 to 79 days off (PEP's 12-week quarters, 80 to 84); TSLA's 2021
-    share count, cover-dated a day before its year, is why the share count is left out.
+    share count, cover-dated a day before its year, is why the share count is left out. Ends further off are
+    common in genuine filings (a 10-Q's prior year-end balances, 90 days and more): a cell moved that far is 11o's.
 11l. *Period type changed* (round 41). A headline flow reported at a date, or a headline balance over a period,
     is held: every check pairs a fact with others of its kind, so a slipped value with its period type changed was
     served (AAPL's revenue x10 with no start, AAPL's equity x10 with one, the revenue beside its genuine cell). Of
@@ -751,6 +752,16 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     flow with no comparative a year earlier, while another headline flow of the same unit and length has comparatives
     but no current cell, are held (AAPL's and MSFT's revenue x10 moved to Revenues, served). None of 2,795 genuine
     original filings of 45 filers is so.
+11o. *Current cells moved onto an earlier period* (round 42). In an original 10-Q or 10-K, a headline fact of an
+    earlier period whose line has no cell of that length (or no balance) at the current period end while at least
+    three other lines do is held when fewer than three lines of the filing report its period, or when it differs
+    from what an earlier filing reported for that period by 2x or more, or in sign: the current cell was dated a
+    quarter or years back, out of reach of 11k and 11m (GE's quarter net income x10 dated the quarter before, AMZN's,
+    TSLA's and GOOGL's revenue, AAPL's annual revenue three years back, equity x10 at the last quarter end, served
+    fresh). Of 102,056 genuine headline facts of earlier periods in original filings of 45 filers one is held: HAS's
+    third-quarter 2015 revenue, dated as its second quarter (the quarter has no other revenue cell), a filer error of
+    this shape. The 17 genuine restated cells of lines missing from their current column differ from the earlier
+    filing by at most 1.69x (HAS) and never in sign (NFLX's restated cost of revenue, 3% to 5%).
 11i. *Headlines at zero* (round 39). A 0 has no logarithm, so the scale and relation checks skipped it: revenue,
     net income, operating income, assets, cash or equity set to 0 in a newest filing were served fresh. The headline
     totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, share
@@ -1053,7 +1064,14 @@ are on 45 filers' company facts to 2026-12-29.
   cut off, and the map carries no count of its own).
 - A footnote flow relabelled to another period (a lease cost, a goodwill movement, other comprehensive income): 63
   genuine footnote concept-filings already pair no comparative of their length (D-036 11h judges headline flows
-  only).
+  only). Headline lines relabelled to another length, dated a few days off or moved onto an earlier period are held
+  (D-036 11h, 11k, 11m, 11o); a headline cell moved onto a period the filing itself reports duplicates its own
+  comparative there and is refused.
+- A current headline cell moved, as filed or slipped by less than 2x, onto an earlier period that the filing's other
+  lines report (round 42: a quarter's figures served as the quarter before's): genuine restated cells of lines
+  missing from their current column differ from the earlier filing by up to 1.69x (HAS's revenue, NKE's operating
+  cash flow 1.16x), and a quarter's figures usually differ from the quarter before's by less. The line's current
+  cell is missing from the response, which shows the column without it.
 - A comparative cell (not the current period) relabelled alone into another currency: 28 genuine concept-filing
   pairs carry a period only in another currency beside reporting-currency periods (debt face amounts, 3M's asbestos
   liability), so only the current period end is judged (D-036 11d). A comparative is a prior period's figure as this
@@ -1098,6 +1116,10 @@ are on 45 filers' company facts to 2026-12-29.
   tenor nudged: a genuine quiet day (2026-02-03) moved only two tenors, by 0.01.
 - A whole-curve shift under 1.5 points held over several days is flagged as a large move, not held (the largest
   recorded daily move of any tenor is 0.16 point, but policy moves of 0.5 happen in a day).
+- The newest days relabelled a business day or more later (round 42: a stale curve served fresh): every day keeps
+  its own curve, so nothing in the file contradicts the dates; a day relabelled into the future, or before 15:30 New
+  York time on its day, is refused, and the business day left empty is reported by the calendar-gap warning. A
+  missing day is not refused alone, as Treasury skips holidays and unscheduled closures.
 
 *Any weekly or daily series.*
 - A single missing period inside a window (one week of ten) is reported as a warning, not refused: sources skip a

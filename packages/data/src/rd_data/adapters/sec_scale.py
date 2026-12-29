@@ -1241,13 +1241,15 @@ def _unit_slips(records: list[FundamentalFact]) -> set[int]:
 
 def _disguised_cells(records: list[FundamentalFact]) -> set[int]:
     """Headline cells moved out of reach of the checks that pair a fact with its column: relabelled into another unit,
-    dated a few days off, given the other period type, a period of their own, or another tag (D-036 11d, 11k-11n)."""
+    dated a few days off, given the other period type, a period of their own, another tag or an earlier period
+    (D-036 11d, 11k-11o)."""
     return (
         _relabelled_cells(records)
         | _shifted_ends(records)
         | _wrong_period_kind(records)
         | _lonely_periods(records)
         | _moved_tags(records)
+        | _moved_back(records)
     )
 
 
@@ -1409,6 +1411,62 @@ def _moved_tags(records: list[FundamentalFact]) -> set[int]:
                 if current and not comparative:
                     out.update(cells[(acc, concept, unit, length)])
     return out
+
+
+#: Lines of a length at the current period end that make a headline line's missing cell of that length a gap.
+MOVED_BACK_LINES = 3
+#: Factor between a moved cell and what an earlier filing reported for its period beyond which it is not a
+#: restatement: genuine restated cells of lines missing from the current column differ by at most 1.69x (HAS).
+MOVED_BACK_FACTOR = 2.0
+
+
+def _moved_back(records: list[FundamentalFact]) -> set[int]:
+    """In an original 10-Q or 10-K, a headline fact of an earlier period whose line has no cell of that length (or no
+    balance) at the current period end while at least MOVED_BACK_LINES other lines do, and that either fewer than
+    MOVED_BACK_LINES lines of the filing report, or differs from what an earlier filing reported for its period by
+    MOVED_BACK_FACTOR or in sign: the current cell moved onto an earlier period, out of reach of every check that pairs
+    it with its column (round 42: GE's quarter net income x10 dated the quarter before, AMZN's, TSLA's and GOOGL's
+    revenue, AAPL's annual revenue three years back, equity x10 at the last quarter end, were served fresh). Of
+    102,056 genuine headline facts of earlier periods in original filings of 45 filers one is held: HAS's
+    third-quarter 2015 revenue, dated as its second quarter (612.6M; the quarter has no other revenue cell); the 17
+    genuine restated cells of lines missing from their current column differ from the earlier filing by at most
+    1.69x and never in sign. A current cell moved as filed is left (D-039)."""
+    columns = current_columns(records)
+    end = {acc: records[idx[0]].period_end for acc, idx in columns.items() if records[idx[0]].form in ("10-Q", "10-K")}
+
+    def length(f: FundamentalFact) -> int | None:
+        return None if f.period_start is None else round((f.period_end - f.period_start).days / 91)
+
+    lines: dict[tuple[str, date | None, date], set[str]] = defaultdict(set)
+    current: set[tuple[str, str, int | None]] = set()
+    reported: dict[tuple[str, str, date | None, date], list[FundamentalFact]] = defaultdict(list)
+    for f in records:
+        lines[(f.accession, f.period_start, f.period_end)].add(f.concept)
+        reported[(f.concept, f.unit, f.period_start, f.period_end)].append(f)
+        if f.accession in end and f.period_end == end[f.accession]:
+            current.add((f.accession, f.concept, length(f)))
+    busy = Counter((acc, n) for acc, _, n in current)
+
+    def contradicted(f: FundamentalFact) -> bool:
+        earlier = [g for g in reported[(f.concept, f.unit, f.period_start, f.period_end)] if g.filed < f.filed]
+        if not earlier or not f.value:
+            return False
+        before = max(earlier, key=lambda g: g.filed).value
+        if not before:
+            return False
+        ratio = abs(f.value / before)
+        return (f.value > 0) != (before > 0) or max(ratio, 1 / ratio) >= MOVED_BACK_FACTOR
+
+    return {
+        i
+        for i, f in enumerate(records)
+        if f.accession in end
+        and f.period_end < end[f.accession]
+        and _is_headline(f.concept)
+        and (f.accession, f.concept, length(f)) not in current
+        and busy[(f.accession, length(f))] >= MOVED_BACK_LINES
+        and (len(lines[(f.accession, f.period_start, f.period_end)]) < MOVED_BACK_LINES or contradicted(f))
+    }
 
 
 RELABELLED_TOLERANCE = 0.01

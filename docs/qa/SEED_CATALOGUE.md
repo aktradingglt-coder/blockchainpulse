@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–41 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–42 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -178,6 +178,8 @@ its outcome.
 | Synthetic: the newest revenue x10 with its start removed (a flow reported at a date), or equity x10 given a start (a balance over a period). Each check pairs a fact with others of its kind, so both were served fresh (AAPL, MSFT, AMZN, WMT, KO, JNJ), the revenue beside its genuine cell; no genuine headline fact of 45 filers has the other period type. | `test_a_headline_line_given_the_other_period_type_is_held` (`test_hardening.py`) |
 | Synthetic: the newest net income x10 with its start moved a day or five, a period no other line reports beside the filing's own year (MSFT, AMZN, KO quarter net income, diluted EPS, served fresh). A headline period of its own a quarter from the filing's periods (ORCL's fourth-quarter revenue in its 10-K) is served. | `test_a_headline_cell_whose_start_moved_a_few_days_is_held` (`test_hardening.py`) |
 | Synthetic: the newest 10-K's revenue x10 moved to RevenueFromContractWithCustomerExcludingAssessedTax, its comparative left under Revenues (AAPL, MSFT served at ten times). No genuine original filing of 45 filers carries a headline flow's current cell alone under one tag and the comparatives under another. | `test_current_revenue_moved_to_another_revenue_tag_is_held` (`test_hardening.py`) |
+| Synthetic: the newest 10-K's net income (x10, or as filed) dated three years back, or its assets x10 dated a year before the last balance sheet: a period no other line of the filing reports, and the line has no current cell while the rest of the column does (GE's, AMZN's, TSLA's, GOOGL's quarter figures dated the quarter before, served fresh). The filing's own comparatives are served; of 102,056 genuine headline facts of earlier periods one is held (HAS's 2015 third-quarter revenue, dated as its second quarter). | `test_a_current_cell_moved_onto_an_earlier_period_is_held` (`test_hardening.py`) |
+| Synthetic: the newest 10-Q's equity x10 dated at the last quarter end, a date the filing's equity statement reports for other lines, so the period is not one of its own (TSLA, GE, PEP, served fresh). The last 10-Q reported equity at that date at a tenth of it: held. The same cell moved as filed (a 10% change) is the D-039 limit and is served. | `test_a_balance_moved_onto_the_last_quarter_end_is_held_against_the_earlier_filing` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -392,7 +394,9 @@ These tests assert a warning, not a hold.
 - A sign flip in a table that does not close as tagged, or that moves an identity by less than 1% (`Revenues`, bank
   equity components, small OCI and NCI lines, MMM's cash flows).
 - A company's first filing mis-scaled whole; a ticker map of 8,000 to 10,442 rows served as complete.
-- A footnote flow (not a headline line) relabelled to another period.
+- A footnote flow (not a headline line) relabelled to another period (headline lines: Caught above).
+- A current headline cell moved, as filed or slipped by less than 2x, onto an earlier period the filing's other
+  lines report.
 - The ticker map's CIK mistyped to an unused CIK, or two rows exchanging CIKs.
 - Foreign issuers' 20-F and 40-F filings: not served (D-040), so their seeds have nothing to reach.
 - A line moved out of its filing into an amendment filed on a later day.
@@ -412,6 +416,7 @@ These tests assert a warning, not a hold.
 - A whole file keyed in another unit (÷10, ×2), and the bills ×10 at low rates.
 - Tenor values or headers swapped between close tenors, one tenor frozen for days, a copy with one tenor nudged.
 - A whole-curve shift under 1.5 points held over several days (flagged as a large move).
+- The newest days relabelled a business day or more later (the empty day is a calendar-gap warning).
 
 ### Kraken
 - Open interest scale slips, and an open interest of 0.
