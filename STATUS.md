@@ -5,9 +5,9 @@ _Last updated: 2026-12-29_
 ## Current phase
 
 **P0 Foundations — PASSED (review round 4).** **P1 Data layer — review rounds 1–34 returned ONE MORE PASS; major
-findings worked through in ledger rows 5–38 (row 38 lists what round 34's seeds still serve: dividends per share,
-operating cash flow, tax and equity slipped alone, some inventory and long-term debt slips, Treasury swaps and
-whole-file slips, Kraken scale slips); awaiting review round 35.** P2 does not start until the P1 reviewer returns PASS.
+findings worked through in ledger rows 5–38. Exit criterion 2 is now judged against the fixed seed catalogue
+`docs/qa/SEED_CATALOGUE.md` (D-038, the owner's decision of 2026-12-29: every catalogued seed caught by its test,
+clean data clean, stated limits documented); awaiting review round 35 on that basis.** P2 does not start until the P1 reviewer returns PASS.
 
 ## Done (P0), with evidence
 
@@ -41,7 +41,7 @@ whole-file slips, Kraken scale slips); awaiting review round 35.** P2 does not s
 | HTTP: host allow-list (SSRF guard), retries with full jitter + Retry-After, typed errors, redacted URLs | `test_http.py` |
 | Shared rate limits (atomic Lua token buckets), circuit breaker, response cache — on real Valkey | `test_resilience.py`, `tests/integration/test_data_redis.py` |
 | Freshness per §5.4 with exchange calendars; COT measured from release (D-027); Treasury weekend rows refused and exchange-holiday rows held (D-033); other sources' rows are not checked against a calendar | `test_freshness.py` |
-| QA checks for seeded bad data (gaps, spikes, duplicates, non-monotonic, OHLC violations, rejected rows; SEC company facts by the relations of D-036). Not yet met as an exit criterion: the stated limits of D-031, D-033 and D-036 list what seeds still pass (whole-window unit slips with no anchor, single SEC lines outside any relation, filers outside the calibration set) | `test_quality.py`, `test_hardening.py` |
+| QA checks for seeded bad data, judged against the fixed seed catalogue (D-038): every seed class of review rounds 1–34 caught by a named test, or listed with its measurement as a stated limit (single SEC lines in no relation, whole-window unit slips with no anchor, coherent COT rewrites, Treasury tenor swaps, Kraken scale slips) | `docs/qa/SEED_CATALOGUE.md`, `test_seed_catalogue.py`, `test_quality.py`, `test_hardening.py` |
 | Seeded bad data end to end through the adapters, mostly by corrupting real cassettes (bad prints, impossible values, NaN, wrong subject/series/year, renamed columns, malformed payloads, stale symbols) | `test_hardening.py` |
 | Provider circuit state on the status page | `/v1/status` → `providers`, `tests/integration/test_services.py` |
 | Adapters: CFTC (6 datasets), SEC EDGAR, US Treasury, EIA, Kraken Futures (CCXT), FRED (flag off), Twelve Data (flag off) | `test_adapters_unit.py`, `test_kraken_unit.py` |

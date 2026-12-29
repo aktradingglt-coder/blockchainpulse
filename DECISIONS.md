@@ -840,3 +840,22 @@ not be written back out as UTF-8), and nesting too deep for the interpreter rais
 orjson stays installed only because ccxt requires it on CPython, and ccxt uses it to parse Kraken's responses
 internally. That remaining exposure is what the four ignores accept. **Review.** Re-check by 2027-01-31. Drop each ID
 from `AUDIT_ACCEPTED` as soon as a fixed orjson release exists, and move ccxt to it.
+
+### D-038 · 2026-12-29 · P1 exit criterion 2 is judged against a fixed seed catalogue
+**Decision (the project owner's, 2026-12-29).** "QA checks catch seeded bad data" is met when all three hold:
+1. Every seed under **Caught** in `docs/qa/SEED_CATALOGUE.md` is held or refused, as its named test asserts, and that
+   test passes in CI. `test_seed_catalogue.py` keeps the catalogue and the suite in step.
+2. Clean data stays clean. The recorded cassettes replay with every response served. On the SEC clean baseline (the
+   45 calibration and out-of-sample filers, `docs/qa/sec_clean_baseline.json`: 1,475 facts held, 10 of them in a
+   newest filing, on data to 2026-12-29), no genuine fact of a newest filing is newly held, and every response keeps
+   its freshness.
+3. Every class under **Stated limits** is documented in DECISIONS with its measurement.
+
+A reviewer verifies these three and may hunt for new seeds. A new finding outside both parts of the catalogue is a
+major. It is either fixed and catalogued under Caught, or, when a measurement on genuine data shows no safe check
+exists, recorded under Stated limits with that measurement; the next review then verifies the entry. Crashes,
+untyped errors and regressions are always majors and are fixed.
+**Reason.** Review rounds 1–34 all returned ONE MORE PASS. Every round fixed what it found, but each fresh reviewer
+seeded a new class, mostly single SEC lines in no relation to check them against. The complete check for those (each
+filing's calculation linkbase, D-036) belongs to a later phase. An open-ended adversarial search cannot converge, so
+the owner fixed the criterion to the catalogue of everything found so far, plus a rule for what any new finding needs.
