@@ -4757,7 +4757,7 @@ async def test_sec_periods_that_start_after_they_end_are_never_served() -> None:
         _fact("2026-06-30", "2026-03-31", 1.0, "a")
 
 
-@pytest.mark.parametrize("seed", ["own_end", "split"])
+@pytest.mark.parametrize("seed", ["own_end", "split", "lag2", "lag5"])
 async def test_sec_filing_dates_that_cannot_be_a_filings_are_never_served(seed: str) -> None:
     """Every fact of the newest filing dated its own period end, or half of them 45 days later than the rest: one filing
     has one date, after its period closes (at least 10 days after on 3,055 filings of 45 filers), so no fact of that
@@ -4765,6 +4765,13 @@ async def test_sec_filing_dates_that_cannot_be_a_filings_are_never_served(seed: 
     request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
 
     def misdate(data: dict[str, Any], newest: str) -> None:
+        main = max(
+            f["end"]
+            for c in data["facts"]["us-gaap"].values()
+            for u in c["units"].values()
+            for f in u
+            if f["accn"] == newest
+        )
         k = 0
         for c in data["facts"]["us-gaap"].values():
             for u in c["units"].values():
@@ -4772,6 +4779,8 @@ async def test_sec_filing_dates_that_cannot_be_a_filings_are_never_served(seed: 
                     if f["accn"] == newest:
                         if seed == "own_end":
                             f["filed"] = f["end"]
+                        elif seed.startswith("lag"):  # every fact dated days after the quarter end: a look-ahead
+                            f["filed"] = (date.fromisoformat(main) + timedelta(days=int(seed[3:]))).isoformat()
                         elif k % 2:
                             f["filed"] = (date.fromisoformat(f["filed"]) + timedelta(days=45)).isoformat()
                         k += 1
@@ -5189,3 +5198,62 @@ async def test_kraken_candles_that_break_the_open_close_chain_are_held(seed: str
         return
     served = [b for b in resp.records if isinstance(b, Bar)]
     assert all(b == truth[b.ts] for b in served)
+
+
+# ------------------------------------------------------------------------------------- review round 33 (P1)
+
+
+@pytest.mark.parametrize(
+    ("concept", "taxonomy"),
+    [("WeightedAverageNumberOfDilutedSharesOutstanding", "us-gaap"), ("EntityCommonStockSharesOutstanding", "dei")],
+)
+def test_negative_share_counts_are_held(concept: str, taxonomy: str) -> None:
+    """A share count cannot be negative (none of 41,000+ facts of 45 filers is): a sign-reversed diluted or cover share
+    count is held."""
+    fact = FundamentalFact(
+        cik="0000000001", concept=concept, taxonomy=taxonomy, unit="shares", value=-14.7e9,
+        period_start=None if taxonomy == "dei" else date(2025, 9, 28), period_end=date(2026, 9, 26), form="10-K",
+        filed=date(2026, 10, 30), accession="a",
+    )  # fmt: skip
+    held, _ = sec_scale.scale_errors([fact])
+    assert held == {0}
+
+
+_CAPEX = "PaymentsToAcquirePropertyPlantAndEquipment"
+
+
+@pytest.mark.parametrize(("concept", "factor"), [("Revenues", 10.0), (_CAPEX, 10.0), ("Revenues", 0.1)])
+def test_revenue_or_capex_keyed_off_against_its_assets_ratio_is_held(concept: str, factor: float) -> None:
+    """The newest year's revenue or capex x10 or a tenth on its own: its ratio to the filing's total assets sits a
+    power of 10 from that ratio in earlier years, and the figure sits that power from the prior year printed beside it
+    (genuine growth moves the assets too). It is held; unslipped, nothing is."""
+    years = range(2020, 2027)
+
+    def facts(slip: float) -> list[FundamentalFact]:
+        out = []
+        for y in years:
+            accession = f"k{y}"
+            for year in (y - 1, y):
+                if year < 2020:
+                    continue
+                grow = 1.06 ** (year - 2020)
+                value = (40_123e6 if concept == "Revenues" else 3_217e6) * grow
+                if y == 2026 and year == 2026:
+                    value *= slip
+                out.append(FundamentalFact(
+                    cik="0000000001", concept=concept, taxonomy="us-gaap", unit="USD", value=value,
+                    period_start=date(year, 1, 1), period_end=date(year, 12, 31), form="10-K",
+                    filed=date(y + 1, 2, 20), accession=accession,
+                ))  # fmt: skip
+                out.append(FundamentalFact(
+                    cik="0000000001", concept="Assets", taxonomy="us-gaap", unit="USD", value=90_517e6 * grow,
+                    period_end=date(year, 12, 31), form="10-K", filed=date(y + 1, 2, 20), accession=accession,
+                ))  # fmt: skip
+        return out
+
+    records = facts(factor)
+    held = sec_scale._turnover_slips(records)
+    assert {(records[i].concept, records[i].period_end.year, records[i].accession) for i in held} == {
+        (concept, 2026, "k2026")
+    }
+    assert not sec_scale._turnover_slips(facts(1.0))

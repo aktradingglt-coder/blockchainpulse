@@ -11,10 +11,17 @@ import pytest
 from rd_core import jsonio
 
 
-@pytest.mark.parametrize("body", [b"NaN", b"[Infinity]", b'{"v": -Infinity}', b"\xff\xfe", b"{", b""])
+@pytest.mark.parametrize(
+    "body",
+    [b"NaN", b"[Infinity]", b'{"v": -Infinity}', b"\xff\xfe", b"{", b"", b'"\\ud800"', b'["x\\udc00"]', b"[" * 100_000],
+)
 def test_malformed_json_non_finite_constants_and_bad_utf8_are_refused(body: bytes) -> None:
     with pytest.raises(jsonio.JSONDecodeError):
         jsonio.loads(body)
+
+
+def test_a_surrogate_pair_escape_decodes() -> None:
+    assert jsonio.loads(b'"\\ud83d\\ude00"') == "\U0001f600"
 
 
 def test_bytes_and_text_decode_alike() -> None:

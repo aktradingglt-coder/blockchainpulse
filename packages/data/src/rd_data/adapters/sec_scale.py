@@ -191,6 +191,12 @@ NEVER_NEGATIVE = frozenset(
         "InterestIncomeOperating",
         "CommonStockSharesOutstanding",
         "WeightedAverageNumberOfSharesOutstandingBasic",
+        # round 33: none negative in 41,000+ facts of 45 filers (data to 2026-12-29)
+        "WeightedAverageNumberOfDilutedSharesOutstanding",
+        "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+        "EntityCommonStockSharesOutstanding",
+        "CommonStockDividendsPerShareDeclared",
+        "CommonStockDividendsPerShareCashPaid",
         # expenses and outflows, none negative in the same filers' clean 10-K and 10-Q facts (round 26); total
         # revenue stays out (asset managers can report it negative), and a statement flipped whole is found through
         # its expenses (_flipped_statements)
@@ -876,6 +882,7 @@ def scale_errors(records: list[FundamentalFact]) -> tuple[set[int], set[int]]:
     held |= _beyond_assets(records, logs, held)
     held |= _cover_share_errors(records)
     held |= _operating_above_revenue(records)
+    held |= _turnover_slips(records)
     held |= _statement_shifts(records, neighbours, held)
     tables = {(records[i].concept, records[i].unit, records[i].accession, records[i].period_end) for i in held}
     held |= {i for i, f in enumerate(records) if (f.concept, f.unit, f.accession, f.period_end) in tables}
@@ -992,6 +999,60 @@ def _operating_above_revenue(records: list[FundamentalFact]) -> set[int]:
             out.add(op)
         if rev_broke or not op_broke:
             out.update(i for i in tops if records[i].value == records[top].value)
+    return out
+
+
+#: Lines whose ratio to the same filing's total assets is stable for a filer: revenue (turnover) and capital
+#: expenditure. On 45 filers' clean data (to 2026-12-29: 2,956 revenue and 1,176 capex facts with history and a
+#: comparative) none sits within 10^TURNOVER_NEAR of a power of 10 from both its ratio history and its own comparative
+#: (TSLA's 2013 ramp, the nearest, at 10^0.73 and 10^1.18). Long-term debt and equity are left out: a debt issue or a
+#: buyback moves them 10x on both counts (AMZN 2012, BA and MCD 2016).
+_TURNOVER_LINES = (*_REVENUE_LINES, "PaymentsToAcquirePropertyPlantAndEquipment")
+TURNOVER_NEAR = 0.25
+_QUARTER_OR_YEAR = ((80, 100), (350, 380))
+
+
+def _turnover_slips(records: list[FundamentalFact]) -> set[int]:
+    """A revenue or capex figure keyed 10x or a tenth on its own: its ratio to its filing's total assets sits a power
+    of 10 from that ratio in the filer's earlier periods, and the figure sits the same power from the prior-year
+    comparative its own filing prints. Growth or an acquisition moves the line and the assets together."""
+    assets: dict[tuple[str, date], float] = {}
+    lines: dict[_LineKey, list[FundamentalFact]] = {}
+    series: dict[tuple[str, int | None], list[tuple[date, str, float]]] = {}
+    picked: list[tuple[int, float]] = []
+    for f in records:
+        if f.unit != "USD" or f.value <= 0:
+            continue
+        if f.concept == "Assets" and f.period_start is None:
+            assets[(f.accession, f.period_end)] = f.value
+    for i, f in enumerate(records):
+        if f.concept not in _TURNOVER_LINES or f.unit != "USD" or f.value <= 0 or f.period_start is None:
+            continue
+        days = (f.period_end - f.period_start).days
+        if not any(lo <= days <= hi for lo, hi in _QUARTER_OR_YEAR):
+            continue
+        lines.setdefault((f.accession, f.concept, f.unit, _duration(f)), []).append(f)
+        total = assets.get((f.accession, f.period_end))
+        if total:
+            ratio = math.log10(f.value / total)
+            series.setdefault((f.concept, _duration(f)), []).append((f.period_end, f.accession, ratio))
+            picked.append((i, ratio))
+    out: set[int] = set()
+    for i, ratio in picked:
+        f = records[i]
+        earlier = sorted(
+            (abs((e - f.period_end).days), r)
+            for e, acc, r in series.get((f.concept, _duration(f)), [])
+            if acc != f.accession and e < f.period_end and (f.period_end - e).days <= NEIGHBOUR_WINDOW_DAYS
+        )[:NEIGHBOURS]
+        own = _own_comparative(f, lines)
+        if len(earlier) < 2 or own is None:
+            continue
+        from_history = ratio - statistics.median(r for _, r in earlier)
+        from_comparative = math.log10(f.value) - own[0]
+        for step in (1, -1):
+            if abs(from_history - step) <= TURNOVER_NEAR and abs(from_comparative - step) <= TURNOVER_NEAR:
+                out.add(i)
     return out
 
 

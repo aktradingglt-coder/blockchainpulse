@@ -605,7 +605,7 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     lease liabilities and right-of-use assets, accrued, other and employee liabilities, other assets, deferred revenue,
     marketable and held-to-maturity securities, trading securities, commercial paper and short-term borrowings,
     deposits, net loans, paid-in capital and repurchase agreements; equity, retained earnings, treasury stock,
-    minority interest and deferred taxes are reported negative by some) (77 concepts; of 66,747 clean facts in 10-K and
+    minority interest and deferred taxes are reported negative by some) (77 concepts before round 33; of 66,747 clean facts in 10-K and
     10-Q filings and their amendments (66,322 and 425),
     counted in every taxonomy before the adapter's own filters, one is negative: a
     Citi Q4-2020 cost of revenue of −$46M, held with its annual figure;
@@ -622,7 +622,18 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     filings that report the same amount with opposite signs, and half-year or year-to-date sums that one filing's
     flip closes, are held on the side that one filing alone reports or that opposes most of its neighbouring periods'
     signs; undecided cases are left alone. Other lines are not sign-checked across filings: their sign conventions
-    flip between filings so often (OCI, hedges, allowances) that checking them held 1,900 clean facts.
+    flip between filings so often (OCI, hedges, allowances) that checking them held 1,900 clean facts. Round 33 adds
+    the diluted and the combined basic-and-diluted weighted share counts, the cover page's shares outstanding, and
+    dividends declared and paid per share (82 concepts): none is negative in 41,000+ facts of 45 filers (data to
+    2026-12-29). The list had named "share counts" but held only shares outstanding and the basic weighted count.
+11a. *Revenue and capex against assets* (round 33). Revenue or capital expenditure keyed 10x or a tenth on its own,
+    in no relation that could repair it, is held when its ratio to its filing's total assets sits a power of 10 (within
+    10^0.25) from that ratio in the filer's earlier periods and it sits the same power from the prior-year figure its
+    own filing prints: growth or an acquisition moves the line and the assets together. On the 45 filers' clean data
+    no revenue or capex fact meets both (TSLA's 2013 ramp, the nearest, at 10^0.73 and 10^1.18). Long-term debt and
+    equity are not judged this way: a debt issue or a buyback moves them 10x on both counts (AMZN 2012, BA and MCD
+    2016), and dividends per share have no balance to anchor them (a special dividend is 10x the regular one), so a
+    slip of one of those lines alone is still not caught.
 11. *Shifted columns.* A filing's column for one date is held whole when at least 10 of its currency facts can be
     compared with the same periods in other filings, their neighbouring periods, or (a line no other filing reports)
     the filing's own other periods within 400 days, and the column sits a power of 1000 from them (median within
@@ -772,10 +783,11 @@ company's very first filing has nothing in the response to be compared with, bey
   the step window); of 5,889 at 30 filers outside the calibration set, none (before: 1,404 and 2,625 served at ×10).
 - *Dates (P1 review round 30).* A fact whose period starts after it ends is never valid (the schema refuses it; the
   adapter leaves it out and reports it: none in 1.31 million facts of 45 filers). A filing whose facts disagree on its
-  filing date (none of 3,066 accessions do) or that is dated on or before its own current column's period end (the
-  shortest genuine gap is 10 days, on 3,055 filings) has all its facts left out: their point-in-time key is in doubt.
-  Not detected: a filing date moved earlier but still after the period end (every fact dated a week or two before
-  the true filing); the filings index carries the true date and is not yet cross-checked against company facts.
+  filing date (none of 3,066 accessions do) or that is dated less than 7 days after its own current column's period
+  end (the shortest genuine gap is 10 days, on 3,055 filings, and still on 3,059 with data to 2026-12-29) has all its
+  facts left out: their point-in-time key is in doubt (round 33: every fact re-dated 2 or 5 days after the quarter
+  end was served). Not detected: a filing date moved earlier but still 7 days or more after the period end; the
+  filings index carries the true date and is not yet cross-checked against company facts.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -808,6 +820,9 @@ memory-safety bugs in decoding and in the compact encoder; one is hash-collision
 adapter decodes untrusted provider payloads. 3.13.0 is the newest release and the advisories say the bugs are
 unfixed upstream, so no upgrade clears them. `rd_core.jsonio` keeps the behaviour the code relied on: strict UTF-8,
 `NaN` and `Infinity` refused when decoding, compact output, ISO datetimes, and non-finite floats written as null.
+Round 33 found two gaps against orjson, now closed: a lone UTF-16 surrogate escape is refused (the record could
+not be written back out as UTF-8), and nesting too deep for the interpreter raises a decode error, not a
+`RecursionError` that escaped the adapters' malformed-response handling and the circuit breaker.
 orjson stays installed only because ccxt requires it on CPython, and ccxt uses it to parse Kraken's responses
 internally. That remaining exposure is what the four ignores accept. **Review.** Re-check by 2027-01-31. Drop each ID
 from `AUDIT_ACCEPTED` as soon as a fixed orjson release exists, and move ccxt to it.

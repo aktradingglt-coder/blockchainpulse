@@ -5,7 +5,8 @@ orjson 3.13.0, the newest release, has unfixed memory-safety advisories in both 
 code relied on from orjson:
 
 * ``loads`` takes bytes or text, decodes bytes as strict UTF-8, and refuses the non-standard constants ``NaN``,
-  ``Infinity`` and ``-Infinity``, raising :data:`JSONDecodeError` (a ``ValueError``) for every malformed input;
+  ``Infinity`` and ``-Infinity``, escapes for a lone UTF-16 surrogate and nesting too deep for the interpreter,
+  raising :data:`JSONDecodeError` (a ``ValueError``) for every malformed input;
 * ``dumps`` returns compact UTF-8 bytes, writes datetimes, dates and times in ISO 8601, UUIDs as strings and
   dataclasses as objects, and writes non-finite floats as ``null`` (never invalid JSON).
 """
@@ -15,12 +16,18 @@ from __future__ import annotations
 import dataclasses
 import json
 import math
+import re
 from collections.abc import Callable
 from datetime import date, datetime, time
 from typing import Any
 from uuid import UUID
 
 JSONDecodeError = json.JSONDecodeError
+#: A \uD800-\uDBFF escape not followed by a \uDC00-\uDFFF one, or a low half not preceded by a high one.
+_LONE_SURROGATE = re.compile(
+    r"\\u[dD][89abAB][0-9a-fA-F]{2}(?!\\u[dD][c-fC-F][0-9a-fA-F]{2})"
+    r"|(?<!\\u[dD][89abAB][0-9a-fA-F]{2})\\u[dD][c-fC-F][0-9a-fA-F]{2}"
+)
 
 
 def _refuse_constant(name: str) -> Any:  # noqa: ANN401 - json's parse_constant contract
@@ -36,7 +43,13 @@ def loads(data: bytes | bytearray | memoryview | str) -> Any:  # noqa: ANN401 - 
             raise JSONDecodeError(f"invalid UTF-8: {exc.reason}", "", exc.start) from exc
     else:
         text = data
-    return json.loads(text, parse_constant=_refuse_constant)
+    lone = _LONE_SURROGATE.search(text) if "\\u" in text else None
+    if lone is not None:  # an escape for half a UTF-16 pair decodes to no character; orjson refused it too
+        raise JSONDecodeError("lone surrogate escape", text, lone.start())
+    try:
+        return json.loads(text, parse_constant=_refuse_constant)
+    except RecursionError as exc:  # nesting deeper than the interpreter's stack: malformed for our purposes
+        raise JSONDecodeError("JSON nested too deeply", "", 0) from exc
 
 
 def _native(obj: Any) -> Any:  # noqa: ANN401 - any value json cannot write itself

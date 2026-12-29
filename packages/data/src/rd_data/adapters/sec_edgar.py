@@ -434,6 +434,12 @@ def _filing_url(cik: str, accession: str, primary: str | None) -> str:
     return f"{folder}/{primary}" if primary else f"{folder}/{accession}-index.htm"
 
 
+#: A 10-Q or 10-K is filed at least this long after the period end of its current column: the shortest genuine gap on
+#: 3,055 filings of 45 filers is 10 days. A filing dated sooner (every fact re-dated two or five days after the quarter
+#: end) would date its figures before they could have been published, a look-ahead in point-in-time use.
+MIN_FILING_LAG = timedelta(days=7)
+
+
 def _without_misdated_filings(records: list[FundamentalFact]) -> tuple[list[FundamentalFact], int]:
     """The facts left once misdated filings (see _misdated_filings) are taken out, and how many were taken out."""
     undated = _misdated_filings(records)
@@ -443,14 +449,15 @@ def _without_misdated_filings(records: list[FundamentalFact]) -> tuple[list[Fund
 
 def _misdated_filings(records: list[FundamentalFact]) -> set[str]:
     """Filings whose dates cannot be a filing's: facts of one accession that disagree on its filing date (one filing has
-    one date; none of 3,066 accessions of 45 filers do), or a filing dated on or before the period end of its own
-    current column (a 10-Q or 10-K is filed after its period closes: at least 10 days after on 3,055 of them). The
+    one date; none of 3,066 accessions of 45 filers do), or a filing dated less than MIN_FILING_LAG after the period
+    end of its own current column (a 10-Q or 10-K is filed at least 10 days after its period closes on 3,055 of
+    them). The
     point-in-time key of every fact of such a filing is in doubt, so all of them are left out."""
     dates: dict[str, set[date]] = {}
     for f in records:
         dates.setdefault(f.accession, set()).add(f.filed)
     out = {a for a, d in dates.items() if len(d) > 1}
     for accession, idx in current_columns(records).items():
-        if accession not in out and idx and records[idx[0]].filed <= records[idx[0]].period_end:
+        if accession not in out and idx and records[idx[0]].filed < records[idx[0]].period_end + MIN_FILING_LAG:
             out.add(accession)
     return out
