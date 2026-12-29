@@ -628,9 +628,10 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     2026-12-29). The list had named "share counts" but held only shares outstanding and the basic weighted count.
 11a. *Revenue and capex against assets* (round 33). Revenue or capital expenditure keyed 10x or a tenth on its own,
     in no relation that could repair it, is held when its ratio to its filing's total assets sits a power of 10 (within
-    10^0.25) from that ratio in the filer's earlier periods and it sits the same power from the prior-year figure its
-    own filing prints: growth or an acquisition moves the line and the assets together. On the 45 filers' clean data
-    no revenue or capex fact meets both (TSLA's 2013 ramp, the nearest, at 10^0.73 and 10^1.18). Long-term debt and
+    10^0.25) from that ratio in the filer's earlier periods of the same length (a quarter to a year; capex is reported
+    year to date) and it sits the same power from the prior-year figure its own filing prints: growth or an
+    acquisition moves the line and the assets together. On the 45 filers' clean data (3,712 revenue and 1,836 capex
+    facts) no fact meets both within 10^0.3 but one (TSLA's 2013 ramp at 10^0.73 and 10^1.18, outside 10^0.25). Long-term debt and
     equity are not judged this way: a debt issue or a buyback moves them 10x on both counts (AMZN 2012, BA and MCD
     2016), and dividends per share have no balance to anchor them (a special dividend is 10x the regular one), so a
     slip of one of those lines alone is still not caught.

@@ -1009,7 +1009,9 @@ def _operating_above_revenue(records: list[FundamentalFact]) -> set[int]:
 #: buyback moves them 10x on both counts (AMZN 2012, BA and MCD 2016).
 _TURNOVER_LINES = (*_REVENUE_LINES, "PaymentsToAcquirePropertyPlantAndEquipment")
 TURNOVER_NEAR = 0.25
-_QUARTER_OR_YEAR = ((80, 100), (350, 380))
+#: Periods judged: a quarter, a half-year, nine months or a year (cash-flow lines such as capex are reported year to
+#: date), each against earlier periods of the same length.
+_QUARTER_OR_YEAR = ((80, 380),)
 
 
 def _turnover_slips(records: list[FundamentalFact]) -> set[int]:

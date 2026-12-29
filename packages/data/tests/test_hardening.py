@@ -5222,11 +5222,17 @@ def test_negative_share_counts_are_held(concept: str, taxonomy: str) -> None:
 _CAPEX = "PaymentsToAcquirePropertyPlantAndEquipment"
 
 
-@pytest.mark.parametrize(("concept", "factor"), [("Revenues", 10.0), (_CAPEX, 10.0), ("Revenues", 0.1)])
-def test_revenue_or_capex_keyed_off_against_its_assets_ratio_is_held(concept: str, factor: float) -> None:
+@pytest.mark.parametrize(
+    ("concept", "factor", "end_month"),
+    [("Revenues", 10.0, 12), (_CAPEX, 10.0, 12), ("Revenues", 0.1, 12), (_CAPEX, 10.0, 9)],
+)
+def test_revenue_or_capex_keyed_off_against_its_assets_ratio_is_held(
+    concept: str, factor: float, end_month: int
+) -> None:
     """The newest year's revenue or capex x10 or a tenth on its own: its ratio to the filing's total assets sits a
     power of 10 from that ratio in earlier years, and the figure sits that power from the prior year printed beside it
-    (genuine growth moves the assets too). It is held; unslipped, nothing is."""
+    (genuine growth moves the assets too), whether for a year or for nine months to date (cash-flow lines are reported
+    year to date). It is held; unslipped, nothing is."""
     years = range(2020, 2027)
 
     def facts(slip: float) -> list[FundamentalFact]:
@@ -5240,14 +5246,16 @@ def test_revenue_or_capex_keyed_off_against_its_assets_ratio_is_held(concept: st
                 value = (40_123e6 if concept == "Revenues" else 3_217e6) * grow
                 if y == 2026 and year == 2026:
                     value *= slip
+                end = date(year, 12, 31) if end_month == 12 else date(year, 9, 30)
+                filed = date(y + 1, 2, 20) if end_month == 12 else date(y, 10, 30)
+                form = "10-K" if end_month == 12 else "10-Q"
                 out.append(FundamentalFact(
                     cik="0000000001", concept=concept, taxonomy="us-gaap", unit="USD", value=value,
-                    period_start=date(year, 1, 1), period_end=date(year, 12, 31), form="10-K",
-                    filed=date(y + 1, 2, 20), accession=accession,
+                    period_start=date(year, 1, 1), period_end=end, form=form, filed=filed, accession=accession,
                 ))  # fmt: skip
                 out.append(FundamentalFact(
                     cik="0000000001", concept="Assets", taxonomy="us-gaap", unit="USD", value=90_517e6 * grow,
-                    period_end=date(year, 12, 31), form="10-K", filed=date(y + 1, 2, 20), accession=accession,
+                    period_end=end, form=form, filed=filed, accession=accession,
                 ))  # fmt: skip
         return out
 
