@@ -6834,3 +6834,69 @@ async def test_a_split_keyed_into_the_current_column_alone_is_held(factor: float
     split = [f for f in served if f.accession == target[0] and f.period_end >= end and "shares" in f.unit]
     assert not split
     assert [f for f in served if f.accession == target[0] and f.unit == "USD" and f.period_end == end]
+
+
+# ------------------------------------------------------------------------------------- review round 49 (P1)
+
+
+@pytest.mark.parametrize("edit", ["x0.43", "x2", "x0.8", "swapped"])
+async def test_an_amendment_that_disagrees_with_most_of_the_original_is_held(edit: str) -> None:
+    """Synthetic: a 10-Q/A filed five days after AMZN's newest 10-Q, carrying its facts with every dollar figure x0.43,
+    x2 or x0.8, or its current and comparative values exchanged: the whole-filing rules judge originals only, and
+    the amendment, filed later, was served beside them (assets 534.7B for 1,243.4B). Of 65 genuine amendments of
+    123 filers with 50 or more dollar facts an original reported earlier, at most 0.35 disagree with it by more
+    than 1% and a million dollars (AAPL's 2010 10-K/A); an amendment 0.6 or more disagreeing is held whole."""
+    amended = "0001018724-26-900001"
+
+    def seed(data: dict[str, Any]) -> None:
+        newest = _newest_accession(data)
+        for taxonomy in data["facts"].values():
+            for body in taxonomy.values():
+                for unit, rows in body["units"].items():
+                    mine = [f for f in rows if f["accn"] == newest]
+                    copies = []
+                    for f in mine:
+                        g = dict(f, accn=amended, form="10-Q/A")
+                        g["filed"] = (date.fromisoformat(f["filed"]) + timedelta(days=5)).isoformat()
+                        if unit == "USD" and edit.startswith("x"):
+                            g["val"] = round(f["val"] * float(edit[1:]))
+                        copies.append(g)
+                    if unit == "USD" and edit == "swapped":
+                        ends = sorted({f["end"] for f in mine})
+                        if len(ends) >= 2:
+                            flip = dict(zip(ends, reversed(ends), strict=True))
+                            by_end = {(f.get("start"), f["end"]): f["val"] for f in mine}
+                            for g in copies:
+                                lengths = [(s, e) for s, e in by_end if e == flip[g["end"]]]
+                                if lengths:
+                                    g["val"] = by_end[lengths[0]]
+                    rows.extend(copies)
+
+    served = await _served_of(seed)
+    assert served is not None
+    assert not [f for f in served if f.accession == amended]
+
+
+@pytest.mark.parametrize(
+    ("concept", "old", "new"),
+    [
+        ("NetIncomeLoss", "USD", "EUR"),
+        ("NetIncomeLoss", "USD", "shares"),
+        ("Assets", "USD", "shares"),
+        ("WeightedAverageNumberOfDilutedSharesOutstanding", "shares", "USD"),
+        ("EarningsPerShareDiluted", "USD/shares", "USD"),
+    ],
+)
+async def test_a_line_relabelled_across_its_whole_history_is_held(concept: str, old: str, new: str) -> None:
+    """Synthetic: one key of AMZN's company facts changed, so a line's whole history moves to another unit (net income
+    as EUR or shares, assets as shares, diluted shares as USD, EPS as USD): no earlier filing keeps the old unit to
+    compare with, and 423 net income facts were served as EUR. Of 2.53 million genuine facts of 123 filers none is a
+    share count in a currency, EPS in a currency or in shares, or a money headline outside its filing's reporting
+    currency (with none beside it), so every relabelled fact is held."""
+
+    def seed(data: dict[str, Any]) -> None:
+        units = data["facts"]["us-gaap"][concept]["units"]
+        units[new] = units.pop(old)
+
+    served = await _served_of(seed)
+    assert served is None or not [f for f in served if f.concept == concept and f.unit == new]

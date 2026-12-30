@@ -937,9 +937,9 @@ def scale_errors(
     held |= _thousand_slips(records)
     held |= _copied_columns(records)
     held |= _split_filings(records)
-    held |= _unit_slips(records)
+    held |= _unit_slips(records) | unit_class_slips(records)
     held |= _disguised_cells(records)
-    held |= _misdated_filings_whole(records, transitions) | _level_slipped(records) | _unrestated_splits(records)
+    held |= _whole_filings(records, transitions)
     held |= _relabelled_periods(records)
     held |= _unpaired_lengths(records)
     held |= _statement_shifts(records, neighbours, held)
@@ -1613,6 +1613,59 @@ def alien_share(records: list[FundamentalFact]) -> dict[str, tuple[int, int]]:
     return out
 
 
+def amendment_disagreement(records: list[FundamentalFact]) -> dict[str, tuple[int, int]]:
+    """Each 10-K/A or 10-Q/A: (dollar facts disagreeing with what an original filing filed earlier first reported for
+    the same concept, unit and period, by more than 1% and a million dollars; such facts). An amendment restates a
+    few lines; one that disagrees with most of the original's figures is not the company's (round 49: an amendment
+    filed beside the original, every dollar fact x0.43, x2 or x0.8, its columns exchanged, or last year's figures
+    re-dated, was served, as the whole-filing rules judge originals only)."""
+    first: dict[tuple[str, str, date | None, date], tuple[date, float]] = {}
+    for f in records:
+        if f.form in ("10-Q", "10-K"):
+            key = (f.concept, f.unit, f.period_start, f.period_end)
+            if key not in first or f.filed < first[key][0]:
+                first[key] = (f.filed, f.value)
+    out: dict[str, tuple[int, int]] = {}
+    for f in records:
+        if f.form not in ("10-Q/A", "10-K/A") or f.unit != "USD":
+            continue
+        reported = first.get((f.concept, f.unit, f.period_start, f.period_end))
+        if reported is None or reported[0] > f.filed:
+            continue
+        off, total = out.get(f.accession, (0, 0))
+        e = reported[1]
+        out[f.accession] = (off + (abs(f.value - e) > max(0.01 * abs(e), 1e6)), total + 1)
+    return out
+
+
+#: Share of an amendment's dollar facts (AMENDED_LINES or more that an earlier original reported) disagreeing with
+#: the original beyond which the amendment is held whole: of 65 genuine amendments of 123 filers with 50 or more, the
+#: largest share is 0.35 (AAPL's 2010 10-K/A, restating revenue recognition), the next 0.23; a mis-keyed or foreign
+#: amendment disagrees at about 1.
+AMENDED_SHARE = 0.6
+AMENDED_LINES = 50
+
+
+def _whole_filings(records: list[FundamentalFact], transitions: frozenset[date]) -> set[int]:
+    """Filings, histories and current share columns held together (D-036 11p, 11q, 11r, 11s)."""
+    return (
+        _misdated_filings_whole(records, transitions)
+        | _level_slipped(records)
+        | _unrestated_splits(records)
+        | _foreign_amendments(records)
+    )
+
+
+def _foreign_amendments(records: list[FundamentalFact]) -> set[int]:
+    """Every fact of a 10-K/A or 10-Q/A most of whose dollar figures disagree with the originals' (AMENDED_SHARE)."""
+    bad = {
+        acc
+        for acc, (off, total) in amendment_disagreement(records).items()
+        if total >= AMENDED_LINES and off >= AMENDED_SHARE * total
+    }
+    return {i for i, f in enumerate(records) if f.accession in bad}
+
+
 def _misdated_filings_whole(records: list[FundamentalFact], transitions: frozenset[date] = frozenset()) -> set[int]:
     """Every fact of an original 10-Q or 10-K dated off its fiscal year: one that no longer touches the previous 10-K's
     year end (round 45: a whole newest filing dated 1 to 6 months forward, values and lag kept, was served fresh
@@ -1728,6 +1781,78 @@ _HEADLINE_BALANCES = frozenset(
         "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
     }
 )
+
+
+#: Share counts: never in a currency (no genuine fact of 123 filers is).
+_SHARE_COUNTS = frozenset(
+    {
+        *_AVERAGE_SHARES,
+        "CommonStockSharesOutstanding",
+        "CommonStockSharesIssued",
+        "EntityCommonStockSharesOutstanding",
+    }
+)
+#: Money headlines: always in the filing's reporting currency (every genuine fact of 123 filers is).
+_MONEY_HEADLINES = frozenset(
+    {
+        *_HEADLINE_BALANCES,
+        *_HEADLINE_INCOME,
+        "Revenues",
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "CostOfRevenue",
+        "GrossProfit",
+        "OperatingIncomeLoss",
+        "IncomeTaxExpenseBenefit",
+        "LongTermDebt",
+        "LongTermDebtNoncurrent",
+        "LongTermDebtCurrent",
+        "NetCashProvidedByUsedInOperatingActivities",
+        "NetCashProvidedByUsedInInvestingActivities",
+        "NetCashProvidedByUsedInFinancingActivities",
+    }
+)
+
+
+def unit_class_slips(records: list[FundamentalFact]) -> set[int]:
+    """A fact in a unit its concept never carries: a share count in a currency, EPS in a currency or in shares, or a
+    money headline in anything but its filing's reporting currency (its current column's most common unit, else the
+    company's most common currency) with no fact of that currency beside it for the same period (PEP's current debt
+    in euros and Canadian dollars is a detail of its dollar total). A line relabelled across its whole history leaves
+    no earlier filing in the old unit for _unit_slips to compare with (round 49: AAPL's net income as EUR or as
+    shares, its total assets as shares, its weighted shares as USD were served). Of 2.53 million genuine facts of 123
+    filers none is held: EPS is in a currency per share or, at 10 filers' 2009-2010 filings, 'pure'; no share count
+    carries a currency, and every money headline is in its filing's reporting currency or beside it."""
+    columns = current_columns(records)
+    reporting = {acc: Counter(records[i].unit for i in idx).most_common(1)[0][0] for acc, idx in columns.items()}
+    currencies = Counter(f.unit for f in records if _is_currency(f.unit))
+    usual = currencies.most_common(1)[0][0] if currencies else None
+    in_reporting = {
+        (f.accession, f.concept, f.period_start, f.period_end)
+        for f in records
+        if f.concept in _MONEY_HEADLINES and f.unit == reporting.get(f.accession, usual)
+    }
+    held: set[int] = set()
+    for i, f in enumerate(records):
+        if f.concept in _SHARE_COUNTS:
+            wrong = _is_currency(f.unit)
+        elif f.concept in ("EarningsPerShareBasic", "EarningsPerShareDiluted"):
+            wrong = _is_currency(f.unit) or f.unit == "shares"
+        elif f.concept in _MONEY_HEADLINES:
+            wrong = (
+                f.unit != reporting.get(f.accession, usual)
+                and (
+                    f.accession,
+                    f.concept,
+                    f.period_start,
+                    f.period_end,
+                )
+                not in in_reporting
+            )
+        else:
+            continue
+        if wrong:
+            held.add(i)
+    return held
 
 
 def _wrong_period_kind(records: list[FundamentalFact]) -> set[int]:

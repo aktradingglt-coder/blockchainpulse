@@ -801,7 +801,8 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
       earlier periods an earlier original filing reported) agree with none of those earlier figures, within 1% or a
       million dollars, is held whole: of 5,912 genuine filings of 123 filers the largest share is 0.71 (GE's 2023 10-K
       after the GE HealthCare spin-off); without the tolerance TSLA's 2019 change from thousands to millions reads
-      as 0.98. A whole filing keyed by a non-decimal factor (×2, ×0.8) is held the same way.
+      as 0.98. A whole original filing keyed by a non-decimal factor (×2, ×0.8) is held the same way; an
+      amendment is judged against its original by 11s.
     - The whole company-facts history rescaled (AAPL's ×1000, KO's ×10, JPM's ×0.001) was served: the size bounds are
       multiples of the filer's own total assets, which slipped too. Every fact of a company is held when the median,
       over its filings, of log10(diluted EPS x diluted weighted shares / net income) lies beyond 0.65 (at least 4
@@ -824,8 +825,26 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     123 filers none of the 45 calibrated reaches 10^0.5 unrestated, and the 19 filings at 10^0.75 or more are at 9
     small filers outside them (shells and reverse mergers, up to 10^1.12), whose share figures of those filings are
     held: 294 share and per-share facts of older filings at 8 of the 78 filers outside the calibration, no fact of a
-    newest filing and no freshness changed. A split keyed into the current column and its comparatives together cannot be told from a genuine split
-    (D-039).
+    newest filing and no freshness changed. A split keyed into the current column and its comparatives together
+    cannot be told from a genuine split (D-039).
+11s. *Amendments judged against their originals* (round 49). The whole-filing rules of 11p and 11q judge original
+    10-Qs and 10-Ks, so the same seeds filed as a 10-Q/A or 10-K/A beside the genuine original were served (AMZN's
+    every dollar fact ×0.43: assets 534.7B for 1,243.4B; ×2 and ×0.8 at AAPL; columns exchanged; last year's
+    figures re-dated; also at PG and MSFT). Every fact of an amendment is held when 0.6 or more of 50 or more of
+    its dollar facts disagree, by more than 1% and a million dollars, with what an original filed earlier first
+    reported for the same concept, unit and period (AMENDED_SHARE): of 65 genuine amendments of 123 filers with 50
+    or more such facts the largest share is 0.35 (AAPL's 2010 10-K/A, restating revenue recognition), the next
+    0.23. An amendment with fewer such facts is not judged (D-039).
+11t. *A line relabelled across its whole history* (round 49). One changed key of the company facts moves every
+    filing's facts of a line to another unit, so no earlier filing keeps the old unit to compare with (_unit_slips)
+    and no comparative stays in dollars (_relabelled_cells): AAPL's net income as EUR or shares, its assets as
+    shares, AMZN's diluted shares as USD were served. A share count (weighted average, outstanding, issued, the
+    cover count) in a currency, EPS in a currency or in shares, and a money headline (the balance-sheet and income
+    totals, revenue, cost of revenue, gross profit, operating income, income tax, long-term debt, the three
+    cash-flow totals) in anything but its filing's reporting currency with no fact in that currency beside it for
+    the same period are held. Of 2.53 million genuine facts of 123 filers none is: EPS is in a currency per share
+    or, in 10 filers' 2009-2010 filings, 'pure'; PEP's current debt in euros and Canadian dollars sits beside its
+    dollar total.
 11i. *Headlines at zero* (round 39). A 0 has no logarithm, so the scale and relation checks skipped it: revenue,
     net income, operating income, assets, cash or equity set to 0 in a newest filing were served fresh. The headline
     totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, shares
@@ -1101,8 +1120,9 @@ are on 45 filers' company facts to 2026-12-29.
   parts reaching 0.84 of their totals.
 - Non-decimal factors on some lines (×2, ×1.25, assets ×1.5 against liabilities and equity) are flagged by the
   identity checks where they break one, not held: genuine restatements and acquisitions move lines by such factors.
-  A whole filing keyed so breaks no identity and is held by 11q only when its comparatives disagree with the
-  company's earlier figures; with only its current column keyed so, it is served (no comparative disagrees). Two lines of one filing exchanging values
+  A whole original filing keyed so breaks no identity and is held by 11q only when its comparatives disagree with
+  the company's earlier figures, a whole amendment by 11s when its figures disagree with the original's; with only
+  a current column keyed so, it is served (no comparative disagrees). Two lines of one filing exchanging values
   (revenue and cost of goods, current assets and liabilities, investing and financing cash flows) are the same
   class: where the swap breaks an identity it breaks it by no power of ten, which the checks flag but cannot pin on
   either line, as genuine filings also leave relations broken as tagged (MMM's cash-flow statement, AMZN's rate
@@ -1183,8 +1203,17 @@ are on 45 filers' company facts to 2026-12-29.
   windows have not been calibrated.
 - A line moved out of its filing, mis-keyed, into an amendment filed on a later day: it escapes its original's
   relations, and genuine amendments restate and add lines (11 of the 12 accessions with under 30 facts in 45 filers
-  are amendments). A mis-keyed copy in an amendment beside the original's own figure is held (round 39: AAPL's
-  revenue x10 in a 10-K/A 30 days after the 10-K).
+  are amendments). A mis-keyed copy in an amendment beside the original's own figure is held when slipped by a
+  power of ten (round 39: AAPL's revenue x10 in a 10-K/A 30 days after the 10-K) or when the amendment is 0.6 or
+  more of 50 or more dollar facts off the original (11s); an amendment with fewer such facts, or keyed off by a
+  non-decimal factor on fewer than 0.6 of them, is served. A held amendment can leave a response staler than the
+  original alone (round 49: an all-zero 10-K/A at AAPL), as its filing still dates the company's reports.
+- A copy of a stale filer's last 10-Q filed under a new accession within the filing window (round 49: XOM's first
+  quarter copied and filed 190 days after its period end served fresh): the copy is a genuine-looking original,
+  and 7 of 6,478 genuine originals share a form and period with another. The class of a filing date moved later
+  within the window.
+- A footnote line relabelled into a nonsense unit (a 70-character string, 'shares/USD') is served under that unit;
+  11t judges the headline lines. Compact ISO dates (20261019) are read as the same date.
 - The ticker map's CIK for a ticker mistyped to a CIK no other row carries, or two rows exchanging CIKs: the map has
   no anchor inside it (a CIK under two registrant names is left out, D-033). The facts fetch checks the CIK it was
   asked for, not the ticker's name; checking the facts' entity name against the map's title belongs to the resolver

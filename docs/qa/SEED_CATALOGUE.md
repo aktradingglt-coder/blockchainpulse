@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–48 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–49 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -197,6 +197,8 @@ its outcome.
 | Synthetic: AMZN's newest 10-Q replaced by its 10-Q of a year earlier, every start and end moved forward 364 to 366 days, the newest filing's accession, form and filing date kept: a year-old quarter was served fresh as the current one (AAPL's 2025 10-K served 416.2B of revenue for 478.8B). A shift of a year lands on a fiscal year end again and keys no comparative exactly, but its current figures are the company's own of a year earlier: of 6,025 genuine filings of 123 filers with 20 or more current cells that have a year-earlier value at most 0.19 equal it, so a filing half or more equal is held whole. | `test_last_years_filing_re_dated_a_year_on_is_held` (`test_hardening.py`) |
 | The newest row's primary document null (served as a URL ending in "None"), its accession empty, its filing date the integer 20261019 (coerced to a date) or its form a number: every one of 28,010 genuine rows of 15 filers carries a non-empty string there, so the row fails the schema and the list is refused, as for any row that cannot be a filing. (An empty primary document is EDGAR's for a filing with none, and is served unlinked.) | `test_a_filings_list_row_with_a_value_of_the_wrong_type_is_rejected` (`test_hardening.py`) |
 | Synthetic: in AMZN's newest 10-Q, the current column's EPS divided and its share counts multiplied by 10, 100 or 0.1, the filing's comparatives left as reported: EPS, shares and net income stay consistent, and diluted EPS was served at a tenth (AAPL 0.898 for 8.98). A genuine split restates the comparatives with it; of 17,249 genuine current share cells of 123 filers none of the 45 calibrated lies 10^0.75 from its own comparative (9 small filers' 19 filings do), and EPS moved inversely with them against net income, so the filing's current share counts and per-share figures are held. With only the weighted-average counts multiplied (cover and outstanding counts as filed) it is held the same way. | `test_a_split_keyed_into_the_current_column_alone_is_held` (`test_hardening.py`) |
+| Synthetic: a 10-Q/A filed five days after AMZN's newest 10-Q, carrying its facts with every dollar figure x0.43, x2 or x0.8, or its current and comparative values exchanged: the whole-filing rules judge originals only, and the amendment, filed later, was served beside them (assets 534.7B for 1,243.4B). Of 65 genuine amendments of 123 filers with 50 or more dollar facts an original reported earlier, at most 0.35 disagree with it by more than 1% and a million dollars (AAPL's 2010 10-K/A); an amendment 0.6 or more disagreeing is held whole. | `test_an_amendment_that_disagrees_with_most_of_the_original_is_held` (`test_hardening.py`) |
+| Synthetic: one key of AMZN's company facts changed, so a line's whole history moves to another unit (net income as EUR or shares, assets as shares, diluted shares as USD, EPS as USD): no earlier filing keeps the old unit to compare with, and 423 net income facts were served as EUR. Of 2.53 million genuine facts of 123 filers none is a share count in a currency, EPS in a currency or in shares, or a money headline outside its filing's reporting currency (with none beside it), so every relabelled fact is held. | `test_a_line_relabelled_across_its_whole_history_is_held` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -434,6 +436,7 @@ These tests assert a warning, not a hold.
 - A whole history rescaled with its per-share figures, leaving total assets under 50 trillion and revenue under 10 trillion dollars.
 - A spliced filing, or the company's own filing of two or more years earlier re-dated (VZ, T, GAP, COST, KO 3 or 4 years), with fewer than 50 exactly keyed comparatives or fewer than 0.9 of them disagreeing.
 - A split keyed into the current column and its comparatives together, or one of ×5 or less in the current column alone.
+- An amendment with fewer than 50 dollar facts its original reported, or under 0.6 of them off it; a stale filer's last 10-Q copied under a new accession within the window; a footnote line in a nonsense unit.
 - The cover share count alone at 0.
 
 ### CFTC
