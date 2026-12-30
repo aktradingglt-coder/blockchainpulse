@@ -888,6 +888,14 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     figure (XOM, C). An original 10-Q or 10-K with under a fifth of the median dollar facts of the filer's previous
     8 originals of its form (3 or more) is held whole: of 5,738 genuine originals of 119 filers the smallest is 0.41
     of it, and a filer small throughout (a shell company) is small against itself.
+11y. *A filer reporting in another currency* (round 52). The rules that count or compare dollar facts (11s, 11u,
+    11w, 11x, the turnover, thousand-step, operating-above-revenue and EPS-level checks) read the unit USD, so at
+    Imperial Oil and Enbridge, which file 10-Qs and 10-Ks in CAD, a stub filing, an amendment x0.43, cash /10 and
+    the balance sheet x10 across their history and a newest SG&A x10 were served. Every check now judges a company
+    in its reporting currency, its most common currency unit: the facts are judged with that currency and USD named
+    for each other (per share too), a one-to-one exchange that leaves every other comparison of units as it was, and
+    the transition-report size (11v) is counted in it. Every seed above is then held at Imperial Oil (Enbridge's stub
+    refused stale), and Enbridge's genuine facts held fall from 1,477 to 16; the 123 USD filers are unchanged.
 11i. *Headlines at zero* (round 39). A 0 has no logarithm, so the scale and relation checks skipped it: revenue,
     net income, operating income, assets, cash or equity set to 0 in a newest filing were served fresh. The headline
     totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, shares
@@ -1070,8 +1078,11 @@ company's very first filing has nothing in the response to be compared with, bey
   the same way (round 35: an old 10-Q re-dated to December was served as current; genuine gaps reach 133 and 66
   days on 3,037 filings; amendments are not bounded). In the filings list, a row accepted more than 8 days (a holiday
   break: round 51, a Citigroup 424B2 accepted 6 days before its date across Christmas refused its whole list at 5)
-  before its filing date or after retrieval, or with a report date more than 400 days after it, fails the schema
-  (round 35: acceptance in 2031; none of the 1,001 recorded rows fails). A company fact valued true, or past a
+  before its filing date or dated more than 8 days after today (round 52: EDGAR dates an acceptance after 17:30
+  Eastern on the next business day, and 1,014 of 28,010 genuine rows were accepted 21:00 to 24:00 UTC the day before
+  their date, so a list or company facts fetched that evening was refused whole as dated in the future; a response
+  is now dated no later than today), or accepted after retrieval, or with a report date more than 400 days after
+  it, fails the schema (round 35: acceptance in 2031; none of the 1,001 recorded rows fails). A company fact valued true, or past a
   float's range, fails the schema instead of being served as 1.0 or escaping as an overflow. Not detected: a filing
   date moved within those bounds; the filings index carries the true date and is not yet cross-checked against
   company facts.
@@ -1324,11 +1335,17 @@ are on 45 filers' company facts to 2026-12-29.
 - A newest 10-K at a genuine change of fiscal year is held as off its year end (11v) until a later 10-K ends on
   the new year end; 3 of 1,445 genuine 10-Ks end so, none of them a newest filing.
 - A whole company's currency relabelled consistently (every USD unit, per-share and cover-page units included, as
-  EUR): served under the new currency. The file carries no other anchor for its currency, and genuine 10-K and
+  EUR): served under the new currency (each company is judged in its most common currency, 11y, so the relabel
+  changes nothing the checks see). The file carries no other anchor for its currency, and genuine 10-K and
   10-Q filers report wholly in another one: Imperial Oil (fetched 2026-12-30) reports 15,540 facts in CAD, its EPS
   in CAD per share and its cover-page public float in CAD, and is served fresh, so a filer outside USD cannot be
   held. The currency is served as each fact's unit; which currency a company should report in belongs with the
   resolver's company record (P2).
+- Bounds stated as amounts (a headline over 10 or 50 trillion, the 1 billion below which assets say little of a
+  line's size, EXACT_DECIMAL_MIN) are read in the company's reporting currency; they were measured on USD filers and
+  the two CAD filers (Imperial Oil, Enbridge), whose currency is near the dollar. A 10-K filer reporting in a
+  currency of much smaller unit (yen, won) is not in the measured files and may meet them sooner; foreign issuers
+  file 20-F and 40-F, not served (D-040).
 
 *Treasury yield curve.*
 - A whole file keyed in another unit (÷10, ×2): no anchor in the file, and the host could not be reached to fetch the

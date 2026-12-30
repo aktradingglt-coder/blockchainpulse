@@ -200,7 +200,8 @@ class SecEdgarAdapter(BaseAdapter):
     def _parse_filings(self, request: DataRequest, data: Mapping[str, Any]) -> ParseResult:
         subject = self._subject_check(request, data)
         cik = cik10(str(request.params["cik"]))
-        latest_allowed = self.ctx.clock.now().date() + timedelta(days=1)
+        today = self.ctx.clock.now().date()
+        latest_allowed = today + ACCEPTANCE_BEFORE_FILING  # an evening acceptance is dated the next business day
         company = str(data.get("name", ""))
         recent = data.get("filings", {}).get("recent", {})
         forms = request.params.get("forms")
@@ -227,7 +228,7 @@ class SecEdgarAdapter(BaseAdapter):
                 report_raw = str(recent.get("reportDate", [""] * n)[i] or "")
                 accepted = _parse_accepted(accepted_raw)
                 report = date.fromisoformat(report_raw) if report_raw else None
-                if not _filing_dates_agree(form, filed, accepted, report, latest_allowed):
+                if not _filing_dates_agree(form, filed, accepted, report, today + timedelta(days=1)):
                     rejected += 1  # an acceptance time or report date no filing of that date can carry
                     continue
                 description = str(recent.get("primaryDocDescription", [""] * n)[i] or "")
@@ -269,7 +270,7 @@ class SecEdgarAdapter(BaseAdapter):
             ),
             rejected,
         )
-        as_of = records[-1].filed if records else None
+        as_of = min(records[-1].filed, today) if records else None  # a filing dated ahead was published by today
         return ParseResult(tuple(records), quality, as_of, None, source_tz="America/New_York")
 
     # ------------------------------------------------------------------------------------------ facts
@@ -277,7 +278,8 @@ class SecEdgarAdapter(BaseAdapter):
     def _parse_facts(self, request: DataRequest, data: Mapping[str, Any]) -> ParseResult:
         subject = self._subject_check(request, data)
         cik = cik10(str(request.params["cik"]))
-        latest_allowed = self.ctx.clock.now().date() + timedelta(days=1)
+        # an evening acceptance is dated the next business day, up to a holiday break ahead
+        latest_allowed = (today := self.ctx.clock.now().date()) + ACCEPTANCE_BEFORE_FILING
         concepts_param = request.params.get("concepts")
         wanted = {c.strip() for c in str(concepts_param).split(",")} if concepts_param else None
         records: list[FundamentalFact] = []
@@ -377,7 +379,16 @@ class SecEdgarAdapter(BaseAdapter):
         shown = {acc for acc, idx in columns.items() if any(i not in held_all for i in idx)}
         superseded = set(columns) - shown
         filed_on = {f.accession: f.filed for f in records}
-        as_of = max((filed_on[acc] for acc in _dating(shown, records)), default=usable[-1].filed if usable else None)
+        # a filing dated ahead (accepted this evening) is out today
+        as_of = (
+            min(newest, today)
+            if (
+                newest := max(
+                    (filed_on[a] for a in _dating(shown, records)), default=usable[-1].filed if usable else None
+                )
+            )
+            else None
+        )
         notes = ["Point-in-time by filing date: a fact is usable only on or after its 'filed' date."]
         superseded_at = None
         later = sorted({filed_on[acc] for acc in superseded if as_of is not None and filed_on[acc] > as_of})
@@ -588,7 +599,10 @@ MAX_FILING_LAG = {"10-Q": timedelta(days=200), "10-K": timedelta(days=150)}
 #: date or up to a holiday break before it: of 28,010 genuine rows of 15 filers the earliest is 6 days before (a
 #: Citigroup 424B2 accepted 2025-12-23 and dated 2025-12-29, across Christmas and a weekend; round 51 found its whole
 #: list refused at 5 days). Later acceptances are genuine for some forms (no-action letters accepted up to 113 days
-#: after their date on the recorded list), so only a future one is refused.
+#: after their date on the recorded list), so only a future one is refused. A filing is therefore dated up to this
+#: far after the day it is published: the filings list and company facts admit it, and a response is dated no later
+#: than today (round 52: 1,014 of the 28,010 rows were accepted between 21:00 and 24:00 UTC the day before their date,
+#: and a list or company facts fetched in that window was refused whole as dated in the future).
 ACCEPTANCE_BEFORE_FILING = timedelta(days=8)
 #: A report date can follow its filing: a proxy statement's is the meeting it calls (up to 57 days on the recording).
 REPORT_AFTER_FILING = timedelta(days=400)
@@ -625,7 +639,7 @@ def _transition_days(data: Mapping[str, Any]) -> frozenset[date]:
     report counts only at the company's own size, TRANSITION_SHARE of the median dollar facts of its 10-Qs and 10-Ks
     or more (round 51: one stray cover fact under form 10-KT switched off the year-end check, D-036 11v; the 3
     genuine transition reports of 123 filers carry 0.76 to 2.5 times their filer's median)."""
-    count: Counter[str] = Counter()
+    count: Counter[tuple[str, str]] = Counter()  # (accession, unit): facts
     form: dict[str, str] = {}
     days: dict[str, date] = {}
     for concepts in (data.get("facts") or {}).values():
@@ -637,12 +651,17 @@ def _transition_days(data: Mapping[str, Any]) -> frozenset[date]:
                         continue
                     kind = str(fact.get("form", "")).removesuffix("/A")
                     form[accession] = kind
-                    count[accession] += unit == "USD"
+                    count[accession, unit] += 1
                     if kind in TRANSITION_FORMS and (day := _date_or_none([fact.get("filed")], 0)):
                         days[accession] = day
-    sizes = sorted(count[a] for a, kind in form.items() if kind in ("10-K", "10-Q"))
+    totals: Counter[str] = Counter()
+    for (_, unit), n in count.items():
+        if len(unit) == 3 and unit.isalpha() and unit.isupper():
+            totals[unit] += n
+    currency = totals.most_common(1)[0][0] if totals else "USD"  # the reporting currency, as sec_scale judges it
+    sizes = sorted(count[a, currency] for a, kind in form.items() if kind in ("10-K", "10-Q"))
     median = sizes[len(sizes) // 2] if sizes else 0
-    return frozenset(day for acc, day in days.items() if count[acc] >= TRANSITION_SHARE * median)
+    return frozenset(day for acc, day in days.items() if count[acc, currency] >= TRANSITION_SHARE * median)
 
 
 #: A primary document named for another form (an 8-K's d65802d8k.htm, a prospectus's form424b2.htm): 14,771 of the 15

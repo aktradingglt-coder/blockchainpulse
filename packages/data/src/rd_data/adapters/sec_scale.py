@@ -882,7 +882,32 @@ def _duration(f: FundamentalFact) -> int | None:
     return None if f.period_start is None else round((f.period_end - f.period_start).days / 91)
 
 
+def reporting_currency(records: list[FundamentalFact]) -> str:
+    """The company's reporting currency: its most common currency unit (USD at a company with none)."""
+    counts = Counter(f.unit for f in records if _is_currency(f.unit))
+    return counts.most_common(1)[0][0] if counts else "USD"
+
+
+def in_reporting_currency(records: list[FundamentalFact]) -> list[FundamentalFact]:
+    """The records with the company's reporting currency and USD named for each other, per share as well, so the
+    checks that judge dollar facts judge a CAD filer's CAD facts (round 52: Imperial Oil and Enbridge report in CAD,
+    and a stub filing, an amendment x0.43, cash /10 and assets x10 across their history and a newest SG&A x10 were
+    served there). The exchange is one to one, so every other comparison of units is as before; positions are kept."""
+    currency = reporting_currency(records)
+    if currency == "USD":
+        return records
+    swap = {currency: "USD", "USD": currency, f"{currency}/shares": "USD/shares", "USD/shares": f"{currency}/shares"}
+    return [f.model_copy(update={"unit": swap[f.unit]}) if f.unit in swap else f for f in records]
+
+
 def scale_errors(
+    records: list[FundamentalFact], *, transitions: frozenset[date] = frozenset()
+) -> tuple[set[int], set[int]]:
+    """XBRL scale errors (quarantine, flag), judged in the company's reporting currency (in_reporting_currency)."""
+    return _scale_errors(in_reporting_currency(records), transitions=transitions)
+
+
+def _scale_errors(
     records: list[FundamentalFact], *, transitions: frozenset[date] = frozenset()
 ) -> tuple[set[int], set[int]]:
     """XBRL scale errors (thousands entered as units, millions as thousands): (quarantine, flag). See D-036.

@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–51 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–52 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -210,6 +210,9 @@ its outcome.
 | Synthetic: AMZN replayed in January 2027, when its newest filing (the 10-Q filed 2026-07-31) is stale, beside a "10-Q" under a new accession carrying three facts: a cover share count, total assets at the last year end as filed and a made-up total assets for 2026-09-30. The stub made the company fresh and served the made-up figure (XOM, C). An original filing of under a fifth of the filer's own median size is no filing of the company's: of 5,738 genuine originals of 119 filers with 3 or more earlier ones of their form, the smallest is 0.41 of it. | `test_a_stub_filing_does_not_make_a_stale_company_fresh` (`test_hardening.py`) |
 | Synthetic: the recorded filings list's primary-document column moved one row: 10-Qs and 10-Ks pointed at other filings' documents (a Form 4 rendering, an 8-K, a prospectus) and were served. A 10-Q's or 10-K's primary document is an .htm page not named for another form: all 414 of the 15 recorded lists' are, and 14,771 of their other filings' documents are named for their form. | `test_a_filings_list_with_its_documents_shifted_a_row_is_refused` (`test_hardening.py`) |
 | The newest filing accepted 6 days before its filing date, as a Citigroup 424B2 genuinely was across Christmas 2025 (its whole list of 13,975 rows was refused at a 5-day bound): served. 9 days before, no filing of 28,010 genuine rows of 15 filers: the row fails the schema and the list is refused. | `test_a_filing_accepted_across_a_holiday_break_is_served` (`test_hardening.py`) |
+| Synthetic: the newest row of the recorded filings list accepted at 22:10 UTC and dated the next business day (or 6 days on, across a holiday break), fetched at 22:30 UTC. EDGAR dates an acceptance after 17:30 Eastern on the next business day: 1,014 of 28,010 genuine rows of 15 filers were accepted between 21:00 and 24:00 UTC the day before their date, and the whole list was refused as dated in the future until midnight. The response is dated no later than today; a filing dated more than 8 days ahead is still refused. | `test_a_filing_accepted_this_evening_and_dated_ahead_is_served` (`test_hardening.py`) |
+| AMZN's company facts fetched at 23:30 UTC on the day before its newest 10-Q's filing date, as if just after its evening acceptance (round 52: COST's facts were refused whole until midnight, then served fresh). The facts of the filing dated tomorrow are served and the response is dated today. | `test_company_facts_of_a_filing_accepted_this_evening_are_served` (`test_hardening.py`) |
+| Synthetic: AMZN as a CAD filer, served clean, then cash /10 or total assets and total liabilities and equity x10 across their whole history. The rules that judge dollar facts skipped a filer reporting in CAD (round 52: at Imperial Oil a stub filing, an amendment x0.43, cash /10 and the balance sheet x10 across its history and a newest SG&A x10 were all served); the checks now judge each company in its most common currency. | `test_a_filer_reporting_in_another_currency_is_judged_in_it` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -451,6 +454,7 @@ These tests assert a warning, not a hold.
 - The cover share count alone at 0.
 - One line keyed by a power of ten across its whole history where 11u has no anchor: revenue at a filer turning over its assets less than about once a year whose income statement tags no operating income or does not close as tagged (×10 or ÷10 served in the newest filing at 6 of 43 filers: GE, LLY, PFE, CVX, MRK, and DIS or SBUX; 8 with every revenue tag scaled, adding BRK and GM), cash at a filer reporting cash and restricted cash together on fewer than 4 dates (INTC, LLY, ORCL), and any other line in no relation.
 - A whole company's currency relabelled consistently (every unit, per-share and cover page included): genuine filers report wholly in another currency (Imperial Oil in CAD).
+- Bounds stated as amounts (headlines over 10 or 50 trillion, the 1 billion assets floor) read in the reporting currency, measured on USD and CAD filers only; a 10-K filer in yen or won is not measured.
 - A newest 10-K at a genuine change of fiscal year: held as off its year end until a later 10-K shows the move.
 - Total assets and its twin keyed ×10 across their whole history where the tagged balance-sheet lines close neither total and no total liabilities is tagged (WMT, NKE, T, DIS: 4 of 43).
 - The filings list's accession column shifted a row: the neighbour's accession carries the same year at 28,006 of 28,010 genuine rows and nothing else in the list anchors it.

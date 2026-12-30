@@ -49,6 +49,7 @@ from rd_data.resilience import (
 from rd_data.schemas import (
     Bar,
     CryptoDerivativeMetric,
+    Filing,
     FundamentalFact,
     Instrument,
     MacroObservation,
@@ -7133,3 +7134,76 @@ async def test_a_filing_accepted_across_a_holiday_break_is_served(days: int, ser
     else:
         with pytest.raises(DataQualityError, match="schema"):
             await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+
+
+# --- review round 52 (P1) ---
+
+
+@pytest.mark.parametrize(("ahead", "served"), [(1, True), (6, True), (9, False)])
+async def test_a_filing_accepted_this_evening_and_dated_ahead_is_served(ahead: int, served: bool) -> None:
+    """Synthetic: the newest row of the recorded filings list accepted at 22:10 UTC and dated the next business day
+    (or 6 days on, across a holiday break), fetched at 22:30 UTC. EDGAR dates an acceptance after 17:30 Eastern on
+    the next business day: 1,014 of 28,010 genuine rows of 15 filers were accepted between 21:00 and 24:00 UTC the
+    day before their date, and the whole list was refused as dated in the future until midnight. The response is
+    dated no later than today; a filing dated more than 8 days ahead is still refused."""
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    day = date(2026, 10, 20)
+
+    def edit(data: dict[str, Any]) -> None:
+        recent = data["filings"]["recent"]
+        recent["acceptanceDateTime"][0] = f"{day.isoformat()}T22:10:00.000Z"
+        recent["filingDate"][0] = (day + timedelta(days=ahead)).isoformat()
+
+    now = datetime(2026, 10, 20, 22, 30, tzinfo=UTC)
+    if served:
+        resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)}, now=now)
+        assert resp.as_of == day
+        assert any(isinstance(f, Filing) and f.filed == day + timedelta(days=ahead) for f in resp.records)
+    else:
+        with pytest.raises(DataQualityError, match="schema"):
+            await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)}, now=now)
+
+
+async def test_company_facts_of_a_filing_accepted_this_evening_are_served() -> None:
+    """AMZN's company facts fetched at 23:30 UTC on the day before its newest 10-Q's filing date, as if just after
+    its evening acceptance (round 52: COST's facts were refused whole until midnight, then served fresh). The facts
+    of the filing dated tomorrow are served and the response is dated today."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+    resp = await _replay(SecEdgarAdapter, request, now=datetime(2026, 7, 30, 23, 30, tzinfo=UTC))
+    assert resp.as_of == date(2026, 7, 30)
+    assert any(isinstance(f, FundamentalFact) and f.accession == "0001018724-26-000026" for f in resp.records)
+
+
+def _in_cad(data: dict[str, Any]) -> None:
+    """AMZN's company facts as a filer reporting in CAD (as Imperial Oil and Enbridge do): every dollar unit, per
+    share included, named CAD. Synthetic."""
+    for concepts in data["facts"].values():
+        for body in concepts.values():
+            units = body["units"]
+            for old, new in (("USD", "CAD"), ("USD/shares", "CAD/shares")):
+                if old in units:
+                    units[new] = units.pop(old)
+
+
+@pytest.mark.parametrize(
+    ("concept", "factor"),
+    [("CashAndCashEquivalentsAtCarryingValue", 0.1), ("Assets", 10.0), ("LiabilitiesAndStockholdersEquity", 10.0)],
+)
+async def test_a_filer_reporting_in_another_currency_is_judged_in_it(concept: str, factor: float) -> None:
+    """Synthetic: AMZN as a CAD filer, served clean, then cash /10 or total assets and total liabilities and equity
+    x10 across their whole history. The rules that judge dollar facts skipped a filer reporting in CAD (round 52:
+    at Imperial Oil a stub filing, an amendment x0.43, cash /10 and the balance sheet x10 across its history and a
+    newest SG&A x10 were all served); the checks now judge each company in its most common currency."""
+    clean = await _served_of(_in_cad)
+    assert clean
+    assert "CAD" in {f.unit for f in clean}
+    twins = ("Assets", "LiabilitiesAndStockholdersEquity")
+
+    def seed(data: dict[str, Any]) -> None:
+        _in_cad(data)
+        for name in twins if concept in twins else (concept,):
+            for f in data["facts"]["us-gaap"][name]["units"]["CAD"]:
+                f["val"] = f["val"] * factor
+
+    served = await _served_of(seed)
+    assert served is None or not [f for f in served if f.concept == concept]
