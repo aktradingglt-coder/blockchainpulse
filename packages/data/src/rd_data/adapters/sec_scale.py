@@ -939,7 +939,7 @@ def scale_errors(
     held |= _split_filings(records)
     held |= _unit_slips(records)
     held |= _disguised_cells(records)
-    held |= _misdated_filings_whole(records, transitions) | _level_slipped(records)
+    held |= _misdated_filings_whole(records, transitions) | _level_slipped(records) | _unrestated_splits(records)
     held |= _relabelled_periods(records)
     held |= _unpaired_lengths(records)
     held |= _statement_shifts(records, neighbours, held)
@@ -1464,6 +1464,108 @@ def eps_levels(records: list[FundamentalFact]) -> list[float]:
         if logs:
             out.append(min(logs, key=abs))
     return out
+
+
+#: Orders of magnitude a filing's current weighted-average share count may lie from its own comparative of the same
+#: length a year earlier: a genuine split restates the comparative with it, so on 17,249 genuine current cells of 123
+#: filers none of the 45 calibrated reaches 10^0.5 unrestated and none of any filer's reaches 10^0.75 but at 9 small
+#: filers (19 filings: shells and reverse mergers, up to 10^1.12); a split keyed into the current column alone, EPS
+#: divided and shares multiplied by 10, is at 10^1 (round 48: AAPL's diluted EPS 0.898 for 8.98, PG's 0.197 for 1.97).
+SPLIT_JUMP = 0.75
+_SHARE_UNIT = re.compile(r"(^|/)shares$")
+
+
+def share_jumps(records: list[FundamentalFact]) -> dict[str, list[tuple[float, float | None]]]:
+    """Each original 10-Q or 10-K: for each current weighted-average share count (basic or diluted) with its own
+    comparative of the same length (within 10 days) a year earlier, log10 of current over comparative, and how far
+    EPS of the same kind moved against net income between the two periods (log10 of the EPS ratio less the net income
+    ratio; None where either is missing or zero). A split moves EPS inversely to shares; shares slipped alone leave
+    EPS where net income puts it."""
+    columns = current_columns(records)
+    end = {acc: records[idx[0]].period_end for acc, idx in columns.items()}
+    by: dict[str, dict[tuple[str, date | None, date], float]] = defaultdict(dict)
+    for f in records:
+        if f.accession in end and f.form in ("10-Q", "10-K") and f.period_start is not None and f.value != 0:
+            if (f.concept in _AVERAGE_SHARES and f.unit == "shares" and f.value > 0) or (
+                f.concept in _SPLIT_EPS.values() and f.unit == "USD/shares"
+            ):
+                by[f.accession][(f.concept, f.period_start, f.period_end)] = f.value
+            elif f.concept in _EPS_NUMERATORS and f.unit == "USD":
+                by[f.accession].setdefault((f.concept, f.period_start, f.period_end), f.value)
+    out: dict[str, list[tuple[float, float | None]]] = {}
+    for acc, cells in by.items():
+        for (concept, start, stop), value in cells.items():
+            if concept not in _AVERAGE_SHARES or stop != end[acc] or start is None:
+                continue
+            length = (stop - start).days
+            for (other, q_start, q_end), earlier in cells.items():
+                if (
+                    other != concept
+                    or q_start is None
+                    or abs((stop - q_end).days - 365) > PAIRED_TOLERANCE_DAYS
+                    or abs((q_end - q_start).days - length) > PAIRED_TOLERANCE_DAYS
+                ):
+                    continue
+                jump = math.log10(value / earlier)
+                out.setdefault(acc, []).append(
+                    (jump, _eps_against_income(cells, concept, (start, stop), (q_start, q_end)))
+                )
+    return out
+
+
+def _eps_against_income(
+    cells: Mapping[tuple[str, date | None, date], float],
+    shares: str,
+    current: tuple[date, date],
+    comparative: tuple[date, date],
+) -> float | None:
+    eps = _SPLIT_EPS[shares]
+    c, p = cells.get((eps, *current)), cells.get((eps, *comparative))
+    income = next(
+        (
+            (cells[(n, *current)], cells[(n, *comparative)])
+            for n in _EPS_NUMERATORS
+            if (n, *current) in cells and (n, *comparative) in cells
+        ),
+        None,
+    )
+    if c is None or p is None or income is None:
+        return None
+    return math.log10(abs(c / p)) - math.log10(abs(income[0] / income[1]))
+
+
+#: The EPS a split moves with each weighted-average share count.
+_SPLIT_EPS: Mapping[str, str] = {
+    "WeightedAverageNumberOfDilutedSharesOutstanding": "EarningsPerShareDiluted",
+    "WeightedAverageNumberOfSharesOutstandingBasic": "EarningsPerShareBasic",
+}
+#: How far EPS must move against net income, opposite to the shares, for a share jump to be read as a split: a split
+#: keyed x10 moves it by 1; a share count slipped alone (EPS as filed) by about 0, which the EPS identity holds.
+SPLIT_EPS_MOVE = 0.5
+
+
+def _unrestated_splits(records: list[FundamentalFact]) -> set[int]:
+    """The share counts and per-share figures of a filing's current column (and its cover counts, dated after it) when
+    a weighted-average share count lies SPLIT_JUMP or more from its own comparative and EPS moved inversely with it
+    (or cannot be compared): a split the filing does not restate (round 48: EPS divided by 10 and shares multiplied
+    by 10 in the newest filing's current column alone were consistent with each other and with net income, and
+    served fresh at 42 of 42 filers)."""
+    jumped = {
+        acc
+        for acc, moves in share_jumps(records).items()
+        if any(
+            abs(jump) >= SPLIT_JUMP and (eps is None or eps * math.copysign(1, jump) <= -SPLIT_EPS_MOVE)
+            for jump, eps in moves
+        )
+    }
+    if not jumped:
+        return set()
+    end = {acc: records[idx[0]].period_end for acc, idx in current_columns(records).items() if acc in jumped}
+    return {
+        i
+        for i, f in enumerate(records)
+        if f.accession in end and _SHARE_UNIT.search(f.unit) and f.period_end >= end[f.accession]
+    }
 
 
 def _level_slipped(records: list[FundamentalFact]) -> set[int]:

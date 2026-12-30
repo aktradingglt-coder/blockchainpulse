@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–47 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–48 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -108,7 +108,7 @@ its outcome.
 | Revenue - costs = pre-tax income closes exactly; a revenue typed 10x or 100x off breaks it, no power-of-1000 rescale or sign flip repairs it, and rescaling the one fact by its slip does: that fact is held, and nothing else. | `test_a_slipped_decimal_that_breaks_an_exact_identity_is_held` (`test_hardening.py`) |
 | EPS x weighted shares = net income at the filer's own level (stock splits move EPS and shares together); a product a power of 10 or 100 from that level holds the term that sits that far from its own history. | `test_eps_or_shares_a_decimal_off_net_income_is_held` (`test_hardening.py`) |
 | EPS of a few dimes, slipped a decimal to a few cents (or to dollars), is still held: cents rounding moves the level by far less than a power of 10. | `test_a_small_eps_a_decimal_off_net_income_is_held` (`test_hardening.py`) |
-| A 10-for-1 split in the newest year: EPS and shares both move a power of 10 from their history, but their product still matches net income, so nothing is held. | `test_a_stock_split_moves_eps_and_shares_together_and_holds_nothing` (`test_hardening.py`) |
+| A 10-for-1 split in the newest year, the newest filing restating its comparatives with it as genuine filings do: EPS and shares both move a power of 10 from the earlier filing's, but their product still matches net income and the filing's own columns agree, so nothing is held. (A split keyed into the current column alone is held: test_a_split_keyed_into_the_current_column_alone_is_held.) | `test_a_stock_split_moves_eps_and_shares_together_and_holds_nothing` (`test_hardening.py`) |
 | A bank whose preferred dividends take nearly all of a lean year's net income (as at BAC in 2011, $0.01 a share on $1.4bn): EPS x shares sits a power of 10 under net income but matches income available to common stock, so nothing is held; in an ordinary year, EPS a decimal off that income still is. | `test_eps_is_weighed_against_income_to_common_stock_where_tagged` (`test_hardening.py`) |
 | Diluted EPS a tenth of its value in a year whose genuine income statement grew 10^0.6 (as AMZN's 2026 income sits 10^0.5-0.7 above its history): the diluted ratio slips by 10 and the statement sits within 10^0.5 of a step above its history, as a statement keyed 10x off would, but basic EPS and shares agree with the same income, so the income did not move: diluted EPS is held and the statement served. | `test_one_eps_slipped_beside_a_fast_growers_genuine_statement_is_held_not_the_statement` (`test_hardening.py`) |
 | Net income and EPS keyed in the same wrong unit beside a genuine income to common stock (GOOGL 2026, a tenth of their value beside $174.7B to common), where the relation passes have already held net income and income to common (a relation the two share breaks). EPS x shares matches the held net income, not income to common, so the ratio pass weighs EPS against the held net income and holds it with it. | `test_eps_slipped_with_a_held_net_income_is_weighed_against_it_not_income_to_common` (`test_hardening.py`) |
@@ -196,6 +196,7 @@ its outcome.
 | Synthetic: one AMZN fact's start set to 0001-01-01: the checks' date arithmetic overflowed and every fact of the company was refused. The earliest genuine date of 2.53 million facts is 1900-01-01, so the row is set aside. | `test_a_fact_dated_before_1900_is_set_aside_not_the_whole_company` (`test_hardening.py`) |
 | Synthetic: AMZN's newest 10-Q replaced by its 10-Q of a year earlier, every start and end moved forward 364 to 366 days, the newest filing's accession, form and filing date kept: a year-old quarter was served fresh as the current one (AAPL's 2025 10-K served 416.2B of revenue for 478.8B). A shift of a year lands on a fiscal year end again and keys no comparative exactly, but its current figures are the company's own of a year earlier: of 6,025 genuine filings of 123 filers with 20 or more current cells that have a year-earlier value at most 0.19 equal it, so a filing half or more equal is held whole. | `test_last_years_filing_re_dated_a_year_on_is_held` (`test_hardening.py`) |
 | The newest row's primary document null (served as a URL ending in "None"), its accession empty, its filing date the integer 20261019 (coerced to a date) or its form a number: every one of 28,010 genuine rows of 15 filers carries a non-empty string there, so the row fails the schema and the list is refused, as for any row that cannot be a filing. (An empty primary document is EDGAR's for a filing with none, and is served unlinked.) | `test_a_filings_list_row_with_a_value_of_the_wrong_type_is_rejected` (`test_hardening.py`) |
+| Synthetic: in AMZN's newest 10-Q, the current column's EPS divided and its share counts multiplied by 10, 100 or 0.1, the filing's comparatives left as reported: EPS, shares and net income stay consistent, and diluted EPS was served at a tenth (AAPL 0.898 for 8.98). A genuine split restates the comparatives with it; of 17,249 genuine current share cells of 123 filers none of the 45 calibrated lies 10^0.75 from its own comparative (9 small filers' 19 filings do), and EPS moved inversely with them against net income, so the filing's current share counts and per-share figures are held. With only the weighted-average counts multiplied (cover and outstanding counts as filed) it is held the same way. | `test_a_split_keyed_into_the_current_column_alone_is_held` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -396,10 +397,10 @@ These tests assert a warning, not a hold.
 | A genuine -33% day matches the 3:2 ratio; with no corporate-actions feed it is flagged, not blocking. | `test_split_like_jump_only_warns_without_a_corporate_actions_source` (`test_quality.py`) |
 
 ### SEC EDGAR
-- Filers outside the 45 calibrated: genuine facts of a newest filing may be held (193 at 21 of 78 others).
+- Filers outside the 45 calibrated: genuine facts of a newest filing may be held (193 at 21 of 78 others); older filings' share figures at small filers whose share counts jumped (294 at 8, D-036 11r).
 - A single line slipped by a power of ten with no relation and no stable ratio to anchor it: dividends per share,
   income tax, equity, capex where the genuine ratio rises fast, inventory or long-term debt where the filer's
-  genuine ratio moved or no total liabilities is tagged. (Operating cash flow is tied by the change in cash and held.)
+  genuine ratio moved or no total liabilities is tagged, and the balance sheet's shares outstanding. (Operating cash flow is tied by the change in cash and held.)
 - Non-decimal factors on some lines or on a current column alone (×2, ×1.25, assets ×1.5 against liabilities and equity), and two lines of one filing
   exchanging values: flagged where an identity breaks, not held; a swap inside one sum breaks nothing.
 - A copy or carry-forward of fewer than 10 lines of a part, or of under half of them (60% against the previous
@@ -431,7 +432,8 @@ These tests assert a warning, not a hold.
 - A filing dated forward with a transition report filed between it and the last 10-K.
 - A filing re-dated about a year on with fewer than 20 current cells that have a year-earlier value, or with under half of them equal to last year's.
 - A whole history rescaled with its per-share figures, leaving total assets under 50 trillion and revenue under 10 trillion dollars.
-- A spliced filing with fewer than 50 earlier-reported comparatives, or fewer than 0.9 of them disagreeing.
+- A spliced filing, or the company's own filing of two or more years earlier re-dated (VZ, T, GAP, COST, KO 3 or 4 years), with fewer than 50 exactly keyed comparatives or fewer than 0.9 of them disagreeing.
+- A split keyed into the current column and its comparatives together, or one of ×5 or less in the current column alone.
 - The cover share count alone at 0.
 
 ### CFTC

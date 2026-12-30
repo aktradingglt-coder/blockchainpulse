@@ -3640,16 +3640,27 @@ def test_a_small_eps_a_decimal_off_net_income_is_held(factor: float) -> None:
 
 
 def test_a_stock_split_moves_eps_and_shares_together_and_holds_nothing() -> None:
-    """A 10-for-1 split in the newest year: EPS and shares both move a power of 10 from their history, but their
-    product still matches net income, so nothing is held."""
+    """A 10-for-1 split in the newest year, the newest filing restating its comparatives with it as genuine filings
+    do: EPS and shares both move a power of 10 from the earlier filing's, but their product still matches net income
+    and the filing's own columns agree, so nothing is held. (A split keyed into the current column alone is held:
+    test_a_split_keyed_into_the_current_column_alone_is_held.)"""
+    years = (2021, 2022, 2023, 2024, 2025)
     income = (10e9, 11e9, 12e9, 13e9, 14e9)
-    shares = (1.00e9, 0.99e9, 0.98e9, 0.97e9, 9.6e9)
-    rows = {
-        "NetIncomeLoss": income,
-        "WeightedAverageNumberOfDilutedSharesOutstanding": shares,
-        "EarningsPerShareDiluted": tuple(round(n / s, 2) for n, s in zip(income, shares, strict=True)),
-    }
-    held, _ = sec_scale.scale_errors(_seeded(rows, "NetIncomeLoss", 1.0, (2021, 2022, 2023, 2024, 2025)))
+    before = (1.00e9, 0.99e9, 0.98e9, 0.97e9)
+    after = (9.8e9, 9.7e9, 9.6e9)
+
+    def rows(shares: Sequence[float], picked: Sequence[int]) -> list[tuple[str, int, float]]:
+        out = []
+        for y, n, s in zip(picked, (income[years.index(y)] for y in picked), shares, strict=True):
+            out += [
+                ("NetIncomeLoss", y, n),
+                ("WeightedAverageNumberOfDilutedSharesOutstanding", y, s),
+                ("EarningsPerShareDiluted", y, round(n / s, 2)),
+            ]
+        return out
+
+    records = _with_units([*_filing(rows(before, years[:4]), accession="earlier"), *_filing(rows(after, years[2:]))])
+    held, _ = sec_scale.scale_errors(records)
     assert not held
 
 
@@ -6784,3 +6795,42 @@ async def test_a_filings_list_row_with_a_value_of_the_wrong_type_is_rejected(fie
 
     with pytest.raises(DataQualityError, match="schema"):
         await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+
+
+# ------------------------------------------------------------------------------------- review round 48 (P1)
+
+
+@pytest.mark.parametrize(("factor", "every_count"), [(10.0, True), (100.0, True), (0.1, True), (10.0, False)])
+async def test_a_split_keyed_into_the_current_column_alone_is_held(factor: float, every_count: bool) -> None:
+    """Synthetic: in AMZN's newest 10-Q, the current column's EPS divided and its share counts multiplied by 10, 100 or
+    0.1, the filing's comparatives left as reported: EPS, shares and net income stay consistent, and diluted EPS was
+    served at a tenth (AAPL 0.898 for 8.98). A genuine split restates the comparatives with it; of 17,249 genuine
+    current share cells of 123 filers none of the 45 calibrated lies 10^0.75 from its own comparative (9 small
+    filers' 19 filings do), and EPS moved inversely with them against net income, so the filing's current share counts
+    and per-share figures are held. With only the weighted-average counts multiplied (cover and outstanding counts as
+    filed) it is held the same way."""
+    target: list[str] = []
+
+    def seed(data: dict[str, Any]) -> None:
+        newest = _newest_accession(data)
+        target.append(newest)
+        facts = _each_fact(data, newest)
+        end = max(f["end"] for f in facts if "start" in f)
+        for taxonomy in data["facts"].values():
+            for concept, body in taxonomy.items():
+                for unit, rows in body["units"].items():
+                    for f in rows:
+                        if f["accn"] != newest or f["end"] < end:
+                            continue
+                        if unit == "shares" and (every_count or "WeightedAverage" in concept):
+                            f["val"] = round(f["val"] * factor)
+                        elif unit.endswith("/shares"):
+                            f["val"] = round(f["val"] / factor, 4)
+
+    served = await _served_of(seed)
+    assert target
+    assert served is not None
+    end = max(f.period_end for f in served if f.accession == target[0] and f.unit == "USD")
+    split = [f for f in served if f.accession == target[0] and f.period_end >= end and "shares" in f.unit]
+    assert not split
+    assert [f for f in served if f.accession == target[0] and f.unit == "USD" and f.period_end == end]

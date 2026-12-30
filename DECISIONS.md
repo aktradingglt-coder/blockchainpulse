@@ -812,6 +812,20 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
       slipped against the company's others, which the scale checks hold cell by cell.
     - A fact dated before 1900-01-01 (a start of 0001-01-01 overflowed the checks and refused every fact of the
       company) is set aside as malformed: the earliest of 2.53 million genuine facts is a 1900-01-01 placeholder.
+11r. *A split keyed into the current column alone* (round 48). EPS divided and share counts multiplied by 10 in the
+    newest filing's current column, its comparatives left as reported, stay consistent with each other and with net
+    income, and were served fresh at 42 of 42 filers (AAPL's diluted EPS 0.898 for 8.98, PG's cover count 23.18B for
+    2.318B). A genuine split restates the filing's comparatives with it, so the current share counts and per-share
+    figures of a filing (and its cover counts) are held when a current weighted-average share count lies 10^0.75 or
+    more from its own comparative of the same length a year earlier (SPLIT_JUMP), and EPS of the same kind moved
+    the other way against net income by 10^0.5 or more (SPLIT_EPS_MOVE; or cannot be compared). A share count
+    slipped alone, EPS as filed, leaves EPS where net income puts it; the EPS identity holds that count alone and its
+    genuine EPS is served. Of 17,249 genuine current cells of
+    123 filers none of the 45 calibrated reaches 10^0.5 unrestated, and the 19 filings at 10^0.75 or more are at 9
+    small filers outside them (shells and reverse mergers, up to 10^1.12), whose share figures of those filings are
+    held: 294 share and per-share facts of older filings at 8 of the 78 filers outside the calibration, no fact of a
+    newest filing and no freshness changed. A split keyed into the current column and its comparatives together cannot be told from a genuine split
+    (D-039).
 11i. *Headlines at zero* (round 39). A 0 has no logarithm, so the scale and relation checks skipped it: revenue,
     net income, operating income, assets, cash or equity set to 0 in a newest filing were served fresh. The headline
     totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, shares
@@ -1081,7 +1095,9 @@ are on 45 filers' company facts to 2026-12-29.
   when within 10^0.25 of its step, round 36), and capex where the
   genuine ratio rises fast (ORCL moved 10^0.6 in a year). D-036 rule 11a holds 12 lines this way. Inventory or
   long-term debt is also served where the filer's genuine ratio moved 10^0.4 (AAPL inventory) or the filing tags no
-  total liabilities (AMZN); NVDA's inventory ×10 lands above total assets, but PART_BOUND 2.0 is set by genuine
+  total liabilities (AMZN). The balance sheet's shares outstanding ×10 alone is served (round 48: AAPL 145.3B for
+  14.5B): it lies within 10^0.25 of the cover count on 3,497 of 3,560 genuine filings, but 19 filings at 14 filers
+  (AAPL, C and ORCL among them) are 10^0.75 or more off, so the cover count does not anchor it; NVDA's inventory ×10 lands above total assets, but PART_BOUND 2.0 is set by genuine
   parts reaching 0.84 of their totals.
 - Non-decimal factors on some lines (×2, ×1.25, assets ×1.5 against liabilities and equity) are flagged by the
   identity checks where they break one, not held: genuine restatements and acquisitions move lines by such factors.
@@ -1123,9 +1139,16 @@ are on 45 filers' company facts to 2026-12-29.
   assets under 50 trillion dollars and revenue under 10 trillion (11q): AAPL's, KO's and MSFT's ×10, and any
   company's ÷10 or ÷1000, keep EPS, shares and net income consistent, and nothing in the source states a size
   (JPM's ×10 crosses the assets bound);
-- A filing spliced from another registrant with fewer than 50 comparatives the company reported before (a young
-  filer), or with fewer than 0.9 of them disagreeing: 11q's bound sits above GE's genuine 0.71 after a spin-off;
+- A filing spliced from another registrant, or the company's own filing of two or more years earlier re-dated under
+  the newest accession, with fewer than 50 comparatives keyed exactly as an earlier filing reported them, or with
+  fewer than 0.9 of them disagreeing: 11q's bound sits above GE's genuine 0.71 after a spin-off. Round 48 found
+  this at large, mature filers, not only young ones: a filing of 3 or 4 years earlier re-dated served at VZ (0.89
+  disagreeing), T (0.894), GAP (0.84), COST (32 comparatives) and KO, whose 52/53-week calendar moves re-dated
+  comparatives a few days off the exact keys (1 compared); stable lines agree within the 1% or million-dollar
+  tolerance. A year-earlier filing is held by 11p's year-back share;
 - The cover page's share count alone at 0 (genuine at 86 of 5,909 cover counts, 11i);
+- A split keyed into the current column and the filing's comparatives together (a genuine split's form; the
+  split-ratio tag is reported by few filers), and one under 10^0.75 (×5 or less) in the current column alone (11r);
   and a ticker map of 8,000 to 10,442 rows served as complete (the recorded map has 10,443; under 8,000 is refused as
   cut off, and the map carries no count of its own).
 - A footnote flow relabelled to another period (a lease cost, a goodwill movement, other comprehensive income): 63
