@@ -784,7 +784,12 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     also held when three-quarters of at least 10 of its current flows, or of its balances, equal
     what an earlier original filing first reported for the comparative period it reports them against: on 6,301
     genuine filings of 123 filers the largest shares are 0.25 of flows and 0.53 of balances (a blank-check company's
-    15), and an exchanged column reaches about 1.
+    15), and an exchanged column reaches about 1. A shift of about a year lands on a year end again and keys no
+    comparative exactly, so last year's filing re-dated a year on (round 47: AAPL's 2025 10-K served 416.2B of
+    revenue for 478.8B, NVDA's nine-month revenue 147.8B for 293.7B, JPM's and HD's 10-Qs) is held when half or
+    more of at least 20 current cells equal what an earlier original first reported for the same line a year
+    earlier (ending 358 to 372 days before, of a length within 7 days): of 6,025 genuine filings of 123 filers the
+    largest share is 0.19 (a blank-check company's 26 cells), and a re-dated filing's is about 1.
 11q. *Filings and histories without a level* (round 46). Four seeds broke no relation because the filing, or the
     whole history, moved together:
     - A newest filing with every value 0 served its 200-odd non-headline facts (EPS, goodwill, debt) as zeros. A
@@ -1136,8 +1141,11 @@ are on 45 filers' company facts to 2026-12-29.
   fiscal year genuinely leaves the old year end behind (D-036 11p).
 - Columns exchanged for a few lines only (fewer than 10 of a kind, or under three-quarters of them): one line's current
   and comparative exchanged is a line slipped within its bounds (D-036 11p measures whole columns). A filing moved
-  forward more than 450 days past the previous 10-K's year end is not judged by 11p; for a newest filing, whose lag
-  is kept, the filing date then lies after retrieval, and facts filed in the future are left out (point_in_time).
+  forward more than 450 days past the previous 10-K's year end is not judged by the year-end touch of 11p (a move of
+  about a year, which touches a year end again, is judged by the year-back share of 11p); for a newest filing,
+  whose lag is kept, the filing date then lies after retrieval, and facts filed in the future are left out
+  (point_in_time). A filing re-dated with fewer than 20 current cells that have a year-earlier value, or with its
+  values also changed so that under half equal last year's, is not judged.
 - A current headline cell moved, as filed or slipped by less than 2x, onto an earlier period that the filing's other
   lines report (round 42: a quarter's figures served as the quarter before's): genuine restated cells of lines
   missing from their current column differ from the earlier filing by up to 1.69x (HAS's revenue, NKE's operating
@@ -1197,7 +1205,10 @@ are on 45 filers' company facts to 2026-12-29.
   the 201 recorded days, 18.1% are within 0.01 of each other and 27.6% within 0.02, and some are equal. One tenor frozen for days, or a copy with one
   tenor nudged: a genuine quiet day (2026-02-03) moved only two tenors, by 0.01.
 - A whole-curve shift under 1.5 points held over several days is flagged as a large move, not held (the largest
-  recorded daily move of any tenor is 0.16 point, but policy moves of 0.5 happen in a day).
+  recorded daily move of any tenor is 0.16 point, but policy moves of 0.5 happen in a day). So is one tenor shifted
+  by under 1.5 points from some day on (round 47: the 10Y +1.2 on the newest 3 days, served 6.32 for 5.12, flagged
+  as a large move; +0.3 is not flagged): its spread to the others moves by the shift, within the `curve_twist`
+  bound; a single day's shift of 0.5 or more is held as an outlier.
 - Two tenors exchanged, or the curve mirrored, from some day on where the spread they make moves by 1.5 points or
   less (two tenors under 0.75 point apart; round 46: 2Y and 30Y at 0.63 apart). A larger spread move holds every
   day from the twist on (`curve_twist`, round 46; the largest recorded one-day spread move is 0.22 point, 4M
@@ -1209,6 +1220,12 @@ are on 45 filers' company facts to 2026-12-29.
   missing day is not refused alone, as Treasury skips holidays and unscheduled closures.
 
 *Any weekly or daily series.*
+- A whole stale series re-stamped forward, every date moved by the same days and every value kept (round 47: Kraken
+  bars moved 1 to 20 days, EIA 14 and 21, FRED and Twelve Data 7 to 21, Treasury a business day or more): a series'
+  payload is its only clock, so a uniform shift leaves no date contradicting another and no value contradicting a
+  date, and freshness reads the shifted dates. A date past the adapter clock is refused, and a shift that leaves a
+  gap is reported by the gap checks. The fix is a second clock: the Kraken bars' newest close against the
+  tickers' last trade, or a series' second source (P3, with the spot feeds and `check_reconciliation`).
 - A single missing period inside a window (one week of ten) is reported as a warning, not refused: sources skip a
   week for holidays and revisions, and the gap is shown. Gaps block once more than one period and more than
   MAX_GAP_FRACTION of the expected periods are missing; a hole at the start of a window asked from a date is refused.

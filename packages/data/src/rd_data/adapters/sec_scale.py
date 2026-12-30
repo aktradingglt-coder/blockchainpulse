@@ -1336,6 +1336,59 @@ def swapped_share(records: list[FundamentalFact]) -> dict[tuple[str, bool], tupl
     return out
 
 
+def year_back_share(records: list[FundamentalFact]) -> dict[str, tuple[int, int]]:
+    """Each original 10-Q or 10-K: (non-zero current cells equal to a value an earlier original filing first
+    reported for the same concept and unit a year earlier, such cells with any such earlier value). A year earlier is
+    a period ending 358 to 372 days before the cell's, of a length within 7 days of its own (or a balance's date):
+    matched by its dates, not by its exact key, so a year-old filing re-dated a day off a year still meets its own
+    figures."""
+    columns = current_columns(records)
+    first: dict[tuple[str, str, date | None, date], tuple[date, float]] = {}
+    for f in records:
+        if f.form in ("10-Q", "10-K"):
+            key = (f.concept, f.unit, f.period_start, f.period_end)
+            if key not in first or f.filed < first[key][0]:
+                first[key] = (f.filed, f.value)
+    earlier: dict[tuple[str, str], list[tuple[date | None, date, date, float]]] = defaultdict(list)
+    for (concept, unit, start, end), (filed, value) in first.items():
+        earlier[(concept, unit)].append((start, end, filed, value))
+    forms = {f.accession: f.form for f in records}
+    out: dict[str, tuple[int, int]] = {}
+    for acc, idx in columns.items():
+        if forms.get(acc) not in ("10-Q", "10-K"):
+            continue
+        equal = total = 0
+        for i in idx:
+            c = records[i]
+            if c.value == 0:
+                continue
+            length = None if c.period_start is None else (c.period_end - c.period_start).days
+            values = [
+                value
+                for start, end, filed, value in earlier[(c.concept, c.unit)]
+                if filed < c.filed
+                and YEAR_BACK_DAYS[0] <= (c.period_end - end).days <= YEAR_BACK_DAYS[1]
+                and (start is None) == (length is None)
+                and (length is None or start is None or abs((end - start).days - length) <= YEAR_BACK_LENGTH_DAYS)
+            ]
+            if values:
+                total += 1
+                equal += c.value in values
+        out[acc] = (equal, total)
+    return out
+
+
+#: How far back "a year earlier" ends, and how much a period's length may differ, for year_back_share.
+YEAR_BACK_DAYS = (358, 372)
+YEAR_BACK_LENGTH_DAYS = 7
+#: A filing at least this share of whose current cells (YEAR_BACK_LINES or more with a year-earlier value) equal what
+#: was first reported a year earlier is last year's filing re-dated (round 47: AAPL's 2025 10-K dated a year on
+#: served 416.2B of revenue for 478.8B; NVDA's, JPM's, HD's 10-Qs): of 6,025 genuine original filings of 123 filers
+#: with 20 or more such cells, the largest share is 0.19 (a blank-check company's 26); a re-dated filing's is about 1.
+YEAR_BACK_SHARE = 0.5
+YEAR_BACK_LINES = 20
+
+
 #: Share of a filing's current flows (or balances) equal to what was first reported for their comparative period
 #: beyond which its columns were exchanged: genuine filings reach 0.25 of flows and 0.53 of balances (a blank-check
 #: company's 15 balances) on 6,301 genuine filings of 123 filers; an exchanged column reaches about 1.
@@ -1465,9 +1518,15 @@ def _misdated_filings_whole(records: list[FundamentalFact], transitions: frozens
     or whose current and comparative columns were exchanged (round 45: AAPL's 2026 10-K served its 2025 figures as
     current), or whose current column is half zeros or more (round 46: PG's newest 10-Q with every value 0 served 182
     zero facts fresh, EPS, goodwill and debt among them; ZEROED_SHARE), or whose comparatives agree with none of the
-    company's earlier figures (another registrant's filing; ALIEN_SHARE). A filing made after a transition report (a
-    change of fiscal year) is not judged against the old year end."""
+    company's earlier figures (another registrant's filing; ALIEN_SHARE), or whose current figures are the company's
+    own of a year earlier (round 47: last year's filing re-dated a year on; YEAR_BACK_SHARE). A filing made after a
+    transition report (a change of fiscal year) is not judged against the old year end."""
     bad = {acc for acc, (_, touched) in year_end_touch(records, transitions).items() if not touched}
+    bad |= {
+        acc
+        for acc, (equal, total) in year_back_share(records).items()
+        if total >= YEAR_BACK_LINES and equal >= YEAR_BACK_SHARE * total
+    }
     bad |= {
         acc
         for acc, (alien, total) in alien_share(records).items()

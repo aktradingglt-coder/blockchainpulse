@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–46 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–47 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -187,13 +187,15 @@ its outcome.
 | Synthetic: one row of AAPL's filings list given another form (a Form 144 as a 10-K, an 8-K as a 10-Q, a Form 4 as an 8-K, the newest 10-Q as a 10-K): each was served. A 10-Q or 10-K row reports on a period and its document is described as its form, and an 8-K lists its items, on every one of 29,011 genuine rows of 16 filers. | `test_a_filings_row_relabelled_another_form_is_refused` (`test_hardening.py`) |
 | Synthetic: the newest 10-Q's report date removed: a periodic row with no report date passed every date check. | `test_a_periodic_filing_with_no_report_date_is_refused` (`test_hardening.py`) |
 | Synthetic: the newest AMZN filing's current cells of diluted EPS, cash or equity moved x10 to another tag of its family, the comparatives left behind (a tag the filer already reports there is refused as a duplicate). The moved-tag check took only headline flows on both sides; it now takes balances and any tag sharing the lost line's leading word. Genuine filings lose a headline line only beside lines of other families (61 footnote facts at 6 of 45 filers), which it leaves served. | `test_a_headline_lines_current_cells_moved_x10_to_another_tag_are_held` (`test_hardening.py`) |
-| Synthetic: every start, end and filed date of AMZN's newest 10-Q moved forward 31, 61 or 80 days, its values and its filing lag kept: old figures were served fresh under the next period's dates. The filing no longer reports a balance on the last 10-K's year end nor a flow from the day after it, which 6,052 of 6,057 genuine original filings of 123 filers do (the 5 others follow a transition report, a change of fiscal year), so the whole filing is held (and the response, left with figures to March, is refused as stale). | `test_a_whole_filing_dated_forward_is_held` (`test_hardening.py`) |
+| Synthetic: every start, end and filed date of AMZN's newest 10-Q moved forward 31, 61 or 80 days (a move of about a year is the next row's), its values and its filing lag kept: old figures were served fresh under the next period's dates. The filing no longer reports a balance on the last 10-K's year end nor a flow from the day after it, which 6,052 of 6,057 genuine original filings of 123 filers do (the 5 others follow a transition report, a change of fiscal year), so the whole filing is held (and the response, left with figures to March, is refused as stale). | `test_a_whole_filing_dated_forward_is_held` (`test_hardening.py`) |
 | Synthetic: AMZN's newest 10-Q with each line's current cell and its comparative (a flow a year earlier, a balance on the last year end) exchanged, flows, balances or both: last year's figures were served as current. On 6,301 genuine filings of 123 filers at most 0.25 of a filing's flows and 0.53 of its balances equal what was first reported for their comparative period; here all do, so the whole filing is held (and the response, left with figures to March, is refused as stale). | `test_a_filings_current_and_comparative_columns_exchanged_are_held` (`test_hardening.py`) |
 | Synthetic: a 10-K for 2024, then a 10-Q whose balances and flows start from a new year end (2025-03-31) after a transition report filed on 2025-05-20: genuine at VFC, MG and RGLD, whose 5 such filings touch no old year end. Without the transition report the 10-Q is judged against 2024-12-31 and fails; with it, it is not judged. | `test_a_filing_after_a_change_of_fiscal_year_is_not_judged_against_the_old_year_end` (`test_hardening.py`) |
 | Synthetic: every fact of AMZN's newest 10-Q set to 0: the headline lines were held but its other 200-odd facts (EPS, debt, goodwill) were served as zeros. Of 6,361 genuine filings of 123 filers with 50 or more current-column facts at most 0.29 of them are 0, so a filing half zeros or more is held whole. | `test_a_newest_filing_with_every_value_zero_is_held` (`test_hardening.py`) |
 | Synthetic: every dollar fact of every AMZN filing multiplied by 1000 (per-share figures too), or by 10 or 0.001 with EPS left: the filer's own assets, against which the size bounds are set, slipped with it. Total assets of hundreds of trillions are no company's (ten times JPM's 5.09 trillion is the bound), and EPS x diluted shares sits within 10^0.35 of net income at all 117 filers of 123 that report the three; neither history is served. | `test_a_whole_history_rescaled_is_not_served` (`test_hardening.py`) |
 | Synthetic: every dollar fact of AMZN's newest 10-Q multiplied by 0.43, current and comparative alike: another registrant's filing under AMZN's accession (META's 10-Q served under GOOGL's), or a whole filing keyed with a non-decimal factor, breaks no identity. Its comparatives agree with none of AMZN's earlier figures; of 5,912 genuine filings of 123 filers with 50 or more comparatives at most 0.71 disagree (GE's 2023 10-K, after a spin-off), so a filing with 0.9 or more disagreeing is held whole. | `test_a_filing_whose_comparatives_match_none_of_the_companys_figures_is_held` (`test_hardening.py`) |
 | Synthetic: one AMZN fact's start set to 0001-01-01: the checks' date arithmetic overflowed and every fact of the company was refused. The earliest genuine date of 2.53 million facts is 1900-01-01, so the row is set aside. | `test_a_fact_dated_before_1900_is_set_aside_not_the_whole_company` (`test_hardening.py`) |
+| Synthetic: AMZN's newest 10-Q replaced by its 10-Q of a year earlier, every start and end moved forward 364 to 366 days, the newest filing's accession, form and filing date kept: a year-old quarter was served fresh as the current one (AAPL's 2025 10-K served 416.2B of revenue for 478.8B). A shift of a year lands on a fiscal year end again and keys no comparative exactly, but its current figures are the company's own of a year earlier: of 6,025 genuine filings of 123 filers with 20 or more current cells that have a year-earlier value at most 0.19 equal it, so a filing half or more equal is held whole. | `test_last_years_filing_re_dated_a_year_on_is_held` (`test_hardening.py`) |
+| The newest row's primary document null (served as a URL ending in "None"), its accession empty, its filing date the integer 20261019 (coerced to a date) or its form a number: every one of 28,010 genuine rows of 15 filers carries a non-empty string there, so the row fails the schema and the list is refused, as for any row that cannot be a filing. (An empty primary document is EDGAR's for a filing with none, and is served unlinked.) | `test_a_filings_list_row_with_a_value_of_the_wrong_type_is_rejected` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -427,6 +429,7 @@ These tests assert a warning, not a hold.
 - A filings-list row rewritten whole as another filing (form, report date, description and items together), and rows removed.
 - A filing's current and comparative columns exchanged for a few lines only (under 10 of a kind, or under three-quarters).
 - A filing dated forward with a transition report filed between it and the last 10-K.
+- A filing re-dated about a year on with fewer than 20 current cells that have a year-earlier value, or with under half of them equal to last year's.
 - A whole history rescaled with its per-share figures, leaving total assets under 50 trillion and revenue under 10 trillion dollars.
 - A spliced filing with fewer than 50 earlier-reported comparatives, or fewer than 0.9 of them disagreeing.
 - The cover share count alone at 0.
@@ -443,6 +446,7 @@ These tests assert a warning, not a hold.
 - Two tenors exchanged, or the curve mirrored, where the spread they make moves 1.5 points or less, or over the whole window.
 - A whole-curve shift under 1.5 points held over several days (flagged as a large move).
 - The newest days relabelled a business day or more later (the empty day is a calendar-gap warning).
+- One tenor shifted under 1.5 points from some day on (flagged as a large move from 0.5).
 
 ### Kraken
 - Open interest scale slips, and an open interest of 0.
@@ -461,6 +465,7 @@ These tests assert a warning, not a hold.
 
 ### Any weekly or daily series
 - A single missing period inside a window is a warning, not a refusal.
+- A whole stale series re-stamped forward by the same days, values kept (Kraken bars, EIA, FRED, Twelve Data, Treasury).
 
 ### Across sources
 - Cross-source reconciliation is not wired (no series has a second source configured).

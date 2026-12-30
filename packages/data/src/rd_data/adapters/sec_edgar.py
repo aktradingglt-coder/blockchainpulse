@@ -213,11 +213,13 @@ class SecEdgarAdapter(BaseAdapter):
                 continue
             raw_dates.append(filed)
             try:
-                form = str(recent["form"][i])
+                form, accession, primary = (
+                    _text(recent["form"][i]),
+                    _text(recent["accessionNumber"][i]),
+                    _text(recent["primaryDocument"][i], empty=True) or None,
+                )
                 if wanted and form.upper() not in wanted:
                     continue
-                accession = str(recent["accessionNumber"][i])
-                primary = str(recent["primaryDocument"][i]) or None
                 accepted_raw = str(recent.get("acceptanceDateTime", [""] * n)[i] or "")
                 report_raw = str(recent.get("reportDate", [""] * n)[i] or "")
                 accepted = _parse_accepted(accepted_raw)
@@ -452,10 +454,27 @@ def _instrument(row: Any) -> Instrument | None:  # noqa: ANN401 - provider rows 
         return None
 
 
+def _text(value: object, *, empty: bool = False) -> str:
+    """A filings column's value: a string, non-empty unless ``empty`` (round 47: a null primary document was served as
+    a URL ending in "None"). All 28,010 genuine rows of 15 filers carry non-empty strings for the form, accession and
+    primary document; EDGAR leaves the primary document empty for filings with none (paper filings), shown unlinked."""
+    if not isinstance(value, str) or (not value and not empty):
+        raise ValueError("not a filings value")
+    return value
+
+
 def _date_or_none(values: Any, i: int) -> date | None:  # noqa: ANN401 - provider arrays are untyped
+    """An ISO date string at ``values[i]``, or None. Every genuine date is a string (28,010 filings rows of 15 filers,
+    1.38 million facts): an integer 20261019 is malformed, not a date to coerce (round 47)."""
     try:
-        return date.fromisoformat(str(values[i]))
-    except (IndexError, KeyError, TypeError, ValueError):
+        value = values[i]
+    except (IndexError, KeyError, TypeError):
+        return None
+    if not isinstance(value, str):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
         return None
 
 

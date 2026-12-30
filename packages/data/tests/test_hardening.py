@@ -6720,3 +6720,67 @@ async def test_a_fact_dated_before_1900_is_set_aside_not_the_whole_company() -> 
 
     served = await _served_of(seed)
     assert served
+
+
+# ------------------------------------------------------------------------------------- review round 47 (P1)
+
+
+@pytest.mark.parametrize("days", [365, 364, 366])
+async def test_last_years_filing_re_dated_a_year_on_is_held(days: int) -> None:
+    """Synthetic: AMZN's newest 10-Q replaced by its 10-Q of a year earlier, every start and end moved forward 364 to
+    366 days, the newest filing's accession, form and filing date kept: a year-old quarter was served fresh as the
+    current one (AAPL's 2025 10-K served 416.2B of revenue for 478.8B). A shift of a year lands on a fiscal year end
+    again and keys no comparative exactly, but its current figures are the company's own of a year earlier: of 6,025
+    genuine filings of 123 filers with 20 or more current cells that have a year-earlier value at most 0.19 equal it,
+    so a filing half or more equal is held whole."""
+    target: list[str] = []
+
+    def seed(data: dict[str, Any]) -> None:
+        newest = _newest_accession(data)
+        target.append(newest)
+        current = _each_fact(data, newest)
+        form, filed, end = current[0]["form"], current[0]["filed"], max(f["end"] for f in current)
+        year_end = (date.fromisoformat(end) - timedelta(days=365)).isoformat()
+        earlier = {
+            f["accn"]
+            for f in (g for t in data["facts"].values() for b in t.values() for u in b["units"].values() for g in u)
+            if f.get("form") == form
+            and f["fp"] == current[0]["fp"]
+            and abs((date.fromisoformat(f["end"]) - date.fromisoformat(year_end)).days) <= 7
+        }
+        old = sorted(earlier - {newest})[0]
+        for taxonomy in data["facts"].values():
+            for body in taxonomy.values():
+                for unit, facts in body["units"].items():
+                    kept = [f for f in facts if f["accn"] != newest]
+                    moved = []
+                    for f in facts:
+                        if f["accn"] != old:
+                            continue
+                        g = dict(f, accn=newest, filed=filed)
+                        for key in ("start", "end"):
+                            if key in g:
+                                g[key] = (date.fromisoformat(g[key]) + timedelta(days=days)).isoformat()
+                        moved.append(g)
+                    body["units"][unit] = kept + moved
+
+    served = await _served_of(seed)
+    assert target
+    assert served is None or not [f for f in served if f.accession == target[0]]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"), [("primaryDocument", None), ("accessionNumber", ""), ("filingDate", 20261019), ("form", 10)]
+)
+async def test_a_filings_list_row_with_a_value_of_the_wrong_type_is_rejected(field: str, value: object) -> None:
+    """The newest row's primary document null (served as a URL ending in "None"), its accession empty, its filing date
+    the integer 20261019 (coerced to a date) or its form a number: every one of 28,010 genuine rows of 15 filers
+    carries a non-empty string there, so the row fails the schema and the list is refused, as for any row that cannot
+    be a filing. (An empty primary document is EDGAR's for a filing with none, and is served unlinked.)"""
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+
+    def edit(data: dict[str, Any]) -> None:
+        data["filings"]["recent"][field][0] = value
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
