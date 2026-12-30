@@ -7207,3 +7207,64 @@ async def test_a_filer_reporting_in_another_currency_is_judged_in_it(concept: st
 
     served = await _served_of(seed)
     assert served is None or not [f for f in served if f.concept == concept]
+
+
+# --- review round 53 (P1) ---
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "moved"),
+    [
+        ("RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", True),
+        ("RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", False),
+        ("CostOfGoodsAndServicesSold", "CostOfRevenue", True),
+    ],
+)
+@pytest.mark.parametrize("factor", [1.0, 10.0])
+async def test_a_line_keyed_ten_times_under_a_sibling_tag_is_held(
+    source: str, target: str, moved: bool, factor: float
+) -> None:
+    """Synthetic: the newest AMZN filing's revenue (or cost of sales) moved to a tag of the same line the filer never
+    used, or reported again under it beside its own tag, times 10; at x1 (a genuine tag switch) it is served. With no
+    history of the new tag no check compared it (round 53: AAPL's revenue served as 4,788B for 479B, at 17 of 38
+    filers moved and 5 of 14 added beside; AMZN's own relations held it before, and the synthetic case below shows the
+    gap). The same period under two tags of one line is the same figure or near
+    it: a line of a filing a power of ten off its siblings' figures for most of its periods, agreeing with none, is
+    held. On 122 genuine filers it fires on 15 facts at 5, all but two already held (a 2017 long-term debt of
+    5,892,016 beside 5,860,049,000); one is an over-hold (a 2012 cash part near a tenth of cash and equivalents)."""
+
+    def seed(data: dict[str, Any]) -> None:
+        gaap = data["facts"]["us-gaap"]
+        newest = _newest_accession(data)
+        body = gaap[source]["units"]["USD"]
+        copies = [{**f, "val": f["val"] * factor} for f in body if f["accn"] == newest]
+        if moved:
+            gaap[source]["units"]["USD"] = [f for f in body if f["accn"] != newest]
+        gaap[target] = {"label": target, "description": "", "units": {"USD": copies}}
+
+    served = await _served_of(seed)
+    assert served is not None
+    under_target = [f for f in served if f.concept == target]
+    assert bool(under_target) == (factor == 1.0)
+
+
+@pytest.mark.parametrize("factor", [1.0, 10.0, 0.1])
+@pytest.mark.parametrize("beside", [False, True])
+def test_a_newest_revenue_keyed_ten_times_under_a_tag_never_used_is_held(factor: float, beside: bool) -> None:
+    """Synthetic: seven 10-Ks report revenue under one tag, each with last year's comparative; the newest reports it
+    under a revenue tag never used before (or again beside its own), times 10 or a tenth. With no history of the new
+    tag no other check compares it (round 53: served at 17 of 38 filers); its comparative a power of ten off the
+    figure the line's own tag reported for that year holds the newest filing's line whole. At x1 it is served."""
+    figures = (70_412e6, 74_937e6, 80_118e6, 84_309e6, 88_746e6, 90_215e6, 87_523e6, 85_631e6)  # synthetic
+    revenue = dict(zip(range(2018, 2026), figures, strict=True))
+    records: list[FundamentalFact] = []
+    for year in range(2019, 2026):
+        newest = year == 2025
+        cells = [("Revenues", y, revenue[y]) for y in (year - 1, year)] if not newest or beside else []
+        if newest:
+            cells += [("SalesRevenueNet", y, revenue[y] * factor) for y in (2024, 2025)]
+        records += _filing(cells, accession=f"k{year}", filed=date(year + 1, 2, 1))
+    held, _ = sec_scale.scale_errors(_with_units(records))
+    moved = {i for i, r in enumerate(records) if r.concept == "SalesRevenueNet"}
+    assert (held >= moved) == (factor != 1.0)
+    assert held <= moved

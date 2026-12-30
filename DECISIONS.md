@@ -896,6 +896,32 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     for each other (per share too), a one-to-one exchange that leaves every other comparison of units as it was, and
     the transition-report size (11v) is counted in it. Every seed above is then held at Imperial Oil (Enbridge's stub
     refused stale), and Enbridge's genuine facts held fall from 1,477 to 16; the 123 USD filers are unchanged.
+11z. *A line keyed a power of ten under a sibling tag* (round 53). A newest filing's revenue moved to a revenue tag the
+    filer never used, or reported again under it beside its own tag, times 10, was served (AAPL 4,788B for 479B; 17
+    of 38 filers moved, 5 of 14 added beside), as was cost of sales, operating cash flow or cash moved so: no check
+    compared a tag with no history. Tags of one line (SIBLING_TAGS: the four revenue tags and revenue net of
+    interest expense; cost of revenue and of goods; each cash-flow total and its continuing-operations tag; cash,
+    plain cash and cash with restricted cash; equity with and without minority interest; net income, profit and
+    income to common; the two pre-tax income tags; long-term debt with and without its current part) report the
+    same period as the same figure or near it. A fact is weighed when any other figure of the line reports its
+    period, unit and sign (its own tag in another filing included); it is off when it sits a power of ten from a
+    figure under another tag (within 5%, as a later comparative restates the period: BAC's 2025 third quarter
+    28,088M as filed, 29,040M a year later) and agrees with none (within 5%); a filing's line is held whole when most
+    of its weighed facts are off. A same-tag comparative alone stays with the comparative checks, and a genuine line
+    whose other figures agree with its history outweighs one figure set beside a slip (the filing before a seeded
+    one is not held; one tiny sibling figure of Caterpillar's, 413M beside cost of revenue of 41,350M, does not hold
+    the filings that agree on 41,350M). On 122 genuine filers it fires on 15 facts at 5, each the filer's own
+    power-of-ten slip but one (Zura Bio's newest profit in thousands
+    beside its net income in dollars, Trio-Tech's 2012 10-Qs, Verastem's 2017 long-term debt of 15,000,000,000 beside
+    14,828,000, Tesla's of 5,892,016 beside 5,860,049,000); all but two were already held by other checks. Clean data: the 45 calibration filers hold 1,477 -> 1,478 (newest
+    filings 10 -> 10), the other 78 are unchanged (newest 193 -> 193). The new hold at the 45 is
+    an over-hold: AT&T's 2012 Cash of 482M is a part of its cash and equivalents of 4,868M, near a tenth of it by
+    chance. A restated figure of the other sign is no slip (Urban One's 2011 operating cash flow, 2.1M as filed and
+    -0.2M as amended, is not held). Seeds (round 53's scripts on the new code): the newest filing's revenue moved to
+    each unused revenue tag x10 or /10 is held at all 38 filers that have one (156 of 156; it was served at 17), and
+    the x1 control is served; revenue added beside its own tag x10, /10 or x100 is held at AAPL, MSFT, PG, CSCO and
+    BAC (20 of 20); cost of sales, operating cash flow, cash, equity and net income moved to a sibling tag x10 are
+    held at AAPL, PG and IBM.
 11i. *Headlines at zero* (round 39). A 0 has no logarithm, so the scale and relation checks skipped it: revenue,
     net income, operating income, assets, cash or equity set to 0 in a newest filing were served fresh. The headline
     totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, shares
@@ -965,8 +991,9 @@ amendment does not move it; a 10-K's prior-year end with more facts does not eit
 is held entirely, whether the whole filing or only the column is wrong, the filing no longer makes older figures
 current: the response's as-of date is the newest filing whose own column is shown, the figures are judged stale a week
 after the held filing arrived (blocked 120 days after their own filing), and a note names both filings. Its
-comparatives may still be served. Facts that are undated, filed in the future or filed before their period ended are
-set aside with a warning.
+comparatives may still be served. Facts that are undated, filed more than 8 days after today (EDGAR dates an
+evening acceptance up to a holiday break ahead, round 52) or filed before their period ended are set aside with a
+warning.
 
 **Alternatives.**
 - Quarantine every cross-filing disagreement: rejected, it hides restatements.
@@ -1248,8 +1275,11 @@ are on 45 filers' company facts to 2026-12-29.
   and comparative exchanged is a line slipped within its bounds (D-036 11p measures whole columns). A filing moved
   forward more than 450 days past the previous 10-K's year end is not judged by the year-end touch of 11p (a move of
   about a year, which touches a year end again, is judged by the year-back share of 11p); for a newest filing,
-  whose lag is kept, the filing date then lies after retrieval, and facts filed in the future are left out
-  (point_in_time). A filing re-dated with fewer than 20 current cells that have a year-earlier value, or with its
+  whose lag is kept, the filing date then lies after retrieval, and facts filed more than 8 days after today are
+  left out (point_in_time); one re-dated up to 8 days ahead is admitted, as an evening acceptance is, and dates the
+  response today (round 53: AAPL's newest filing re-dated to the clock plus 8 days was served fresh). The company
+  facts carry no acceptance time to tell the two apart; the filings list does, and refuses an acceptance after
+  retrieval. A filing re-dated with fewer than 20 current cells that have a year-earlier value, or with its
   values also changed so that under half equal last year's, is not judged.
 - A current headline cell moved, as filed or slipped by less than 2x, onto an earlier period that the filing's other
   lines report (round 42: a quarter's figures served as the quarter before's): genuine restated cells of lines
@@ -1280,9 +1310,18 @@ are on 45 filers' company facts to 2026-12-29.
   no anchor inside it (a CIK under two registrant names is left out, D-033). The facts fetch checks the CIK it was
   asked for, not the ticker's name; checking the facts' entity name against the map's title belongs to the resolver
   that turns tickers into CIKs (P2).
-- Labels served as reported: a fact's fiscal year and fiscal period are the filer's own labels, not checked against
-  its dates (KO's newest filing relabelled fiscal 2016 is served with its true dates, which point-in-time use keys
-  on). Amendments are not bounded by the filing window (genuine 10-Q/A and 10-K/A lags reach 131 and 121 days, on 22
+- A line keyed a power of ten across its whole history can refuse the company (round 53: AAPL's revenue x10 in every
+  filing is refused with "every record was quarantined" rather than served without revenue): the history-wide checks
+  of D-036 11u hold the line, and with it every figure whose relation it breaks. A refusal is the safe side; it
+  over-holds a company's genuine figures until the line is corrected at the source.
+- Sibling tags a power of ten apart by chance (D-036 11z): a line reported under two tags of one family whose
+  figures for the same period differ by 10, 100 or 1000 within 5% without being a slip is held; measured once in the
+  123 genuine filers (AT&T's 2012 Cash of 482M beside cash and equivalents of 4,868M). A slip of under 5% off a power
+  of ten's bounds, or a seed whose sibling figures were all moved with it, is judged by the other checks only.
+- Labels served as reported: a fact's fiscal year and fiscal period, and its XBRL frame (the calendar period EDGAR
+  assigns), are labels, not checked against its dates (KO's newest filing relabelled fiscal 2016 is served with its
+  true dates, which point-in-time use keys on; round 53: AAPL's fiscal 2025 revenue carrying the frame CY2026 is
+  served; genuine frames are loose, 27,742 of 543,521 inconsistent with their dates by a simple rule). Amendments are not bounded by the filing window (genuine 10-Q/A and 10-K/A lags reach 131 and 121 days, on 22
   amendments), and since round 36 an amendment's figures never make a response newer; a held amendment's current
   column, like any held column, still marks the figures before it as superseded (stale a week later).
 - The filings list carries no freshness: it is an index of what was filed, and the facts it points to carry their

@@ -1,7 +1,7 @@
 {
  "data": "SEC company facts fetched from data.sec.gov on 2026-12-29 (User-Agent 'ResearchDesk calibration contact@example.com')",
  "clock": "2026-12-29T12:00:00Z",
- "code": "51b7c3b",
+ "code": "pending",
  "filers": {
   "mi_0000012927.json": {
    "set": "out_of_sample",
@@ -8030,7 +8030,7 @@
    "status": "ok",
    "freshness": "fresh",
    "as_of": "2026-10-21",
-   "held": 74,
+   "held": 75,
    "held_in_newest_filing": 0,
    "held_facts": [
     {
@@ -8550,6 +8550,13 @@
      "end": "2024-06-30",
      "accession": "0000732717-25-000080",
      "value": 2000000.0
+    },
+    {
+     "concept": "Cash",
+     "start": null,
+     "end": "2012-12-31",
+     "accession": "0000732717-13-000017",
+     "value": 482000000.0
     }
    ]
   },

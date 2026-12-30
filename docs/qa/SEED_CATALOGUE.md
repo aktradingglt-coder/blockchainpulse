@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–52 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–53 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -213,6 +213,8 @@ its outcome.
 | Synthetic: the newest row of the recorded filings list accepted at 22:10 UTC and dated the next business day (or 6 days on, across a holiday break), fetched at 22:30 UTC. EDGAR dates an acceptance after 17:30 Eastern on the next business day: 1,014 of 28,010 genuine rows of 15 filers were accepted between 21:00 and 24:00 UTC the day before their date, and the whole list was refused as dated in the future until midnight. The response is dated no later than today; a filing dated more than 8 days ahead is still refused. | `test_a_filing_accepted_this_evening_and_dated_ahead_is_served` (`test_hardening.py`) |
 | AMZN's company facts fetched at 23:30 UTC on the day before its newest 10-Q's filing date, as if just after its evening acceptance (round 52: COST's facts were refused whole until midnight, then served fresh). The facts of the filing dated tomorrow are served and the response is dated today. | `test_company_facts_of_a_filing_accepted_this_evening_are_served` (`test_hardening.py`) |
 | Synthetic: AMZN as a CAD filer, served clean, then cash /10 or total assets and total liabilities and equity x10 across their whole history. The rules that judge dollar facts skipped a filer reporting in CAD (round 52: at Imperial Oil a stub filing, an amendment x0.43, cash /10 and the balance sheet x10 across its history and a newest SG&A x10 were all served); the checks now judge each company in its most common currency. | `test_a_filer_reporting_in_another_currency_is_judged_in_it` (`test_hardening.py`) |
+| Synthetic: the newest AMZN filing's revenue (or cost of sales) moved to a tag of the same line the filer never used, or reported again under it beside its own tag, times 10; at x1 (a genuine tag switch) it is served. With no history of the new tag no check compared it (round 53: AAPL's revenue served as 4,788B for 479B, at 17 of 38 filers moved and 5 of 14 added beside; AMZN's own relations held it before, and the synthetic case below shows the gap). The same period under two tags of one line is the same figure or near it: a line of a filing a power of ten off its siblings' figures for most of its periods, agreeing with none, is held. On 122 genuine filers it fires on 15 facts at 5, all but two already held (a 2017 long-term debt of 5,892,016 beside 5,860,049,000); one is an over-hold (a 2012 cash part near a tenth of cash and equivalents). | `test_a_line_keyed_ten_times_under_a_sibling_tag_is_held` (`test_hardening.py`) |
+| Synthetic: seven 10-Ks report revenue under one tag, each with last year's comparative; the newest reports it under a revenue tag never used before (or again beside its own), times 10 or a tenth. With no history of the new tag no other check compares it (round 53: served at 17 of 38 filers); its comparative a power of ten off the figure the line's own tag reported for that year holds the newest filing's line whole. At x1 it is served. | `test_a_newest_revenue_keyed_ten_times_under_a_tag_never_used_is_held` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -441,7 +443,7 @@ These tests assert a warning, not a hold.
 - A comparative cell (not the current period) relabelled alone into another currency.
 - Cash-flow lines in no relation whose own history swings by a decimal (debt issued and repaid), unless they sit at
   their held total's step.
-- Fiscal-year and fiscal-period labels served as reported; amendments not bounded by the filing window (they never
+- Fiscal-year, fiscal-period and XBRL frame labels served as reported; amendments not bounded by the filing window (they never
   date a response); the filings list carries no freshness.
 - A filings-list row rewritten whole as another filing (form, report date, description and items together), and rows removed.
 - A filing's current and comparative columns exchanged for a few lines only (under 10 of a kind, or under three-quarters).
@@ -453,6 +455,8 @@ These tests assert a warning, not a hold.
 - An amendment with fewer than 50 dollar facts its original reported, or under 0.6 of them off it; a stale filer's last 10-Q copied under a new accession within the window; a footnote line in a nonsense unit.
 - The cover share count alone at 0.
 - One line keyed by a power of ten across its whole history where 11u has no anchor: revenue at a filer turning over its assets less than about once a year whose income statement tags no operating income or does not close as tagged (×10 or ÷10 served in the newest filing at 6 of 43 filers: GE, LLY, PFE, CVX, MRK, and DIS or SBUX; 8 with every revenue tag scaled, adding BRK and GM), cash at a filer reporting cash and restricted cash together on fewer than 4 dates (INTC, LLY, ORCL), and any other line in no relation.
+- Sibling tags of one line a power of ten apart by chance are held (one genuine case in 123 filers, an over-hold).
+- A company-facts filing re-dated up to 8 days ahead (an evening acceptance is dated up to a holiday break ahead, and the facts carry no acceptance time): admitted and dated today.
 - A whole company's currency relabelled consistently (every unit, per-share and cover page included): genuine filers report wholly in another currency (Imperial Oil in CAD).
 - Bounds stated as amounts (headlines over 10 or 50 trillion, the 1 billion assets floor) read in the reporting currency, measured on USD and CAD filers only; a 10-K filer in yen or won is not measured.
 - A newest 10-K at a genuine change of fiscal year: held as off its year end until a later 10-K shows the move.

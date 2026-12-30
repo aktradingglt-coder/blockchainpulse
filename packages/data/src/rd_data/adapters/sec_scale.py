@@ -972,7 +972,7 @@ def _scale_errors(
     held |= _copied_columns(records)
     held |= _split_filings(records)
     held |= _unit_slips(records) | unit_class_slips(records)
-    held |= _disguised_cells(records)
+    held |= _disguised_cells(records) | sibling_slips(records)
     held |= _whole_filings(records, transitions)
     held |= _relabelled_periods(records)
     held |= _unpaired_lengths(records)
@@ -2055,6 +2055,67 @@ def balance_closing(records: list[FundamentalFact]) -> dict[str, dict[int, float
         shares.update({p: share(p) for p in _RESCALE_POWERS})
         out[total] = shares
     return out
+
+
+#: Tags filers use for one line (a switch at ASC 606, a continuing-operations tag, equity with or without minority
+#: interest). The same period under two of them is the same figure or near it, never a power of ten apart.
+SIBLING_TAGS: tuple[tuple[str, ...], ...] = (
+    (*_REVENUE_LINES, "RevenuesNetOfInterestExpense"),
+    ("CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"),
+    ("NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"),
+    ("NetCashProvidedByUsedInInvestingActivities", "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations"),
+    ("NetCashProvidedByUsedInFinancingActivities", "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations"),
+    ("CashAndCashEquivalentsAtCarryingValue", "Cash", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"),
+    ("StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"),
+    ("NetIncomeLoss", "ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic"),
+    (
+        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
+    ),
+    ("LongTermDebtNoncurrent", "LongTermDebt", "LongTermDebtAndCapitalLeaseObligations"),
+)
+#: How near two values must be to agree, or to sit a power of ten apart: log10 of 1.05, as a later filing's comparative
+#: restates the period (round 53: BAC's 2025 third quarter 28,088M as filed, 29,040M a year later).
+SIBLING_CLOSE = 0.0212
+_SIBLING_POWERS = (1, -1, 2, -2, 3, -3)
+
+
+def sibling_slips(records: list[FundamentalFact]) -> set[int]:
+    """A filing's line keyed a power of ten off the same periods reported under the line's sibling tags, with no
+    figure of another filing or another tag agreeing with it (round 53: a newest filing's revenue moved to a tag the
+    filer never used, or added beside its own tag, times 10, was served at 17 of 38 filers, as no history of the new
+    tag existed to compare). A fact is weighed when any other figure of its family reports its period, unit and
+    sign (its own tag in another filing included); it is off when it sits a power of ten (within SIBLING_CLOSE) from
+    a figure under another tag of the family and agrees with none. A line of a filing is held whole when most of its
+    weighed facts are off: a same-tag comparative alone is left to _comparative_errors, and a genuine line whose
+    other figures agree with its history outweighs one figure set beside a slip."""
+    family = {concept: n for n, tags in enumerate(SIBLING_TAGS) for concept in tags}
+    cells: dict[tuple[int, str, date | None, date], list[int]] = defaultdict(list)
+    for i, f in enumerate(records):
+        if f.concept in family and f.value:
+            cells[(family[f.concept], f.unit, f.period_start, f.period_end)].append(i)
+    weighed: Counter[tuple[str, str, str]] = Counter()
+    off: Counter[tuple[str, str, str]] = Counter()
+    for idx in cells.values():
+        for i in idx:
+            f = records[i]
+            logs = [
+                (records[j].concept != f.concept, x)
+                for j in idx
+                if (records[j].concept, records[j].accession) != (f.concept, f.accession)
+                and f.value * records[j].value > 0  # a slip keeps the sign (Urban One restated a cash flow -0.1x)
+                and (x := _log_quotient(f.value, records[j].value)) is not None
+            ]
+            if not logs:
+                continue
+            key = (f.concept, f.unit, f.accession)
+            weighed[key] += 1
+            if not any(abs(x) <= SIBLING_CLOSE for _, x in logs) and any(
+                sibling and abs(x - k) <= SIBLING_CLOSE for sibling, x in logs for k in _SIBLING_POWERS
+            ):
+                off[key] += 1
+    slipped = {key for key, n in off.items() if 2 * n > weighed[key]}
+    return {i for i, f in enumerate(records) if (f.concept, f.unit, f.accession) in slipped}
 
 
 def _history_off_anchor(records: list[FundamentalFact]) -> set[int]:
