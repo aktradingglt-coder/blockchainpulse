@@ -845,6 +845,26 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     the same period are held. Of 2.53 million genuine facts of 123 filers none is: EPS is in a currency per share
     or, in 10 filers' 2009-2010 filings, 'pure'; PEP's current debt in euros and Canadian dollars sits beside its
     dollar total.
+11u. *One line keyed by a power of ten across its whole history* (round 50). Every check that compares a line with its
+    own history, its comparatives or its earlier ratios moves with it, so cash a tenth (33 of 43 filers, AAPL 3.6B
+    for 36.3B) and revenue ten times (15 of 43, WMT's nine months 5,545B) were served. Three anchors outside the
+    line's own history: cash is most of cash and restricted cash (of 89 genuine filers of 123 reporting both, the
+    lowest median share is 0.495; single dates reach 0.118), so a median below 0.25 holds both lines; a revenue line
+    whose median annualised turnover of total assets exceeds 10 is held (the highest genuine filer median is 3.8,
+    single periods reach 22.7); and a revenue line is held when the income statement's own sum (operating income =
+    revenue - a set of the operating lines the filer tags, within 0.5% of revenue) closes under half of its periods
+    as filed but 0.8 or more with revenue a power of ten off (of 186 genuine revenue lines of 123 filers, 136 close
+    0.8 or more as filed and none more than 0.15 rescaled). On the 45 filers, revenue ×10 across its history is now
+    served in the newest filing at 6 of 43 (GE, LLY, PFE, CVX, MRK, DIS), ÷10 at 6 (SBUX for DIS), and cash a tenth
+    at 3 (INTC, LLY, ORCL, which report cash and restricted cash together on fewer than 4 dates). A line with no
+    such anchor stays a stated limit (D-039).
+11v. *A filing relabelled as the other form* (round 50). The facts' form keyed 10-K for a 10-Q (MSFT, PG, AMZN) or
+    10-Q for a 10-K (AAPL) was served with genuine values under the wrong form. An annual report ends on its fiscal
+    year end and a quarterly report never does: a 10-K whose period ends more than 10 days from an anniversary of
+    the last 10-K that itself ended on the year end, or a 10-Q that ends within 10 days of it, is held whole. Of
+    1,445 genuine 10-Ks of 123 filers, 3 end off it and of 4,650 10-Qs, 2 end on it, all at the 3 filers that moved
+    their fiscal year; a later 10-K ending off the old year end shows the move and exempts them, so none is held.
+    A 10-K held this way is no year end for later filings (year_end_touch skips it).
 11i. *Headlines at zero* (round 39). A 0 has no logarithm, so the scale and relation checks skipped it: revenue,
     net income, operating income, assets, cash or equity set to 0 in a newest filing were served fresh. The headline
     totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, shares
@@ -1106,7 +1126,9 @@ the owner fixed the criterion to the catalogue of everything found so far, plus 
 are on 45 filers' company facts to 2026-12-29.
 
 *SEC EDGAR.*
-- A single line slipped by a power of ten with no relation and no stable ratio to anchor it. Covers dividends per
+- A single line slipped by a power of ten with no relation and no stable ratio to anchor it, in one filing or
+  across its whole history (11u anchors cash and revenue; a history slipped whole moves every comparison of the
+  line with itself, so other lines' whole histories are caught only through their relations). Covers dividends per
   share (a special dividend is 10× the regular one), income tax and equity where no identity of their filing ties
   them (genuine swings and buybacks reach 10× on both counts: 82 and 4 genuine facts within 10^0.3; BA and MCD 2016;
   operating cash flow is tied by the change in cash and held), cash-flow lines in no relation whose own history
@@ -1128,7 +1150,8 @@ are on 45 filers' company facts to 2026-12-29.
   either line, as genuine filings also leave relations broken as tagged (MMM's cash-flow statement, AMZN's rate
   reconciliation); a swap inside one sum (R&D and SG&A) breaks nothing.
 - A copy or carry-forward too small to tell from genuine repeats: fewer than 10 lines of a part, or under half of
-  them equal to their comparative (60% to the previous filing's figures). Genuine parts repeat up to 0.25 of their
+  them equal to their comparative (60% to the previous filing's figures, 50% for a quarter's flows against the last
+  10-Q, QUARTER_CARRIED_SHARE). Genuine parts repeat up to 0.25 of their
   lines against the comparative and 0.413 against the previous filing (D-036 11c); MSFT's newest 10-Q carries 2
   quarter lines its 10-K also reports, so 2 carried lines are served.
 - A filing date moved earlier but still 7 days or more after its period end, or later but within the filing window
@@ -1247,8 +1270,23 @@ are on 45 filers' company facts to 2026-12-29.
   untyped error (two divisions by zero, at 10 of them, are fixed and an arithmetic error in the checks is now a typed
   refusal); 63 are served fresh, the rest refused as stale (filers that stopped filing) or foreign (D-040), and 21
   have genuine facts of their newest filing held (193 in all; Z Squared 76, Zura Bio 53, STRATEGY 16, its operating
-  income among them). Held facts are withheld, never served wrong; calibrating small filers belongs with the
-  universe the resolver serves (P2).
+  income among them), and 294 share and per-share facts of older filings at 8 of them are held by 11r (19 filings
+  whose share counts moved 10^0.75 or more against their own comparatives). Held facts are withheld, never served
+  wrong; calibrating small filers belongs with the universe the resolver serves (P2).
+- One line keyed by a power of ten across its whole history where 11u has no anchor: revenue at a filer whose
+  median turnover is under about 1 and whose income statement tags no operating income or does not close as
+  tagged (6 of 43 served filers either way), cash at a filer reporting it with restricted cash on fewer than 4
+  dates (3 of 43). Revenue against its own costs gives no bound: of 123 genuine filers the largest cost line's
+  median ratio to revenue runs from 0.07 to above 1, and turnover medians from 0.04 to 3.8, so a decade's move
+  of a whole history lands inside the genuine range of both.
+- A newest 10-K at a genuine change of fiscal year is held as off its year end (11v) until a later 10-K ends on
+  the new year end; 3 of 1,445 genuine 10-Ks end so, none of them a newest filing.
+- A whole company's currency relabelled consistently (every USD unit, per-share and cover-page units included, as
+  EUR): served under the new currency. The file carries no other anchor for its currency, and genuine 10-K and
+  10-Q filers report wholly in another one: Imperial Oil (fetched 2026-12-30) reports 15,540 facts in CAD, its EPS
+  in CAD per share and its cover-page public float in CAD, and is served fresh, so a filer outside USD cannot be
+  held. The currency is served as each fact's unit; which currency a company should report in belongs with the
+  resolver's company record (P2).
 
 *Treasury yield curve.*
 - A whole file keyed in another unit (÷10, ×2): no anchor in the file, and the host could not be reached to fetch the

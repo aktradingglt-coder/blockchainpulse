@@ -6900,3 +6900,85 @@ async def test_a_line_relabelled_across_its_whole_history_is_held(concept: str, 
 
     served = await _served_of(seed)
     assert served is None or not [f for f in served if f.concept == concept and f.unit == new]
+
+
+# ------------------------------------------------------------------------------------- review round 50 (P1)
+
+
+@pytest.mark.parametrize(("source", "target"), [("10-Q", "10-K"), ("10-K", "10-Q")])
+async def test_a_filing_relabelled_as_the_other_form_is_held(source: str, target: str) -> None:
+    """Synthetic: the facts of AMZN's newest 10-Q relabelled 10-K, or of its newest 10-K relabelled 10-Q, values and
+    periods kept: served under the wrong form (MSFT's, PG's and AMZN's quarter as an annual report). A 10-K's period
+    ends on an anniversary of the previous 10-K's year end and a 10-Q's never does: of 1,445 genuine 10-Ks of 123
+    filers 3 end more than 10 days off it and of 4,650 10-Qs 2 end within 10 days of it, all at the 3 filers that
+    moved their fiscal year, whose later 10-Ks end off the old year end."""
+    target_accession: list[str] = []
+
+    def seed(data: dict[str, Any]) -> None:
+        facts = [f for b in data["facts"]["us-gaap"].values() for u in b["units"].values() for f in u]
+        accession = max((f for f in facts if f.get("form") == source), key=lambda f: f["filed"])["accn"]
+        target_accession.append(str(accession))
+        for f in _each_fact(data, str(accession)):
+            f["form"] = target
+
+    served = await _served_of(seed)
+    assert served is None or not [f for f in served if f.accession == target_accession[0]]
+
+
+async def test_cash_keyed_a_tenth_across_its_whole_history_is_held() -> None:
+    """Synthetic: every value of AMZN's cash and cash equivalents divided by 10, in every filing: each check that
+    compares the line with its own history moves with it, and 33 of 43 filers served their newest cash at a tenth.
+    Cash is most of cash and restricted cash: of 89 genuine filers of 123 reporting both, the lowest median share is
+    0.495, so a median below 0.25 holds both lines."""
+
+    def seed(data: dict[str, Any]) -> None:
+        for f in data["facts"]["us-gaap"]["CashAndCashEquivalentsAtCarryingValue"]["units"]["USD"]:
+            f["val"] = f["val"] / 10
+
+    served = await _served_of(seed)
+    assert served is None or not [f for f in served if f.concept == "CashAndCashEquivalentsAtCarryingValue"]
+
+
+async def test_revenue_ten_times_across_its_whole_history_is_held_where_assets_anchor_it() -> None:
+    """Synthetic: every value of AMZN's revenue line multiplied by 10, in every filing (WMT's nine months served as
+    5,545B): no comparison of the line with its own history sees it. Of 116 genuine filers of 123 the highest median
+    of annualised revenue over total assets is 3.8, so a median above 10 holds the line; a filer turning its assets
+    over less than once a year keeps a history keyed ten times inside the genuine range (D-039)."""
+    concept = "RevenueFromContractWithCustomerExcludingAssessedTax"
+
+    def seed(data: dict[str, Any]) -> None:
+        for f in data["facts"]["us-gaap"][concept]["units"]["USD"]:
+            f["val"] = f["val"] * 10
+
+    served = await _served_of(seed)
+    assert served is None or not [f for f in served if f.concept == concept]
+
+
+@pytest.mark.parametrize("factor", [10.0, 0.1, 1.0])
+def test_revenue_whose_income_statement_closes_only_rescaled_is_held(factor: float) -> None:
+    """Synthetic: a low-turnover filer's statement over eight years (revenue, cost of goods, SG&A, operating income,
+    assets 4x revenue, as PG's 0.65 turnover), its revenue keyed by ``factor`` in every filing. Turnover stays inside
+    the genuine range at x10; the statement does not: operating income = revenue - cost - SG&A closes only with
+    revenue divided by 10 (or 0.1). Of 186 genuine revenue lines of 123 filers, none closes more than 0.15 of its
+    periods rescaled; as filed (factor 1) nothing is held."""
+
+    def line(concept: str, year: int, value: float, *, balance: bool = False) -> FundamentalFact:
+        return FundamentalFact(
+            cik="0000000001", concept=concept, taxonomy="us-gaap", unit="USD", value=value,
+            period_start=None if balance else date(year, 1, 1), period_end=date(year, 12, 31), form="10-K",
+            filed=date(year + 1, 2, 15), accession=f"0000000001-{year % 100:02d}-000001",
+        )  # fmt: skip
+
+    records: list[FundamentalFact] = []
+    for year in range(2015, 2023):
+        revenue = 70e9 + 1e9 * (year - 2015)
+        cost, sga = 0.5 * revenue, 0.28 * revenue
+        records += [
+            line("Revenues", year, revenue * factor),
+            line("CostOfGoodsAndServicesSold", year, cost),
+            line("SellingGeneralAndAdministrativeExpense", year, sga),
+            line("OperatingIncomeLoss", year, revenue - cost - sga),
+            line("Assets", year, 4 * revenue, balance=True),
+        ]
+    held = {records[i].concept for i in sec_scale._history_off_anchor(records)}
+    assert held == (set() if factor == 1.0 else {"Revenues"})

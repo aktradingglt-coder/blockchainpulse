@@ -1264,13 +1264,13 @@ YEAR_START_TOLERANCE_DAYS = 3
 
 
 def year_end_touch(
-    records: list[FundamentalFact], transitions: frozenset[date] = frozenset()
+    records: list[FundamentalFact], transitions: frozenset[date] = frozenset(), skip: AbstractSet[str] = frozenset()
 ) -> dict[str, tuple[int, bool]]:
     """Each original 10-Q or 10-K filed after a 10-K whose period end lies within YEAR_END_WINDOW_DAYS before its own,
     with no transition report filed between them: the gap in days, and whether it reports a balance on that 10-K's
     period end or a flow starting the day after."""
     columns = current_columns(records)
-    previous = _previous_originals(records, columns, forms=("10-K",))
+    previous = _previous_originals(records, columns, forms=("10-K",), skip=skip)
     end = {acc: records[idx[0]].period_end for acc, idx in columns.items()}
     form = {f.accession: f.form for f in records}
     filed: dict[str, date] = {}
@@ -1647,13 +1647,214 @@ AMENDED_LINES = 50
 
 
 def _whole_filings(records: list[FundamentalFact], transitions: frozenset[date]) -> set[int]:
-    """Filings, histories and current share columns held together (D-036 11p, 11q, 11r, 11s)."""
+    """Filings, histories and current share columns held together (D-036 11p, 11q, 11r, 11s, 11u, 11v)."""
     return (
         _misdated_filings_whole(records, transitions)
         | _level_slipped(records)
         | _unrestated_splits(records)
         | _foreign_amendments(records)
+        | _forms_off_year_end(records, transitions)
+        | _history_off_anchor(records)
     )
+
+
+#: Days from an anniversary of the previous original 10-K's period end within which a 10-K's own period ends, and
+#: beyond which a 10-Q's does: of 1,445 genuine 10-Ks of 123 filers, 3 end more than 10 days off it, and of 4,650
+#: 10-Qs, 2 end within 10 days of it, all at the 3 filers that changed their fiscal year.
+FORM_YEAR_END_DAYS = 10
+_YEAR_DAYS = 365.2425
+
+
+def _year_end_distance(day: date, year_end: date) -> float:
+    rest = (day - year_end).days % _YEAR_DAYS
+    return min(rest, _YEAR_DAYS - rest)
+
+
+def form_year_end(
+    records: list[FundamentalFact], transitions: frozenset[date] = frozenset()
+) -> dict[str, tuple[str, float, bool]]:
+    """Each original 10-Q or 10-K filed after a 10-K, in filing order: its form, the days its period end lies from an
+    anniversary of the year end (the latest earlier 10-K that itself ended on it, or the first, or one after a
+    transition report), and whether a later original 10-K ends off that anniversary too (the company moved its
+    fiscal year end). A 10-K that ends off the year end does not become the reference."""
+    columns = current_columns(records)
+    end = {acc: records[idx[0]].period_end for acc, idx in columns.items()}
+    form = {f.accession: f.form for f in records}
+    filed: dict[str, date] = {}
+    for f in records:
+        filed[f.accession] = max(filed.get(f.accession, f.filed), f.filed)
+    originals = sorted((a for a in end if form.get(a) in ("10-Q", "10-K")), key=lambda a: (filed[a], end[a], a))
+    tens = [a for a in originals if form[a] == "10-K"]
+    out: dict[str, tuple[str, float, bool]] = {}
+    reference: str | None = None
+    for acc in originals:
+        if reference is not None and any(filed[reference] < day <= filed[acc] for day in transitions):
+            reference = None
+        if reference is None or filed[reference] == filed[acc]:
+            reference = acc if form[acc] == "10-K" else reference
+            continue
+        year_end = end[reference]
+        distance = _year_end_distance(end[acc], year_end)
+        moved = any(filed[k] > filed[acc] and _year_end_distance(end[k], year_end) > FORM_YEAR_END_DAYS for k in tens)
+        out[acc] = (form[acc], distance, moved)
+        if form[acc] == "10-K" and (distance <= FORM_YEAR_END_DAYS or moved):
+            reference = acc
+    return out
+
+
+def _forms_off_year_end(records: list[FundamentalFact], transitions: frozenset[date]) -> set[int]:
+    """Every fact of a 10-K whose period ends off its fiscal year end, or of a 10-Q whose period ends on it: the form
+    relabelled (round 50: AAPL's newest 10-K served as a 10-Q, MSFT's, PG's and AMZN's newest 10-Q as 10-Ks; a
+    quarter's report never covers the year end, and an annual report ends on it). A filing followed by a 10-K off the
+    old year end, the company having moved its fiscal year, is not judged."""
+    bad = _off_year_end(records, transitions)
+    return {i for i, f in enumerate(records) if f.accession in bad}
+
+
+def _off_year_end(records: list[FundamentalFact], transitions: frozenset[date]) -> set[str]:
+    """The 10-Ks that end off their fiscal year end and the 10-Qs that end on it (_forms_off_year_end); the 10-Ks are
+    no year end for the filings after them (year_end_touch)."""
+    return {
+        acc
+        for acc, (form, distance, moved) in form_year_end(records, transitions).items()
+        if not moved and (distance > FORM_YEAR_END_DAYS if form == "10-K" else distance <= FORM_YEAR_END_DAYS)
+    }
+
+
+CASH_LINE = "CashAndCashEquivalentsAtCarryingValue"
+CASH_TOTAL = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"
+#: The median share of cash in cash and restricted cash below which both lines are held across the history: of 89
+#: genuine filers of 123 with both, the lowest median is 0.495 (single dates reach 0.118); a whole history keyed a
+#: tenth puts it near 0.1.
+CASH_SHARE_FLOOR = 0.25
+#: The median ratio of a revenue line, annualised, to total assets on the same date, above which its whole history is
+#: held: of 116 genuine filers of 123 the highest median is 3.8 (a drug distributor; single periods reach 22.7, and
+#: fuel distributors run near 9), so 10 is reached only by a history keyed ten times or more.
+TURNOVER_MEDIAN_BOUND = 10.0
+ANCHOR_CELLS = 4
+
+
+def history_anchors(records: list[FundamentalFact]) -> dict[str, tuple[float, int]]:
+    """Each anchored line's median ratio over the filer's history and the dates it was measured on: cash to cash and
+    restricted cash (both on one filing's same date), and each revenue line, annualised, to total assets."""
+    balances: dict[tuple[str, date], dict[str, float]] = defaultdict(dict)
+    for f in records:
+        if f.unit == "USD" and f.period_start is None and f.concept in (CASH_LINE, CASH_TOTAL, "Assets"):
+            balances[(f.accession, f.period_end)][f.concept] = f.value
+    ratios: dict[str, list[float]] = defaultdict(list)
+    for d in balances.values():
+        if CASH_LINE in d and d.get(CASH_TOTAL, 0) > 0:
+            ratios[CASH_LINE].append(d[CASH_LINE] / d[CASH_TOTAL])
+    for f in records:
+        if f.unit != "USD" or f.concept not in _REVENUE_LINES or f.period_start is None or f.value <= 0:
+            continue
+        days = (f.period_end - f.period_start).days + 1
+        assets = balances.get((f.accession, f.period_end), {}).get("Assets", 0.0)
+        if _FLOW_DAYS[0] <= days <= _FLOW_DAYS[1] and assets > 0:
+            ratios[f.concept].append(f.value * 365 / days / assets)
+    return {concept: (statistics.median(v), len(v)) for concept, v in ratios.items()}
+
+
+#: Operating expense lines tried in the income statement's own sum: operating income = revenue - some of them (a line
+#: named for income adds).
+_OPERATING_LINES = (
+    "CostOfRevenue",
+    "CostOfGoodsAndServicesSold",
+    "CostOfGoodsAndServicesSoldExcludingDepreciationDepletionAndAmortization",
+    "SellingGeneralAndAdministrativeExpense",
+    "ResearchAndDevelopmentExpense",
+    "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
+    "SellingAndMarketingExpense",
+    "GeneralAndAdministrativeExpense",
+    "DepreciationDepletionAndAmortization",
+    "DepreciationAndAmortization",
+    "AmortizationOfIntangibleAssets",
+    "RestructuringCharges",
+    "GoodwillImpairmentLoss",
+    "AssetImpairmentCharges",
+    "OperatingExpenses",
+    "CostsAndExpenses",
+    "OtherCostAndExpenseOperating",
+    "OtherOperatingIncomeExpenseNet",
+    "TechnologyAndDevelopmentExpense",
+    "FulfillmentExpense",
+    "MarketingExpense",
+    "OperatingCostsAndExpenses",
+    "BusinessCombinationIntegrationRelatedCosts",
+    "RestructuringSettlementAndImpairmentProvisions",
+    "OtherOperatingIncome",
+    "SellingGeneralAndAdministrativeExpenseExcludingOther",
+    "ResearchDevelopmentAndRelatedExpenses",
+    "ProvisionForDoubtfulAccounts",
+)
+#: The income statement's sum: tried over the OPERATING_LINES_TRIED lines most often present (each in half of the
+#: periods or more), in sets of up to OPERATING_SET lines; a set closes a period within 0.5% of revenue. Revenue is
+#: held across its history when no set closes STATEMENT_AS_FILED of its periods as filed and one closes
+#: STATEMENT_RESCALED of them with revenue a power of ten (10, 100) off: of 186 genuine revenue lines of 123 filers,
+#: 136 close 0.8 or more as filed and no line closes more than 0.15 with revenue rescaled.
+OPERATING_LINES_TRIED = 8
+OPERATING_SET = 5
+STATEMENT_CLOSE = 0.005
+STATEMENT_AS_FILED = 0.5
+STATEMENT_RESCALED = 0.8
+_RESCALE_POWERS = (1, -1, 2, -2)
+
+
+def statement_closing(records: list[FundamentalFact]) -> dict[str, dict[int, float]]:
+    """Each revenue line with ANCHOR_CELLS or more periods of an original 10-Q or 10-K that also report operating
+    income: for each power p (0 as filed, then _RESCALE_POWERS), the largest share of those periods that one set of
+    operating lines closes with revenue divided by 10^p."""
+    periods: dict[tuple[str, date | None, date], dict[str, float]] = defaultdict(dict)
+    wanted = {*_REVENUE_LINES, *_OPERATING_LINES, "OperatingIncomeLoss"}
+    for f in records:
+        if f.unit == "USD" and f.period_start is not None and f.form in ("10-K", "10-Q") and f.concept in wanted:
+            periods[(f.accession, f.period_start, f.period_end)].setdefault(f.concept, f.value)
+    out: dict[str, dict[int, float]] = {}
+    for revenue in _REVENUE_LINES:
+        rows = [d for d in periods.values() if d.get(revenue, 0) > 0 and "OperatingIncomeLoss" in d]
+        if len(rows) < ANCHOR_CELLS:
+            continue
+        present = Counter(line for d in rows for line in _OPERATING_LINES if line in d)
+        common = [line for line, n in present.most_common(OPERATING_LINES_TRIED) if 2 * n >= len(rows)]
+        sets = [s for size in range(1, OPERATING_SET + 1) for s in itertools.combinations(common, size)]
+        shares: dict[int, float] = {}
+        for power in (0, *_RESCALE_POWERS):
+            best = 0.0
+            for lines in sets:
+                closed = total = 0
+                for d in rows:
+                    if all(line in d for line in lines):
+                        total += 1
+                        top = d[revenue] / 10**power
+                        rest = sum(d[line] if "Income" in line else -d[line] for line in lines)
+                        closed += abs(top + rest - d["OperatingIncomeLoss"]) <= STATEMENT_CLOSE * top
+                if total >= ANCHOR_CELLS:
+                    best = max(best, closed / total)
+            shares[power] = best
+            if power == 0 and best >= STATEMENT_AS_FILED:
+                break
+        out[revenue] = shares
+    return out
+
+
+def _history_off_anchor(records: list[FundamentalFact]) -> set[int]:
+    """A line keyed by a power of ten across its whole history moves with every check that compares it with itself
+    (round 50: AAPL's, AMZN's and 31 more filers' cash a tenth, WMT's and 14 more filers' revenue ten times, were
+    served). Cash whose median share of cash and restricted cash is below CASH_SHARE_FLOOR is held with that total;
+    a revenue line whose median turnover of assets is above TURNOVER_MEDIAN_BOUND, or whose income statement closes
+    only with it rescaled by a power of ten (statement_closing), is held (D-036 11u)."""
+    off: set[str] = set()
+    for concept, (median, cells) in history_anchors(records).items():
+        if cells < ANCHOR_CELLS:
+            continue
+        if concept == CASH_LINE and median < CASH_SHARE_FLOOR:
+            off |= {CASH_LINE, CASH_TOTAL}
+        elif concept != CASH_LINE and median > TURNOVER_MEDIAN_BOUND:
+            off.add(concept)
+    for revenue, shares in statement_closing(records).items():
+        if shares[0] < STATEMENT_AS_FILED and any(shares.get(p, 0.0) >= STATEMENT_RESCALED for p in _RESCALE_POWERS):
+            off.add(revenue)
+    return {i for i, f in enumerate(records) if f.concept in off and f.unit == "USD"}
 
 
 def _foreign_amendments(records: list[FundamentalFact]) -> set[int]:
@@ -1676,7 +1877,8 @@ def _misdated_filings_whole(records: list[FundamentalFact], transitions: frozens
     company's earlier figures (another registrant's filing; ALIEN_SHARE), or whose current figures are the company's
     own of a year earlier (round 47: last year's filing re-dated a year on; YEAR_BACK_SHARE). A filing made after a
     transition report (a change of fiscal year) is not judged against the old year end."""
-    bad = {acc for acc, (_, touched) in year_end_touch(records, transitions).items() if not touched}
+    off = _off_year_end(records, transitions)
+    bad = {acc for acc, (_, touched) in year_end_touch(records, transitions, off).items() if not touched}
     bad |= {
         acc
         for acc, (equal, total) in year_back_share(records).items()
@@ -2206,7 +2408,10 @@ def _split_filings(records: list[FundamentalFact]) -> set[int]:
 
 
 def _previous_originals(
-    records: list[FundamentalFact], columns: dict[str, list[int]], forms: tuple[str, ...] = ("10-Q", "10-K")
+    records: list[FundamentalFact],
+    columns: dict[str, list[int]],
+    forms: tuple[str, ...] = ("10-Q", "10-K"),
+    skip: AbstractSet[str] = frozenset(),
 ) -> dict[str, str]:
     """Each original 10-Q or 10-K filing with a current column: the original of ``forms`` filed on the latest earlier
     day (of several that day, the one whose column ends last). Filings of one day are not ordered against each
@@ -2226,7 +2431,7 @@ def _previous_originals(
     for day in sorted(by_day):
         if last is not None:
             out.update(dict.fromkeys(by_day[day], last))
-        if candidates := [a for a in by_day[day] if form[a] in forms]:
+        if candidates := [a for a in by_day[day] if form[a] in forms and a not in skip]:
             last = max(candidates, key=lambda a: (end[a], a))
     return out
 
