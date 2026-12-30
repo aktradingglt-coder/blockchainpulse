@@ -6372,3 +6372,112 @@ async def test_an_arithmetic_error_in_the_checks_is_a_typed_refusal(monkeypatch:
     request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
     with pytest.raises(DataQualityError, match="could not judge"):
         await _replay(SecEdgarAdapter, request)
+
+
+# ------------------------------------------------------------------------------------- review round 44 (P1)
+
+_RENDER = "BTC/USD:USD,RENDER/USD:USD"
+
+
+@pytest.mark.parametrize("factor", [0.1, 1.5])
+async def test_a_single_contract_pairs_ticker_rescaled_whole_is_held_off_the_tick_grid(factor: float) -> None:
+    """Synthetic: every price of PF_RENDERUSD, its absolute funding and its quote volume scaled together. Its pair has
+    no other contract whose index could show it (202 of 207 PF_ pairs are so), but the exchange quotes trades, bids,
+    asks and 24h prices on the instrument's tick grid (all 211 recorded perpetuals) and the rescaled ones are off it,
+    so every figure of the ticker is held."""
+    fields = ("markPrice", "indexPrice", "last", "bid", "ask", "high24h", "low24h", "open24h", "vwap24h", "fundingRate")
+    resp = await _derivatives(lambda t: _scale(t, factor, *fields, "volumeQuote"), "PF_RENDERUSD", _RENDER)
+    shown = {m.symbol for m in resp.records if isinstance(m, CryptoDerivativeMetric)}
+    assert shown == {"BTC/USD:USD"}
+    assert {m.symbol for m in resp.quarantined if isinstance(m, CryptoDerivativeMetric)} == {"RENDER/USD:USD"}
+
+
+async def test_another_contracts_ticker_copied_under_a_single_contract_pairs_name_is_held() -> None:
+    """Synthetic: PF_JTOUSD's ticker copied under PF_RENDERUSD's symbol and pair (both on 0.0001 ticks): JTO's mark,
+    open interest and funding were served as RENDER's. No two recorded tickers with open interest share their figures,
+    so every figure of the copy is held."""
+    request = _plan(KrakenFuturesAdapter, RequestKind.CRYPTO_DERIVATIVES)
+    cassette = Cassette.load(CASSETTES / "kraken_futures" / cassette_name(request))
+
+    def copy(data: Any) -> None:
+        if isinstance(data, dict) and isinstance(data.get("tickers"), list):
+            source = next(t for t in data["tickers"] if t.get("symbol") == "PF_JTOUSD")
+            target = next(t for t in data["tickers"] if t.get("symbol") == "PF_RENDERUSD")
+            keep = {k: target[k] for k in ("symbol", "pair", "tag")}
+            target.clear()
+            target.update({**source, **keep})
+
+    mutate = {i: _json_edit(copy) for i in range(len(cassette.interactions))}
+    resp = await _replay(KrakenFuturesAdapter, request, mutate, params={"symbols": _RENDER})
+    assert {m.symbol for m in resp.records if isinstance(m, CryptoDerivativeMetric)} == {"BTC/USD:USD"}
+
+
+def _relabel_filing(form: str, to: str, *, drop_report: bool = False) -> Mutator:
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        i = next(  # a row the date checks already pass as `to`: a report date at least 7 days before its filing
+            k for k, f in enumerate(recent["form"])
+            if f == form and (not recent["reportDate"][k] or date.fromisoformat(recent["reportDate"][k])
+                              <= date.fromisoformat(recent["filingDate"][k]) - timedelta(days=7))
+        )  # fmt: skip
+        recent["form"][i] = to
+        if drop_report:
+            recent["reportDate"][i] = ""
+
+    return _json_edit(edit)
+
+
+@pytest.mark.parametrize(
+    ("form", "to"), [("144", "10-K"), ("424B2", "10-Q"), ("8-K", "10-Q"), ("4", "8-K"), ("10-Q", "10-K")]
+)
+async def test_a_filings_row_relabelled_another_form_is_refused(form: str, to: str) -> None:
+    """Synthetic: one row of AAPL's filings list given another form (a Form 144 as a 10-K, an 8-K as a 10-Q, a Form 4
+    as an 8-K, the newest 10-Q as a 10-K): each was served. A 10-Q or 10-K row reports on a period and its document
+    is described as its form, and an 8-K lists its items, on every one of 29,011 genuine rows of 16 filers."""
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _relabel_filing(form, to)})
+
+
+async def test_a_periodic_filing_with_no_report_date_is_refused() -> None:
+    """Synthetic: the newest 10-Q's report date removed: a periodic row with no report date passed every date check."""
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _relabel_filing("10-Q", "10-Q", drop_report=True)})
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "unit"),
+    [
+        ("EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted", "USD/shares"),
+        ("CashAndCashEquivalentsAtCarryingValue", "CashAndDueFromBanks", "USD"),  # AMZN tags Cash already
+        ("StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "USD"),
+    ],
+)
+async def test_a_headline_lines_current_cells_moved_x10_to_another_tag_are_held(
+    source: str, target: str, unit: str
+) -> None:
+    """Synthetic: the newest AMZN filing's current cells of diluted EPS, cash or equity moved x10 to another tag of its
+    family, the comparatives left behind (a tag the filer already reports there is refused as a duplicate). The
+    moved-tag check took only headline flows on both sides; it now takes balances and any tag sharing the lost
+    line's leading word. Genuine filings lose a headline line only beside lines of other families (61 footnote facts
+    at 6 of 45 filers), which it leaves served."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+    moved: list[float] = []
+
+    def seed(data: dict[str, Any]) -> None:
+        facts = data["facts"]["us-gaap"][source]["units"][unit]
+        accession = max((f for f in facts if f.get("form") in ("10-Q", "10-K")), key=lambda f: f["filed"])["accn"]
+        end = max(f["end"] for f in facts if f["accn"] == accession)
+        cells = [f for f in facts if f["accn"] == accession and f["end"] == end]
+        for f in cells:
+            facts.remove(f)
+            f["val"] = f["val"] * 10
+            moved.append(f["val"])
+        body = data["facts"]["us-gaap"].setdefault(target, {"units": {}})
+        body["units"].setdefault(unit, []).extend(cells)
+
+    resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(seed)})
+    served = [f for f in resp.records if isinstance(f, FundamentalFact) and f.concept == target and f.value in moved]
+    assert moved
+    assert served == []

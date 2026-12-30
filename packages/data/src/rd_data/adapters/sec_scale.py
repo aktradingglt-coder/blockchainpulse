@@ -1390,27 +1390,46 @@ def _moved_tags(records: list[FundamentalFact]) -> set[int]:
     seen: dict[tuple[str, str, str, int], list[bool]] = defaultdict(lambda: [False, False])
     cells: dict[tuple[str, str, str, int], list[int]] = defaultdict(list)
     for i, f in enumerate(records):
-        if f.accession not in end or f.period_start is None or not _is_headline(f.concept):
+        if f.accession not in end:
             continue
-        if f.concept in _HEADLINE_BALANCES:
-            continue
-        key = (f.accession, f.concept, f.unit, round((f.period_end - f.period_start).days / 91))
         gap = (end[f.accession] - f.period_end).days
+        if f.period_start is None:  # a balance: its comparative is any earlier date the filing reports it on
+            key = (f.accession, f.concept, f.unit, -1)
+            comparative = gap > 0
+        else:
+            key = (f.accession, f.concept, f.unit, round((f.period_end - f.period_start).days / 91))
+            comparative = abs(gap - 365) <= PAIRED_TOLERANCE_DAYS
         if gap == 0:
             seen[key][0] = True
             cells[key].append(i)
-        elif abs(gap - 365) <= PAIRED_TOLERANCE_DAYS:
+        elif comparative:
             seen[key][1] = True
     groups: dict[tuple[str, str, int], list[tuple[str, bool, bool]]] = defaultdict(list)
     for (acc, concept, unit, length), (current, comparative) in seen.items():
         groups[(acc, unit, length)].append((concept, current, comparative))
     out: set[int] = set()
     for (acc, unit, length), members in groups.items():
-        if any(comparative and not current for _, current, comparative in members):
-            for concept, current, comparative in members:
-                if current and not comparative:
-                    out.update(cells[(acc, concept, unit, length)])
+        lost = [c for c, current, comparative in members if comparative and not current and _anchors_move(c)]
+        if not lost:
+            continue
+        families = {_family(c) for c in lost}
+        for concept, current, comparative in members:
+            if current and not comparative and (_anchors_move(concept) or _family(concept) in families):
+                out.update(cells[(acc, concept, unit, length)])
     return out
+
+
+def _anchors_move(concept: str) -> bool:
+    """A line every original filing reports in its current column: one with comparatives and no current cell lost it."""
+    return _is_headline(concept) or concept in _HEADLINE_BALANCES
+
+
+def _family(concept: str) -> str:
+    """A concept's leading word, which its alternative standard tags share (EarningsPerShareBasicAndDiluted for
+    EarningsPerShareDiluted, Cash for CashAndCashEquivalentsAtCarryingValue, StockholdersEquityIncluding... for
+    StockholdersEquity): ``"Earnings"``, ``"Cash"``, ``"Stockholders"``; a plural counts as its singular."""
+    word = re.match(r"[A-Z][a-z]*", concept)
+    return (word.group(0) if word else concept).removesuffix("s")
 
 
 #: Lines of a length at the current period end that make a headline line's missing cell of that length a gap.

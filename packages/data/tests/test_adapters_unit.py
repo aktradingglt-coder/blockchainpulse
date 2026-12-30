@@ -205,6 +205,9 @@ async def test_sec_filings_and_tickers(ctx_factory: Any) -> None:
         "acceptanceDateTime": ["", "2026-10-01T20:01:02.000Z"],
         "form": ["8-K", "10-Q"],
         "primaryDocument": ["", "q.htm"],
+        # synthetic: as on every recorded row, an 8-K lists its items and a 10-Q's document is described as one
+        "primaryDocDescription": ["8-K", "10-Q"],
+        "items": ["2.02,9.01", ""],
     }
     ctx, rec = ctx_factory(_json({"cik": "320193", "name": "Apple Inc.", "filings": {"recent": recent}}), **UA)
     resp = await SecEdgarAdapter(ctx).fetch(DataRequest(kind=RequestKind.FILINGS, params={"cik": "320193"}))

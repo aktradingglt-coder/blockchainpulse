@@ -219,6 +219,11 @@ class SecEdgarAdapter(BaseAdapter):
                 if not _filing_dates_agree(form, filed, accepted, report, latest_allowed):
                     rejected += 1  # an acceptance time or report date no filing of that date can carry
                     continue
+                description = str(recent.get("primaryDocDescription", [""] * n)[i] or "")
+                items = str(recent.get("items", [""] * n)[i] or "")
+                if not _form_agrees(form, report, description, items):
+                    rejected += 1  # a form its own row does not bear out
+                    continue
                 records.append(
                     Filing(
                         cik=cik,
@@ -575,6 +580,23 @@ def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, repor
     if base in _EVENT_FORMS:
         return report <= filed
     return report <= filed + REPORT_AFTER_FILING
+
+
+def _form_agrees(form: str, report: date | None, description: str, items: str) -> bool:
+    """A filings-list row bears out its form: a 10-Q or 10-K reports on a period and its primary document's description
+    names its form, and an 8-K lists the items it reports (round 44: a Form 144 relabelled 10-K, an 8-K relabelled
+    10-Q, a Form 4 relabelled 8-K and a 10-Q relabelled 10-K were served). Of 29,011 genuine rows of 16 filers, every
+    one of 458 10-Q and 10-K rows has a report date and a description naming its form, and every one of 1,415 8-Ks
+    lists items."""
+    base = form.removesuffix("/A")
+    if base in _PERIODIC_FORMS:
+        return report is not None and _letters(base) in _letters(description)
+    return base != "8-K" or bool(items.strip())
+
+
+def _letters(text: str) -> str:
+    """Upper-case letters and digits only: "10-K", "10K" and "Form 10-K" all contain "10K"."""
+    return "".join(c for c in text.upper() if c.isalnum())
 
 
 def _without_misdated_filings(records: list[FundamentalFact]) -> tuple[list[FundamentalFact], int]:

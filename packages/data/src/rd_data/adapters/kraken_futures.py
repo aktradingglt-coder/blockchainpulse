@@ -74,6 +74,13 @@ FUTURE_SLACK = timedelta(minutes=5)
 MARKETS_TTL = timedelta(hours=1)
 #: A symbol whose ticker is older than the §5.4 block threshold for funding/OI is quarantined from the response.
 SYMBOL_MAX_AGE = timedelta(hours=6)
+#: Ticker prices the exchange quotes on its instrument's tick grid. Of the 211 recorded perpetuals, every last trade,
+#: bid, ask and 24h high, low and open is a whole number of ticks (mark and index are computed, and are not); a price
+#: off the grid was rescaled or keyed (round 44: PF_RENDERUSD's every price x0.1 or x1.5, on a pair with no other
+#: contract to compare its index with, was served). A rescale by a power of ten keeps tick prices on the grid.
+_TICK_PRICES = ("last", "bid", "ask", "high24h", "low24h", "open24h")
+#: Figures that together identify one contract's market: no two recorded tickers with open interest share them.
+_IDENTITY_FIGURES = ("markPrice", "indexPrice", "openInterest", "vol24h", "last")
 
 
 class _RoutedKrakenFutures(ccxt_async.krakenfutures):  # type: ignore[misc]  # ccxt classes are untyped
@@ -161,6 +168,18 @@ class KrakenFuturesAdapter(BaseAdapter):
             await self.http.report_malformed(detail)
             raise ProviderDown(detail, provider=self.name)
         self._markets = (now, list(exchange.markets.values()))
+
+    def _tick_sizes(self) -> dict[str, float]:
+        """Each instrument's tick size, by exchange symbol, from the instrument list last loaded."""
+        out: dict[str, float] = {}
+        for market in self._markets[1] if self._markets else []:
+            info = market.get("info") if isinstance(market, Mapping) else None
+            if not isinstance(info, Mapping):
+                continue
+            tick = as_float(info.get("tickSize"))
+            if tick is not None and tick > 0 and info.get("symbol"):
+                out[str(info["symbol"])] = tick
+        return out
 
     def _validate(self, request: DataRequest) -> None:
         if request.kind is RequestKind.BARS:
@@ -412,7 +431,13 @@ class KrakenFuturesAdapter(BaseAdapter):
         )
         off_quotes = _mark_off_quotes(parsed["tickers"], set(parsed["funding"]), _all_tickers(raw))
         diverged = sorted({*_mark_index_divergence(metrics), *off_quotes})
-        index_off = _index_off_pair(parsed["tickers"], set(parsed["funding"]), _all_tickers(raw))
+        index_off = sorted(
+            {
+                *_index_off_pair(parsed["tickers"], set(parsed["funding"]), _all_tickers(raw)),
+                *_off_tick(parsed["tickers"], set(parsed["funding"]), self._tick_sizes()),
+                *_copied_tickers(parsed["tickers"], set(parsed["funding"]), _all_tickers(raw)),
+            }
+        )
         funding_off = _funding_off(parsed["tickers"], metrics)
         volume_off = _volume_inconsistent(parsed["tickers"], set(parsed["funding"]))
         quarantine_idx = sorted(
@@ -439,8 +464,9 @@ class KrakenFuturesAdapter(BaseAdapter):
             ),
             _warning(
                 index_off,
-                f"index more than {MAX_PAIR_INDEX_FACTOR - 1:.1%} from the pair's other contracts: every figure of "
-                "the ticker quarantined",
+                f"index more than {MAX_PAIR_INDEX_FACTOR - 1:.1%} from the pair's other contracts, a quoted price off "
+                "the instrument's tick grid, or every figure the same as another contract's: every figure of the "
+                "ticker quarantined",
                 "index_vs_pair",
             ),
             _warning(funding_off, "funding rate disagrees with the ticker's relative funding, quarantined", "funding"),
@@ -611,6 +637,41 @@ def _index_off_pair(tickers: Mapping[str, Any], symbols: set[str], everything: l
         info = tickers[symbol]["info"]
         others = [v for s, v in indexes.get(str(info.get("pair")), []) if s != str(info.get("symbol"))]
         if _off(as_float(info.get("indexPrice")), others, math.log(MAX_PAIR_INDEX_FACTOR)):
+            out.append(symbol)
+    return out
+
+
+def _off_tick(tickers: Mapping[str, Any], symbols: set[str], ticks: Mapping[str, float]) -> list[str]:
+    """Perpetuals a quoted price of which (_TICK_PRICES) is not a whole number of its instrument's ticks."""
+    out = []
+    for symbol in sorted(symbols):
+        info = tickers[symbol]["info"]
+        tick = ticks.get(str(info.get("symbol")))
+        if tick is None:
+            continue
+        for key in _TICK_PRICES:
+            price = as_float(info.get(key))
+            if price is not None and price > 0:
+                steps = price / tick
+                if abs(steps - round(steps)) > 1e-6 * max(1.0, steps):
+                    out.append(symbol)
+                    break
+    return out
+
+
+def _copied_tickers(tickers: Mapping[str, Any], symbols: set[str], everything: list[Mapping[str, Any]]) -> list[str]:
+    """Perpetuals with open interest whose identifying figures (_IDENTITY_FIGURES) are another contract's in the same
+    response: one contract's ticker copied under another's name (round 44: PF_JTOUSD's figures under PF_RENDERUSD's
+    symbol and pair were served). Of the recorded tickers only untraded expiring futures share figures."""
+    count: dict[tuple[Any, ...], int] = {}
+    for info in everything:
+        key = tuple(info.get(k) for k in _IDENTITY_FIGURES)
+        count[key] = count.get(key, 0) + 1
+    out = []
+    for symbol in sorted(symbols):
+        info = tickers[symbol]["info"]
+        interest = as_float(info.get("openInterest"))
+        if interest and count.get(tuple(info.get(k) for k in _IDENTITY_FIGURES), 0) > 1:
             out.append(symbol)
     return out
 

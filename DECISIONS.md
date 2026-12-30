@@ -259,9 +259,14 @@ terms allow display but forbid derived data, which the three-tag model could not
   within 0.03% of each other), else mark, index and funding are quarantined; and the funding rate served (absolute
   funding over the mark) must agree with the ticker's own relative funding within 5% and in sign (within 2.6% on
   every perpetual of the recording), else the funding rate is quarantined (round 29: mark and index ×10 together,
-  every price of the ticker ÷10, and the absolute funding ×100 or sign-reversed alone were served). Open interest has
-  no such anchor: its ratio to the 24h contract volume ranges from 0.013 to 2,814 across the 205 recorded perpetuals that
-  traded (to the 24h quote volume, from 5e-6 to 3.6e7), so a slipped open interest is not detected.
+  every price of the ticker ÷10, and the absolute funding ×100 or sign-reversed alone were served). The exchange
+  quotes trades, bids, asks and 24h prices on the instrument's tick grid (every one of the 211 recorded perpetuals):
+  a ticker with such a price off the grid has every figure quarantined, and so has one whose mark, index, open
+  interest, volume and last trade are another contract's in the same response (only untraded expiring futures
+  share them on the recording; round 44: a single-contract pair's every price x0.1 or x1.5, and PF_JTOUSD's ticker
+  under PF_RENDERUSD's name, were served). Open interest has
+  no such anchor: its ratio to the 24h contract volume ranges from 0.013 to 2,814 across the 205 recorded PF_ perpetuals
+  that traded (209 perpetual tickers traded in all) (to the 24h quote volume, from 5e-6 to 3.6e7), so a slipped open interest is not detected.
 - Bars (every source): a high more than 3× the bar's larger of open and close, or a low under a third of the smaller,
   is a bad print even when every bar shares it (a column keyed in the wrong unit, which the field's own series cannot
   show): the recorded Kraken bars' widest wicks are +3.0% and −4.5%; a genuine flash-crash wick beyond 3× would be
@@ -751,7 +756,13 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
 11n. *Current figures moved to another tag* (round 41). In an original 10-Q or 10-K, the current cells of a headline
     flow with no comparative a year earlier, while another headline flow of the same unit and length has comparatives
     but no current cell, are held (AAPL's and MSFT's revenue x10 moved to Revenues, served). None of 2,795 genuine
-    original filings of 45 filers is so.
+    original filings of 45 filers is so. Since round 44 the lost line may be a headline balance (its comparative is any earlier
+    date the filing reports it on), and the moved cells may sit under any tag of its family, the tag's leading word
+    (EPS diluted x10 moved to EarningsPerShareBasicAndDiluted at 19 of 19 filers, cash x10 to Cash at 16 of 16,
+    equity x10 to the tag including minority interest at 4 of 12, served). A lost headline line beside lines of
+    other families with a current cell and no comparative is genuine (HAS's revenue beside hedge reclassifications,
+    BAC's liabilities beside securities maturities, GOOGL's EPS beside option prices: 61 footnote facts at 6 filers)
+    and holds nothing.
 11o. *Current cells moved onto an earlier period* (round 42). In an original 10-Q or 10-K, a headline fact of an
     earlier period whose line has no cell of that length (or no balance) at the current period end while at least
     three other lines do is held when fewer than three lines of the filing report its period, or when it differs
@@ -951,7 +962,11 @@ company's very first filing has nothing in the response to be compared with, bey
   served fresh). In the filings list, a 10-Q or 10-K must report on a period ending at least 7 days before its
   filing, and an 8-K, 3, 4 or 5 on a date no later than it (the recorded 10-Q and 10-K periods end 32 to 37 days
   before; no event or ownership report is later); other forms keep the 400-day bound (a proxy statement reports on
-  its meeting, up to 57 days after).
+  its meeting, up to 57 days after). A row must also bear out its form (round 44: a Form 144 relabelled 10-K, a
+  424B2 or an 8-K relabelled 10-Q, a Form 4 relabelled 8-K and a 10-Q relabelled 10-K were served, and a 10-Q or 10-K
+  with no report date passed): a 10-Q or 10-K carries a report date and a primary-document description naming its
+  form, and an 8-K lists its items. Of 29,011 genuine rows of 16 filers every one of 458 10-Q and 10-K rows and of
+  1,415 8-Ks does.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1043,7 +1058,8 @@ are on 45 filers' company facts to 2026-12-29.
   the same lag. The filings index
   carries the true date and is not yet cross-checked against company facts.
 - A fast grower's newest balance sheet ÷10 over consecutive filings (NVDA: its genuine history sits 10^0.7 below);
-  income statements with every sign reversed (a genuine loss reverses a whole statement: C and BRK 2009); historical
+  income statements with every sign reversed (a genuine loss reverses a whole statement: C and BRK 2009; held through
+  negative revenue only at filers that report a revenue line, which C does not); historical
   as-of statements the relations cannot reach (GE's first-quarter 2017 income statement, TSLA's 2015 cash flows); and
   lines outside any relation (non-operating, minority-interest and loan-loss lines). D-036 limits.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD tags its shares in millions).
@@ -1065,8 +1081,12 @@ are on 45 filers' company facts to 2026-12-29.
 - A footnote flow relabelled to another period (a lease cost, a goodwill movement, other comprehensive income): 63
   genuine footnote concept-filings already pair no comparative of their length (D-036 11h judges headline flows
   only). Headline lines relabelled to another length, dated a few days off or moved onto an earlier period are held
-  (D-036 11h, 11k, 11m, 11o); a headline cell moved onto a period the filing itself reports duplicates its own
-  comparative there and is refused.
+  where the filing keeps a trace of the move (D-036 11h, 11k, 11m, 11o); a headline cell moved onto a period the
+  filing itself reports duplicates its own comparative there and is refused. 11h holds a relabelled cell only when
+  its new length has no comparative and a length with comparatives lacks its current figure: a quarter's cell
+  replaced by the year-to-date figure, with the genuine quarter and year-to-date cells removed, leaves neither and
+  is the non-decimal slip above (round 44: AMZN's operating cash flow, warned as an outlier at 3.2x its
+  comparative).
 - A current headline cell moved, as filed or slipped by less than 2x, onto an earlier period that the filing's other
   lines report (round 42: a quarter's figures served as the quarter before's): genuine restated cells of lines
   missing from their current column differ from the earlier filing by up to 1.69x (HAS's revenue, NKE's operating
@@ -1094,6 +1114,9 @@ are on 45 filers' company facts to 2026-12-29.
   column, like any held column, still marks the figures before it as superseded (stale a week later).
 - The filings list carries no freshness: it is an index of what was filed, and the facts it points to carry their
   own freshness; a list missing its newest months is not labelled stale.
+- A filings-list row rewritten whole as another filing (form, report date, primary-document description and items
+  together, with dates that fit the new form), and rows removed: the list carries no count or checksum, and a
+  consistent row is a filing as far as the list can tell. The documents it links to name the true form.
 - The complete fix, each filing's calculation linkbase checked against its parent sums, belongs to the phase that
   puts fundamentals into reports.
 
@@ -1136,7 +1159,7 @@ are on 45 filers' company facts to 2026-12-29.
 
 *Kraken Futures.*
 - Open interest scale slips: open interest to 24h contract volume ranges from 0.013 to 2,814 across the 205
-  recorded perpetuals that traded (to quote volume, from 5e-6 to 3.6e7), so nothing anchors it.
+  recorded PF_ perpetuals that traded (to quote volume, from 5e-6 to 3.6e7), so nothing anchors it.
 - Funding scaled with its relative figure, or 24h volume scaled with its quote volume: the two figures that would
   disagree move together.
 - The newest close slipped alone within the spike bounds (no later candle breaks the open = previous close chain),
@@ -1150,6 +1173,13 @@ are on 45 filers' company facts to 2026-12-29.
   the rest of the ticker.
 - A ticker whose `symbol` and `pair` are both another contract's on the same pair (PF_XBTUSD's figures under
   PI_XBTUSD's name): the pair's indexes agree, and nothing in a ticker names its contract type's figures.
+- A whole ticker rescaled by a power of ten (every price, the absolute funding and the quote volume together) on a
+  pair with no other contract (202 of the 207 recorded PF_ perpetuals; round 44: PF_RENDERUSD and PF_JTOUSD x10).
+  Its figures stay consistent with each other; the tick-quoted prices stay on the instrument's tick grid (a rescale
+  by any other factor leaves them off it and is held); mark and index are computed, off the grid on 198 and 155 of
+  211; and nothing else in the ticker or the instrument list carries a price level (tick size, contract size,
+  margins and position limits). Where the pair has other contracts their index holds it (D-033). A second price
+  source is the complete fix (P3, with the spot feeds).
 
 *EIA, FRED and Twelve Data* (contract-tested on schema-derived, synthetic cassettes only until keys exist, STATUS H8).
 - Window-wide unit slips with no anchor (FRED, Twelve Data) and multi-week moderate slips (EIA ×1.1 over four weeks,

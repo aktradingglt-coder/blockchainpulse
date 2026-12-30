@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–43 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–44 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -184,6 +184,9 @@ its outcome.
 | The newest filing's current net income removed and its comparative set to 5e-324: the moved-back check divided the figures and the quotient underflowed to 0 (an untyped ZeroDivisionError). It compares without dividing, and the comparative, 1e-313 times what the earlier filing reported, is held. | `test_a_subnormal_comparative_of_a_moved_line_is_judged_not_a_crash` (`test_hardening.py`) |
 | The newest net income copied into the srt taxonomy x1.2: duplicates were keyed on taxonomy, so both values were served fresh. No concept, unit, period and filing appears in two taxonomies in 2.53 million facts of 123 filers. | `test_a_fact_copied_into_another_taxonomy_is_refused` (`test_hardening.py`) |
 | A check that cannot judge the facts (a division by zero, an overflow) refuses the response as a data-quality error rather than escaping as a raw exception that no caller or breaker expects. | `test_an_arithmetic_error_in_the_checks_is_a_typed_refusal` (`test_hardening.py`) |
+| Synthetic: one row of AAPL's filings list given another form (a Form 144 as a 10-K, an 8-K as a 10-Q, a Form 4 as an 8-K, the newest 10-Q as a 10-K): each was served. A 10-Q or 10-K row reports on a period and its document is described as its form, and an 8-K lists its items, on every one of 29,011 genuine rows of 16 filers. | `test_a_filings_row_relabelled_another_form_is_refused` (`test_hardening.py`) |
+| Synthetic: the newest 10-Q's report date removed: a periodic row with no report date passed every date check. | `test_a_periodic_filing_with_no_report_date_is_refused` (`test_hardening.py`) |
+| Synthetic: the newest AMZN filing's current cells of diluted EPS, cash or equity moved x10 to another tag of its family, the comparatives left behind (a tag the filer already reports there is refused as a duplicate). The moved-tag check took only headline flows on both sides; it now takes balances and any tag sharing the lost line's leading word. Genuine filings lose a headline line only beside lines of other families (61 footnote facts at 6 of 45 filers), which it leaves served. | `test_a_headline_lines_current_cells_moved_x10_to_another_tag_are_held` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -253,7 +256,7 @@ its outcome.
 | The absolute funding figure x100, sign-reversed or halved, the relative one genuine: the served rate (absolute over mark) disagrees with the ticker's own relative funding, so the funding rate is held and the rest shown. | `test_kraken_absolute_funding_slipped_alone_is_held` (`test_hardening.py`) |
 | (no docstring) kraken recorded tickers pass the mark and funding checks. | `test_kraken_recorded_tickers_pass_the_mark_and_funding_checks` (`test_hardening.py`) |
 | Candle 20 repeated on the next seven days, or nine closes frozen at one price (the range widened to stay sane) inside the window: no market prints the same candle, or the same daily close nine days running. | `test_kraken_candles_copied_forward_or_with_frozen_closes_are_held` (`test_hardening.py`) |
-| Every price of PF_XBTUSD and its absolute funding scaled together (consistent with each other): only the index the pair's other contracts carry (within 0.03% of each other on the recording) shows it, so mark, index and funding are held. | `test_kraken_ticker_scaled_whole_is_held_against_the_pairs_index` (`test_hardening.py`) |
+| Every price of PF_XBTUSD and its absolute funding scaled together (consistent with each other): only the index the pair's other contracts carry (within 0.03% of each other on the recording) shows it, so mark, index and funding are held. (Where the pair has other contracts: 5 of 207 PF_ pairs. On a single-contract pair, see round 44 below.) | `test_kraken_ticker_scaled_whole_is_held_against_the_pairs_index` (`test_hardening.py`) |
 | (no docstring) a suspended kraken contract is not shown. | `test_a_suspended_kraken_contract_is_not_shown` (`test_hardening.py`) |
 | An equity's daily bars with an extra bar on a Saturday and on Labor Day (synthetic prices): neither is a session's bar, so both are held and the genuine bars served. | `test_twelvedata_bars_on_days_the_market_does_not_trade_are_held` (`test_hardening.py`) |
 | Kraken's candles open at the previous close (59 of 59 recorded): the newest three keyed x0.9, the newest open x1.15, or a middle candle x1.1 all break the chain, so the bars in doubt are held and none of the seeded figures served. | `test_kraken_candles_that_break_the_open_close_chain_are_held` (`test_hardening.py`) |
@@ -262,7 +265,9 @@ its outcome.
 | The newest candle sent twice: CCXT keeps one, and the response says so rather than passing over it. | `test_a_kraken_candle_sent_twice_is_reported` (`test_hardening.py`) |
 | One ticker's markPrice "NaN" or "Infinity" made CCXT's funding parse raise for every ticker (an outage on the breaker); that ticker is now a rejected row, a typed schema refusal like any malformed ticker. | `test_a_ticker_mark_ccxt_cannot_divide_by_is_a_rejected_row_not_an_outage` (`test_hardening.py`) |
 | Synthetic: PF_XBTUSD and PF_ETHUSD exchange `symbol` (their pairs left as they were), so CCXT served ETH's mark, index and open interest as BTC's, fresh. Every recorded ticker's symbol begins with its pair's base and quote, so both are rejected rows and the response is a typed schema refusal. | `test_two_kraken_tickers_with_their_symbols_exchanged_are_rejected_rows` (`test_hardening.py`) |
-| Synthetic: PF_ETHUSD's ticker sent as PF_XBTUSD with BTC's pair (and BTC's as ETH's). The marks were held by the pair-index check but ETH's open interest and volume were served as BTC's; a ticker whose index is off its pair's other contracts now has every figure held (no recorded ticker's index is), so the request is refused. | `test_another_contracts_ticker_under_a_perpetuals_symbol_and_pair_is_held_whole` (`test_hardening.py`) |
+| Synthetic: PF_ETHUSD's ticker sent as PF_XBTUSD with BTC's pair (and BTC's as ETH's). The marks were held by the pair-index check but ETH's open interest and volume were served as BTC's; a ticker whose index is off its pair's other contracts now has every figure held (no recorded ticker's index is), so the request is refused. (A copy onto a single-contract pair: see round 44 below.) | `test_another_contracts_ticker_under_a_perpetuals_symbol_and_pair_is_held_whole` (`test_hardening.py`) |
+| Synthetic: every price of PF_RENDERUSD, its absolute funding and its quote volume scaled together. Its pair has no other contract whose index could show it (202 of 207 PF_ pairs are so), but the exchange quotes trades, bids, asks and 24h prices on the instrument's tick grid (all 211 recorded perpetuals) and the rescaled ones are off it, so every figure of the ticker is held. | `test_a_single_contract_pairs_ticker_rescaled_whole_is_held_off_the_tick_grid` (`test_hardening.py`) |
+| Synthetic: PF_JTOUSD's ticker copied under PF_RENDERUSD's symbol and pair (both on 0.0001 ticks): JTO's mark, open interest and funding were served as RENDER's. No two recorded tickers with open interest share their figures, so every figure of the copy is held. | `test_another_contracts_ticker_copied_under_a_single_contract_pairs_name_is_held` (`test_hardening.py`) |
 
 ### EIA weekly inventories
 
@@ -410,6 +415,7 @@ These tests assert a warning, not a hold.
   their held total's step.
 - Fiscal-year and fiscal-period labels served as reported; amendments not bounded by the filing window (they never
   date a response); the filings list carries no freshness.
+- A filings-list row rewritten whole as another filing (form, report date, description and items together), and rows removed.
 
 ### CFTC
 - Every week swapped coherently, a week scaled coherently by a factor the open-interest bounds accept, or positions
@@ -430,6 +436,7 @@ These tests assert a warning, not a hold.
 - Volume slips, zero volumes and flat candles.
 - A mark slip of 3% or less, or an index slip of 0.3% or less.
 - A ticker with both its symbol and pair taken from another contract on the same pair.
+- A whole ticker rescaled by a power of ten on a pair with no other contract (202 of 207 PF_ pairs).
 
 ### EIA, FRED and Twelve Data (tested on schema-derived, synthetic cassettes only)
 - Window-wide unit slips with no anchor, and multi-week moderate slips (EIA ×1.1, Twelve Data's newest bars ×1.2).
