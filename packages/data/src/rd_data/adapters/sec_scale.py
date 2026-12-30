@@ -363,6 +363,15 @@ COMPARATIVE_SPREAD = 0.5
 _Term = tuple[tuple[str, ...], float, bool]
 
 
+def _log_quotient(top: float, bottom: float) -> float | None:
+    """log10 |top / bottom| with the logs taken apart, so a subnormal or huge fact is judged rather than its quotient
+    underflowing to 0 (round 51: EPS 5e-324 raised a domain error that became an outage); None for a zero or a
+    value that is no number."""
+    if not (0 < abs(top) < math.inf and 0 < abs(bottom) < math.inf):
+        return None
+    return math.log10(abs(top)) - math.log10(abs(bottom))
+
+
 def _term(*concepts: str, coef: float, optional: bool = False) -> _Term:
     return (concepts, coef, optional)
 
@@ -1460,7 +1469,8 @@ def eps_levels(records: list[FundamentalFact]) -> list[float]:
         eps, shares = v.get("eps"), v.get("shares")
         if not eps or not shares or shares <= 0:
             continue
-        logs = [math.log10(eps * shares / v[c]) for c in _EPS_NUMERATORS if v.get(c) and v[c] * eps > 0]
+        found = (_log_quotient(eps * shares, v[c]) for c in _EPS_NUMERATORS if v.get(c) and v[c] * eps > 0)
+        logs = [x for x in found if x is not None]
         if logs:
             out.append(min(logs, key=abs))
     return out
@@ -1506,7 +1516,9 @@ def share_jumps(records: list[FundamentalFact]) -> dict[str, list[tuple[float, f
                     or abs((q_end - q_start).days - length) > PAIRED_TOLERANCE_DAYS
                 ):
                     continue
-                jump = math.log10(value / earlier)
+                jump = _log_quotient(value, earlier)
+                if jump is None:
+                    continue
                 out.setdefault(acc, []).append(
                     (jump, _eps_against_income(cells, concept, (start, stop), (q_start, q_end)))
                 )
@@ -1531,7 +1543,8 @@ def _eps_against_income(
     )
     if c is None or p is None or income is None:
         return None
-    return math.log10(abs(c / p)) - math.log10(abs(income[0] / income[1]))
+    counted, earned = _log_quotient(c, p), _log_quotient(*income)
+    return None if counted is None or earned is None else counted - earned
 
 
 #: The EPS a split moves with each weighted-average share count.
@@ -1655,7 +1668,41 @@ def _whole_filings(records: list[FundamentalFact], transitions: frozenset[date])
         | _foreign_amendments(records)
         | _forms_off_year_end(records, transitions)
         | _history_off_anchor(records)
+        | _stub_filings(records)
     )
+
+
+#: An original 10-Q or 10-K whose dollar facts number under FILING_SHARE of the median of the filer's previous
+#: FILING_PEERS originals of the same form (at least 3) is no filing of the company's: it is held whole (round 51: a
+#: 3-fact "10-Q" under a new accession made a stale company fresh). Of 5,738 genuine originals of 119 filers with 3 or
+#: more earlier ones the lowest share is 0.41; a filer that is small throughout (a shell company) is small against
+#: itself.
+FILING_SHARE = 0.2
+FILING_PEERS = 8
+
+
+def filing_shares(records: list[FundamentalFact]) -> dict[str, float]:
+    """Each original 10-Q and 10-K with 3 or more earlier ones of its form: its dollar facts over their median."""
+    count: Counter[str] = Counter()
+    form: dict[str, str] = {}
+    filed: dict[str, date] = {}
+    for f in records:
+        if f.form in ("10-K", "10-Q"):
+            form[f.accession], filed[f.accession] = f.form, f.filed
+            count[f.accession] += f.unit == "USD"
+    order = sorted(form, key=lambda a: (filed[a], a))
+    out: dict[str, float] = {}
+    for k, acc in enumerate(order):
+        earlier = [count[b] for b in order[:k] if form[b] == form[acc]][-FILING_PEERS:]
+        if len(earlier) >= 3 and (median := statistics.median(earlier)) > 0:  # filings of no dollar facts set no size
+            out[acc] = count[acc] / median
+    return out
+
+
+def _stub_filings(records: list[FundamentalFact]) -> set[int]:
+    """Every fact of an original filing far smaller than the filer's own (FILING_SHARE)."""
+    small = {acc for acc, share in filing_shares(records).items() if share < FILING_SHARE}
+    return {i for i, f in enumerate(records) if f.accession in small}
 
 
 #: Days from an anniversary of the previous original 10-K's period end within which a 10-K's own period ends, and
@@ -1837,6 +1884,154 @@ def statement_closing(records: list[FundamentalFact]) -> dict[str, dict[int, flo
     return out
 
 
+#: A signed identity that closes (within IDENTITY_CLOSE of its largest term) under half of a filer's periods as filed
+#: but IDENTITY_RESCALED or more with one term a power of ten off, that term still material (a tenth of the largest
+#: or more: shrinking a small term into insignificance closes anything), has that term keyed wrong across its whole
+#: history: every comparison of the line with itself moved with it (round 51: assets and liabilities-and-equity x10
+#: at 43 of 43 filers). Of 1,467 identity lines of 122 genuine filers none closes more than 0.17 rescaled.
+IDENTITY_CLOSE = 0.005
+IDENTITY_RESCALED = 0.8
+IDENTITY_MATERIAL = 0.1
+_IDENTITY_POWERS = (1, -1, 2, -2, 3, -3)
+
+
+def identity_rescaled(records: list[FundamentalFact]) -> set[str]:
+    """The concepts whose whole history a power of ten off closes a signed identity that does not close as filed."""
+    cells: dict[tuple[str, date | None, date], dict[str, float]] = defaultdict(dict)
+    for f in records:
+        if f.unit == "USD" and f.form in ("10-K", "10-Q"):
+            cells[(f.accession, f.period_start, f.period_end)].setdefault(f.concept, f.value)
+    out: set[str] = set()
+    for identity in SIGNED_IDENTITIES:
+        rows: list[list[tuple[str, float]]] = []
+        for d in cells.values():
+            terms: list[tuple[str, float]] = []
+            for concepts, coef, optional in identity:
+                got = next((c for c in concepts if c in d), None)
+                if (coef == 0.0 and got is not None) or (coef != 0.0 and got is None and not optional):
+                    break
+                if coef != 0.0 and got is not None:
+                    terms.append((got, coef * d[got]))
+            else:
+                if len(terms) >= 2:
+                    rows.append(terms)
+        if len(rows) < ANCHOR_CELLS:
+            continue
+
+        def closing(term: str | None, power: int, rows: list[list[tuple[str, float]]] = rows) -> float:
+            hit = 0
+            for terms in rows:
+                values = [v / 10**power if c == term else v for c, v in terms]
+                top = max(abs(v) for v in values)
+                moved = [v for (c, _), v in zip(terms, values, strict=True) if c == term]
+                if term is not None and (not moved or abs(moved[0]) < IDENTITY_MATERIAL * top):
+                    continue
+                hit += abs(sum(values)) <= IDENTITY_CLOSE * top
+            return hit / len(rows)
+
+        if 2 * closing(None, 0) >= 1:
+            continue
+        present = {c for terms in rows for c, _ in terms}
+        out |= {c for c in present if any(closing(c, p) >= IDENTITY_RESCALED for p in _IDENTITY_POWERS)}
+    return out
+
+
+#: Balance-sheet lines a total is tried against, as with the income statement (statement_closing): total assets =
+#: some of the asset lines, total liabilities and equity = some of the liabilities and equity lines, within
+#: STATEMENT_CLOSE of the total. Tried over the OPERATING_LINES_TRIED + 2 lines most often present (each in half of the
+#: periods or more), in sets of up to OPERATING_SET + 1. Both twins are held across their history when neither total
+#: closes STATEMENT_AS_FILED of its dates as filed and one closes BALANCE_RESCALED or more a power of ten off (round
+#: 51: AMZN reports no total liabilities, so no identity anchors its assets). Of 122 genuine filers, 98 close their
+#: liabilities and equity and 30 their assets 0.8 or more as filed (INTC 0.51, MCD 0.79); none closes either more
+#: than 0.28 rescaled.
+BALANCE_RESCALED = 0.5
+_BALANCE_LINES: dict[str, tuple[str, ...]] = {
+    "LiabilitiesAndStockholdersEquity": (
+        "Liabilities",
+        "LiabilitiesCurrent",
+        "LiabilitiesNoncurrent",
+        "LongTermDebtNoncurrent",
+        "OperatingLeaseLiabilityNoncurrent",
+        "OtherLiabilitiesNoncurrent",
+        "DeferredIncomeTaxLiabilitiesNet",
+        "DeferredTaxLiabilitiesNoncurrent",
+        "StockholdersEquity",
+        "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+        "MinorityInterest",
+        "CommitmentsAndContingencies",
+        "TemporaryEquityCarryingAmountAttributableToParent",
+        "RedeemableNoncontrollingInterestEquityCarryingAmount",
+        "LongTermDebtAndCapitalLeaseObligations",
+        "FinanceLeaseLiabilityNoncurrent",
+        "PensionAndOtherPostretirementDefinedBenefitPlansLiabilitiesNoncurrent",
+        "AccruedIncomeTaxesNoncurrent",
+        "LiabilityForUncertainTaxPositionsNoncurrent",
+        "LongTermDebt",
+    ),
+    "Assets": (
+        "AssetsCurrent",
+        "AssetsNoncurrent",
+        "PropertyPlantAndEquipmentNet",
+        "Goodwill",
+        "IntangibleAssetsNetExcludingGoodwill",
+        "IntangibleAssetsNetIncludingGoodwill",
+        "OperatingLeaseRightOfUseAsset",
+        "OtherAssetsNoncurrent",
+        "OtherAssets",
+        "LongTermInvestments",
+        "DeferredIncomeTaxAssetsNet",
+        "MarketableSecuritiesNoncurrent",
+        "EquityMethodInvestments",
+        "FinanceLeaseRightOfUseAsset",
+        "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization",
+        "RestrictedCashNoncurrent",
+        "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent",
+        "LongTermInvestmentsAndReceivablesNet",
+        "DeferredCostsNoncurrent",
+        "PrepaidPensionCosts",
+        "AssetsHeldInTrustNoncurrent",
+        "NotesAndLoansReceivableNetNoncurrent",
+    ),
+}
+
+
+def balance_closing(records: list[FundamentalFact]) -> dict[str, dict[int, float]]:
+    """Each balance-sheet total with ANCHOR_CELLS or more dates of an original 10-Q or 10-K: for each power p (0 as
+    filed, then _RESCALE_POWERS, tried only while no total closes as filed), the largest share of its dates that one
+    set of its lines closes with the total divided by 10^p."""
+    cells: dict[tuple[str, date], dict[str, float]] = defaultdict(dict)
+    for f in records:
+        if f.unit == "USD" and f.period_start is None and f.form in ("10-K", "10-Q"):
+            cells[(f.accession, f.period_end)].setdefault(f.concept, f.value)
+    out: dict[str, dict[int, float]] = {}
+    for total, lines in _BALANCE_LINES.items():
+        rows = [d for d in cells.values() if d.get(total, 0) > 0]
+        if len(rows) < ANCHOR_CELLS:
+            continue
+        present = Counter(line for d in rows for line in lines if line in d)
+        common = [line for line, n in present.most_common(OPERATING_LINES_TRIED + 2) if 2 * n >= len(rows)]
+        sums = []
+        for size in range(1, OPERATING_SET + 2):
+            for chosen in itertools.combinations(common, size):
+                pairs = [(sum(d[line] for line in chosen), d[total]) for d in rows if all(line in d for line in chosen)]
+                if len(pairs) >= ANCHOR_CELLS:
+                    sums.append(pairs)
+
+        def share(power: int, sums: list[list[tuple[float, float]]] = sums) -> float:
+            best = 0.0
+            for pairs in sums:
+                hit = sum(abs(part - top / 10**power) <= STATEMENT_CLOSE * top / 10**power for part, top in pairs)
+                best = max(best, hit / len(pairs))
+            return best
+
+        shares = {0: share(0)}
+        if shares[0] >= STATEMENT_AS_FILED:
+            return {}  # a total that closes as filed vouches for both twins
+        shares.update({p: share(p) for p in _RESCALE_POWERS})
+        out[total] = shares
+    return out
+
+
 def _history_off_anchor(records: list[FundamentalFact]) -> set[int]:
     """A line keyed by a power of ten across its whole history moves with every check that compares it with itself
     (round 50: AAPL's, AMZN's and 31 more filers' cash a tenth, WMT's and 14 more filers' revenue ten times, were
@@ -1851,6 +2046,11 @@ def _history_off_anchor(records: list[FundamentalFact]) -> set[int]:
             off |= {CASH_LINE, CASH_TOTAL}
         elif concept != CASH_LINE and median > TURNOVER_MEDIAN_BOUND:
             off.add(concept)
+    slipped = identity_rescaled(records)
+    for shares in balance_closing(records).values():
+        if any(shares.get(p, 0.0) >= BALANCE_RESCALED for p in _RESCALE_POWERS):
+            slipped |= set(_TWIN_TOTALS)
+    off |= slipped | (set(_TWIN_TOTALS) if slipped & set(_TWIN_TOTALS) else set())
     for revenue, shares in statement_closing(records).items():
         if shares[0] < STATEMENT_AS_FILED and any(shares.get(p, 0.0) >= STATEMENT_RESCALED for p in _RESCALE_POWERS):
             off.add(revenue)

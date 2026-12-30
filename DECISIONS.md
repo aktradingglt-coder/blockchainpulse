@@ -327,7 +327,9 @@ terms allow display but forbid derived data, which the three-tag model could not
   malformed ticker. SEC company facts take JSON numbers only (round 37: "1_000" and " 42 " were read by float()), and
   a duration's start present but empty is malformed (it was served as an instant): every value of 45 filers' 1.38
   million facts is a number and every start a date. Ratios of SEC facts are taken as differences of logs, as a
-  subnormal fact underflowed a quotient to 0 and the QA's own math error became an outage.
+  subnormal fact underflowed a quotient to 0 and the QA's own math error became an outage; round 51 found three more
+  quotients (diluted EPS or diluted shares 5e-324: a math domain error, a ValueError, opened the breaker), taken
+  apart the same way, and any ValueError from a check is now a typed data-quality refusal, never an outage.
 - Rows copied forward (P1 review round 30, widened in round 31): a COT week whose every position and open interest
   repeat the week before, a Treasury day repeating any earlier day of the file in every tenor (round 35: older
   curves replayed as the newest days were served; of the 20,100 pairs of recorded days none share more than 12 of
@@ -855,7 +857,8 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     revenue - a set of the operating lines the filer tags, within 0.5% of revenue) closes under half of its periods
     as filed but 0.8 or more with revenue a power of ten off (of 186 genuine revenue lines of 123 filers, 136 close
     0.8 or more as filed and none more than 0.15 rescaled). On the 45 filers, revenue ×10 across its history is now
-    served in the newest filing at 6 of 43 (GE, LLY, PFE, CVX, MRK, DIS), ÷10 at 6 (SBUX for DIS), and cash a tenth
+    served in the newest filing at 6 of 43 (GE, LLY, PFE, CVX, MRK, DIS; 8 with every revenue tag scaled, adding
+    BRK and GM), ÷10 at 6 (SBUX for DIS), and cash a tenth
     at 3 (INTC, LLY, ORCL, which report cash and restricted cash together on fewer than 4 dates). A line with no
     such anchor stays a stated limit (D-039).
 11v. *A filing relabelled as the other form* (round 50). The facts' form keyed 10-K for a 10-Q (MSFT, PG, AMZN) or
@@ -865,6 +868,26 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     1,445 genuine 10-Ks of 123 filers, 3 end off it and of 4,650 10-Qs, 2 end on it, all at the 3 filers that moved
     their fiscal year; a later 10-K ending off the old year end shows the move and exempts them, so none is held.
     A 10-K held this way is no year end for later filings (year_end_touch skips it).
+    A transition report (10-KT, 10-QT) counts only at the company's own size, a fifth of the median dollar facts of
+    its 10-Qs and 10-Ks or more (round 51: one stray cover fact under form 10-KT switched the check off and the
+    relabelled filing was served whole at 13 of 13 filers; the 3 genuine transition reports of 123 filers carry 0.76
+    to 2.5 times their filer's median).
+11w. *Balance-sheet totals keyed by a power of ten across their whole history* (round 51). Total assets and total
+    liabilities and equity x10 in every filing agree with each other and with their own history, and the identity
+    liabilities and equity = liabilities + equity, broken in every filing, read as the filer's convention (served
+    at 43 of 43 filers, AAPL 4,045B for 404.5B). Two anchors outside the lines' own history: a signed identity that
+    closes under half of a filer's periods as filed but 0.8 or more with one term a power of ten off (that term a
+    tenth of the largest or more, as shrinking a small term closes anything) holds that term across its history
+    (of 1,467 identity lines of 122 genuine filers none closes more than 0.17 so); and either balance-sheet total
+    closing under half of its dates as filed against a set of the filer's own balance-sheet lines (up to 6 of the
+    10 most present, within 0.5%) but half or more a power of ten off holds both twins (98 of 122 genuine filers
+    close liabilities and equity and 30 close assets 0.8 or more as filed, INTC 0.51 and MCD 0.79; none closes
+    either more than 0.28 rescaled). AMZN tags no total liabilities, so only the second anchors it.
+11x. *A stub filing* (round 51). A "10-Q" under a new accession carrying a cover share count, total assets at the last
+    year end as filed and a made-up total for a later quarter made a stale company fresh and served the made-up
+    figure (XOM, C). An original 10-Q or 10-K with under a fifth of the median dollar facts of the filer's previous
+    8 originals of its form (3 or more) is held whole: of 5,738 genuine originals of 119 filers the smallest is 0.41
+    of it, and a filer small throughout (a shell company) is small against itself.
 11i. *Headlines at zero* (round 39). A 0 has no logarithm, so the scale and relation checks skipped it: revenue,
     net income, operating income, assets, cash or equity set to 0 in a newest filing were served fresh. The headline
     totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, shares
@@ -1045,7 +1068,8 @@ company's very first filing has nothing in the response to be compared with, bey
   facts left out: their point-in-time key is in doubt (round 33: every fact re-dated 2 or 5 days after the quarter
   end was served). A 10-Q dated more than 200 days or a 10-K more than 150 days after that period end is left out
   the same way (round 35: an old 10-Q re-dated to December was served as current; genuine gaps reach 133 and 66
-  days on 3,037 filings; amendments are not bounded). In the filings list, a row accepted more than a long weekend
+  days on 3,037 filings; amendments are not bounded). In the filings list, a row accepted more than 8 days (a holiday
+  break: round 51, a Citigroup 424B2 accepted 6 days before its date across Christmas refused its whole list at 5)
   before its filing date or after retrieval, or with a report date more than 400 days after it, fails the schema
   (round 35: acceptance in 2031; none of the 1,001 recorded rows fails). A company fact valued true, or past a
   float's range, fails the schema instead of being served as 1.0 or escaping as an overflow. Not detected: a filing
@@ -1060,7 +1084,11 @@ company's very first filing has nothing in the response to be compared with, bey
   424B2 or an 8-K relabelled 10-Q, a Form 4 relabelled 8-K and a 10-Q relabelled 10-K were served, and a 10-Q or 10-K
   with no report date passed): a 10-Q or 10-K carries a report date and a primary-document description naming its
   form, and an 8-K lists its items. Of 29,011 genuine rows of 16 filers every one of 458 10-Q and 10-K rows and of
-  1,415 8-Ks does.
+  1,415 8-Ks does. Round 51: the primary-document column shifted a row gave 10-Qs and 10-Ks other filings' documents
+  (a Form 4 rendering xslF345X03/..., an 8-K, a prospectus) and was served; a 10-Q's or 10-K's primary document is an
+  .htm page, no xsl rendering and not named for another form (8-K, 424B, DEF 14A, 13D/G, FWP, 11-K, 20-F, 40-F).
+  All 414 of the 15 recorded lists' 10-Qs and 10-Ks are, and 14,771 of their other filings' documents are named for
+  their form, so the shift is refused at all 15. The accession column shifted the same way is a stated limit (D-039).
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1275,10 +1303,24 @@ are on 45 filers' company facts to 2026-12-29.
   wrong; calibrating small filers belongs with the universe the resolver serves (P2).
 - One line keyed by a power of ten across its whole history where 11u has no anchor: revenue at a filer whose
   median turnover is under about 1 and whose income statement tags no operating income or does not close as
-  tagged (6 of 43 served filers either way), cash at a filer reporting it with restricted cash on fewer than 4
+  tagged (6 to 8 of 43 served filers by which revenue tags are scaled; with every tag GE, BRK, LLY, PFE, CVX, MRK,
+  GM and DIS), cash at a filer reporting it with restricted cash on fewer than 4
   dates (3 of 43). Revenue against its own costs gives no bound: of 123 genuine filers the largest cost line's
   median ratio to revenue runs from 0.07 to above 1, and turnover medians from 0.04 to 3.8, so a decade's move
   of a whole history lands inside the genuine range of both.
+- Total assets and liabilities and equity keyed by a power of ten together across their whole history at a filer
+  whose balance-sheet lines (from the lists tried, 11w) close neither total as filed and that tags no total
+  liabilities: served in the newest filing at 4 of 43 (WMT, NKE, T, DIS; at most 0.11 of their dates close as filed),
+  held at the other 39. The lines a filer tags vary beyond the lists, and widening the search raises the chance of
+  a rescaled set closing by coincidence, which the 0.28 genuine maximum leaves little room for.
+- The filings list's accession column shifted a row: every row then names its neighbour's accession, whose year
+  matches the filing year at 28,006 of 28,010 genuine rows, and no other column of the list carries the accession,
+  so the shift is served; the company facts carry each filing's own accession and are not cross-checked against
+  the list (D-039's filing-date line).
+- Net income's sign flipped in the newest filing where the filer tags no income-to-common line: the EPS check
+  skips a period whose EPS and income disagree in sign, as 64 of 20,944 genuine periods do (mostly with preferred
+  dividends), so COST's newest quarter was served at -2,514M beside EPS +5.66 (round 51; the flip is caught at 40
+  of 41 filers).
 - A newest 10-K at a genuine change of fiscal year is held as off its year end (11v) until a later 10-K ends on
   the new year end; 3 of 1,445 genuine 10-Ks end so, none of them a newest filing.
 - A whole company's currency relabelled consistently (every USD unit, per-share and cover-page units included, as

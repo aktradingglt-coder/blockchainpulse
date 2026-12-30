@@ -6372,12 +6372,16 @@ async def test_a_fact_copied_into_another_taxonomy_is_refused() -> None:
         await _replay(SecEdgarAdapter, request, {0: _json_edit(seed)})
 
 
-async def test_an_arithmetic_error_in_the_checks_is_a_typed_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A check that cannot judge the facts (a division by zero, an overflow) refuses the response as a data-quality
-    error rather than escaping as a raw exception that no caller or breaker expects."""
+@pytest.mark.parametrize("error", [ZeroDivisionError("float division by zero"), ValueError("math domain error")])
+async def test_an_arithmetic_error_in_the_checks_is_a_typed_refusal(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    """A check that cannot judge the facts (a division by zero, an overflow, a math domain error) refuses the response
+    as a data-quality error rather than escaping as a raw exception that no caller or breaker expects (round 51: a
+    domain error, a ValueError, became an outage)."""
 
     def broken(records: list[FundamentalFact], **_: Any) -> tuple[set[int], set[int]]:
-        raise ZeroDivisionError("float division by zero")
+        raise error
 
     monkeypatch.setattr(sec_edgar, "scale_errors", broken)
     request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
@@ -6982,3 +6986,150 @@ def test_revenue_whose_income_statement_closes_only_rescaled_is_held(factor: flo
         ]
     held = {records[i].concept for i in sec_scale._history_off_anchor(records)}
     assert held == (set() if factor == 1.0 else {"Revenues"})
+
+
+# --- review round 51 (P1) ---
+
+
+@pytest.mark.parametrize(
+    ("concept", "unit"),
+    [("EarningsPerShareDiluted", "USD/shares"), ("WeightedAverageNumberOfDilutedSharesOutstanding", "shares")],
+)
+async def test_a_subnormal_eps_or_share_count_is_judged_not_an_outage(concept: str, unit: str) -> None:
+    """The newest filing's diluted EPS or diluted share count set to 5e-324: the EPS level and share-jump checks took
+    the log of a quotient that underflowed to 0, and the domain error (a ValueError) became an outage that opened the
+    breaker. The logs are taken apart: the fact is judged, never served, and the response is not an outage."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+
+    def seed(data: dict[str, Any]) -> None:
+        facts = [f for f in data["facts"]["us-gaap"][concept]["units"][unit] if f.get("form") in ("10-Q", "10-K")]
+        newest = max(f["filed"] for f in facts)
+        max((f for f in facts if f["filed"] == newest), key=lambda f: (f["end"], f.get("start", "")))["val"] = 5e-324
+
+    try:
+        resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(seed)})
+    except (DataQualityError, Stale):
+        return  # refused by QA is fine; an outage is not
+    assert not [f for f in resp.records if isinstance(f, FundamentalFact) and f.value == 5e-324]
+
+
+async def test_assets_and_its_twin_ten_times_across_their_whole_history_are_held() -> None:
+    """Synthetic: every value of AMZN's total assets and total liabilities and equity multiplied by 10, in every
+    filing: the two still agree with each other and with their own history, and the identity liabilities and equity =
+    liabilities + equity, broken in every filing, read as the filer's convention (43 of 43 filers served assets ten
+    times). An identity that closes under half of its periods as filed but in most of them with one material term a
+    power of ten off has that term keyed wrong throughout: of 1,467 identity lines of 122 genuine filers none closes
+    more than 0.17 of its periods so."""
+
+    def seed(data: dict[str, Any]) -> None:
+        for concept in ("Assets", "LiabilitiesAndStockholdersEquity"):
+            for f in data["facts"]["us-gaap"][concept]["units"]["USD"]:
+                f["val"] = f["val"] * 10
+
+    served = await _served_of(seed)
+    assert served is None or not [f for f in served if f.concept in ("Assets", "LiabilitiesAndStockholdersEquity")]
+
+
+@pytest.mark.parametrize(("source", "target"), [("10-Q", "10-K"), ("10-K", "10-Q")])
+async def test_a_stray_transition_fact_does_not_excuse_a_relabelled_filing(source: str, target: str) -> None:
+    """Synthetic: AMZN's newest 10-Q relabelled 10-K (or its newest 10-K relabelled 10-Q) beside one cover fact under
+    a made-up accession with form 10-KT, filed the day before: the transition report switched the year-end check off
+    and the relabelled filing was served whole (JPM 789 facts, AAPL 463). A transition report counts only at the
+    company's own size: the 3 genuine ones of 123 filers carry 0.76 to 2.5 times their filer's median dollar facts."""
+    target_accession: list[str] = []
+
+    def seed(data: dict[str, Any]) -> None:
+        facts = [f for b in data["facts"]["us-gaap"].values() for u in b["units"].values() for f in u]
+        relabelled = max((f for f in facts if f.get("form") == source), key=lambda f: f["filed"])
+        target_accession.append(str(relabelled["accn"]))
+        for f in _each_fact(data, str(relabelled["accn"])):
+            f["form"] = target
+        day = (date.fromisoformat(relabelled["filed"]) - timedelta(days=1)).isoformat()
+        cover = data["facts"]["dei"]["EntityCommonStockSharesOutstanding"]["units"]["shares"]
+        cover.append({**cover[-1], "accn": "0000000000-26-999999", "form": "10-KT", "filed": day, "end": day})
+
+    served = await _served_of(seed)
+    assert served is None or not [f for f in served if f.accession == target_accession[0]]
+
+
+def test_only_a_transition_report_of_the_companys_size_counts() -> None:
+    """Synthetic: a company's 10-Qs of 100 dollar facts each; a 10-KT of 60 counts as its fiscal-year change, one cover
+    fact under form 10-KT does not."""
+
+    def facts(accession: str, form: str, filed: str, n: int, unit: str = "USD") -> list[dict[str, Any]]:
+        return [
+            {"accn": accession, "form": form, "filed": filed, "end": "2020-12-31", "val": k} for k in range(n)
+        ]  # fmt: skip
+
+    usd = [f for k in range(5) for f in facts(f"q{k}", "10-Q", f"202{k}-05-01", 100)]
+    real = {"facts": {"us-gaap": {"Line": {"units": {"USD": [*usd, *facts("t", "10-KT", "2025-03-01", 60)]}}}}}
+    stray = {
+        "facts": {
+            "us-gaap": {"Line": {"units": {"USD": usd}}},
+            "dei": {"Cover": {"units": {"shares": facts("t", "10-KT", "2025-03-01", 1)}}},
+        }
+    }
+    assert sec_edgar._transition_days(real) == frozenset({date(2025, 3, 1)})
+    assert sec_edgar._transition_days(stray) == frozenset()
+
+
+async def test_a_stub_filing_does_not_make_a_stale_company_fresh() -> None:
+    """Synthetic: AMZN replayed in January 2027, when its newest filing (the 10-Q filed 2026-07-31) is stale, beside a
+    "10-Q" under a new accession carrying three facts: a cover share count, total assets at the last year end as
+    filed and a made-up total assets for 2026-09-30. The stub made the company fresh and served the made-up figure
+    (XOM, C). An original filing of under a fifth of the filer's own median size is no filing of the company's: of
+    5,738 genuine originals of 119 filers with 3 or more earlier ones of their form, the smallest is 0.41 of it."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+    now = datetime(2027, 1, 15, 12, tzinfo=UTC)
+    with pytest.raises(Stale):
+        await _replay(SecEdgarAdapter, request, now=now)
+    stub = "0001018724-26-999999"
+
+    def seed(data: dict[str, Any]) -> None:
+        assets = data["facts"]["us-gaap"]["Assets"]["units"]["USD"]
+        year_end = next(f for f in assets if f["end"] == "2025-12-31" and f.get("form") == "10-K")
+        row = {"accn": stub, "form": "10-Q", "fy": 2026, "fp": "Q3", "filed": "2026-11-01"}
+        assets += [{**row, "end": "2025-12-31", "val": year_end["val"]}, {**row, "end": "2026-09-30", "val": 7e11}]
+        cover = data["facts"]["dei"]["EntityCommonStockSharesOutstanding"]["units"]["shares"]
+        cover.append({**cover[-1], **row, "end": "2026-10-20"})
+
+    try:
+        resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(seed)}, now=now)
+    except Stale:
+        return
+    assert not [f for f in resp.records if isinstance(f, FundamentalFact) and f.accession == stub]
+
+
+async def test_a_filings_list_with_its_documents_shifted_a_row_is_refused() -> None:
+    """Synthetic: the recorded filings list's primary-document column moved one row: 10-Qs and 10-Ks pointed at
+    other filings' documents (a Form 4 rendering, an 8-K, a prospectus) and were served. A 10-Q's or 10-K's primary
+    document is an .htm page not named for another form: all 414 of the 15 recorded lists' are, and 14,771 of their
+    other filings' documents are named for their form."""
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+
+    def edit(data: dict[str, Any]) -> None:
+        docs = data["filings"]["recent"]["primaryDocument"]
+        data["filings"]["recent"]["primaryDocument"] = docs[1:] + docs[:1]
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+
+
+@pytest.mark.parametrize(("days", "served"), [(6, True), (9, False)])
+async def test_a_filing_accepted_across_a_holiday_break_is_served(days: int, served: bool) -> None:
+    """The newest filing accepted 6 days before its filing date, as a Citigroup 424B2 genuinely was across Christmas
+    2025 (its whole list of 13,975 rows was refused at a 5-day bound): served. 9 days before, no filing of 28,010
+    genuine rows of 15 filers: the row fails the schema and the list is refused."""
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+
+    def edit(data: dict[str, Any]) -> None:
+        recent = data["filings"]["recent"]
+        accepted = date.fromisoformat(recent["filingDate"][0]) - timedelta(days=days)
+        recent["acceptanceDateTime"][0] = f"{accepted.isoformat()}T23:21:00.000Z"
+
+    if served:
+        resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+        assert resp.records
+    else:
+        with pytest.raises(DataQualityError, match="schema"):
+            await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})

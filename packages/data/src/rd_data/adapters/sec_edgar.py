@@ -49,6 +49,9 @@ FUNDAMENTAL_FORMS = frozenset({"10-K", "10-Q", "10-K/A", "10-Q/A"})
 EARLIEST_PERIOD = date(1900, 1, 1)
 #: Transition reports, filed when a company changes its fiscal year; not served, but they date the change (D-036 11p).
 TRANSITION_FORMS = frozenset({"10-KT", "10-QT"})
+#: A transition report's dollar facts against the median of the company's 10-Qs and 10-Ks, below which it is no
+#: report of the company's (_transition_days).
+TRANSITION_SHARE = 0.2
 #: Foreign issuers' periodic forms, named in the refusal when a filer has only these.
 FOREIGN_FORMS = frozenset({"20-F", "40-F", "20-F/A", "40-F/A", "6-K"})
 #: Taxonomies served: the 10-K and 10-Q facts of 45 filers use only these (1.31 million facts); an IFRS or other
@@ -229,7 +232,7 @@ class SecEdgarAdapter(BaseAdapter):
                     continue
                 description = str(recent.get("primaryDocDescription", [""] * n)[i] or "")
                 items = str(recent.get("items", [""] * n)[i] or "")
-                if not _form_agrees(form, report, description, items):
+                if not _form_agrees(form, report, description, items, primary or ""):
                     rejected += 1  # a form its own row does not bear out
                     continue
                 records.append(
@@ -317,9 +320,10 @@ class SecEdgarAdapter(BaseAdapter):
         # evidence); a `concepts` filter only narrows what is returned and reported.
         try:
             held_all, flagged_all = scale_errors(records, transitions=_transition_days(data))
-        except ArithmeticError as exc:
+        except (ArithmeticError, ValueError) as exc:
             # a check that cannot judge the facts refuses them, typed, rather than escaping as a raw exception (round
-            # 43: two divisions by zero, both fixed, reached callers untyped)
+            # 43: two divisions by zero, both fixed, reached callers untyped; round 51: a math domain error is a
+            # ValueError, which became an outage and opened the breaker)
             raise DataQualityError(
                 f"sec: the quality checks could not judge CIK {cik}'s facts ({type(exc).__name__})", provider=self.name
             ) from exc
@@ -581,9 +585,11 @@ MAX_FILING_LAG = {"10-Q": timedelta(days=200), "10-K": timedelta(days=150)}
 
 
 #: EDGAR dates a filing accepted after 17:30 Eastern on the next business day, so its acceptance falls on the filing
-#: date or up to a long weekend before it (4 days). Later acceptances are genuine for some forms (no-action letters
-#: accepted up to 113 days after their date on the recorded list), so only a future one is refused.
-ACCEPTANCE_BEFORE_FILING = timedelta(days=5)
+#: date or up to a holiday break before it: of 28,010 genuine rows of 15 filers the earliest is 6 days before (a
+#: Citigroup 424B2 accepted 2025-12-23 and dated 2025-12-29, across Christmas and a weekend; round 51 found its whole
+#: list refused at 5 days). Later acceptances are genuine for some forms (no-action letters accepted up to 113 days
+#: after their date on the recorded list), so only a future one is refused.
+ACCEPTANCE_BEFORE_FILING = timedelta(days=8)
 #: A report date can follow its filing: a proxy statement's is the meeting it calls (up to 57 days on the recording).
 REPORT_AFTER_FILING = timedelta(days=400)
 
@@ -601,7 +607,7 @@ def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, repor
     report's period ending at least MIN_FILING_LAG before its filing date, an event or ownership report's on or before
     it (round 36: a 10-Q reporting on a date five months after it was filed was served), and any other form's within
     REPORT_AFTER_FILING after it (a proxy statement reports on its meeting date, up to 57 days later on those
-    recorded). Of the 1,001 recorded rows, none fails."""
+    recorded). Of the 1,001 recorded rows and the 28,010 rows of 15 filers' lists, none fails."""
     if accepted is not None and not filed - ACCEPTANCE_BEFORE_FILING <= accepted.date() <= latest:
         return False
     if report is None:
@@ -615,28 +621,53 @@ def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, repor
 
 
 def _transition_days(data: Mapping[str, Any]) -> frozenset[date]:
-    """The filing days of a company's transition reports (10-KT, 10-QT): it changed its fiscal year then."""
-    days: set[date] = set()
+    """The filing days of a company's transition reports (10-KT, 10-QT): it changed its fiscal year then. A transition
+    report counts only at the company's own size, TRANSITION_SHARE of the median dollar facts of its 10-Qs and 10-Ks
+    or more (round 51: one stray cover fact under form 10-KT switched off the year-end check, D-036 11v; the 3
+    genuine transition reports of 123 filers carry 0.76 to 2.5 times their filer's median)."""
+    count: Counter[str] = Counter()
+    form: dict[str, str] = {}
+    days: dict[str, date] = {}
     for concepts in (data.get("facts") or {}).values():
         for body in concepts.values() if isinstance(concepts, dict) else ():
             units = body.get("units") if isinstance(body, dict) else None
-            for facts in units.values() if isinstance(units, dict) else ():
+            for unit, facts in units.items() if isinstance(units, dict) else ():
                 for fact in facts if isinstance(facts, list) else ():
-                    if isinstance(fact, dict) and str(fact.get("form", "")).removesuffix("/A") in TRANSITION_FORMS:
-                        day = _date_or_none([fact.get("filed")], 0)
-                        days.update([day] if day else [])
-    return frozenset(days)
+                    if not isinstance(fact, dict) or not isinstance(accession := fact.get("accn"), str):
+                        continue
+                    kind = str(fact.get("form", "")).removesuffix("/A")
+                    form[accession] = kind
+                    count[accession] += unit == "USD"
+                    if kind in TRANSITION_FORMS and (day := _date_or_none([fact.get("filed")], 0)):
+                        days[accession] = day
+    sizes = sorted(count[a] for a, kind in form.items() if kind in ("10-K", "10-Q"))
+    median = sizes[len(sizes) // 2] if sizes else 0
+    return frozenset(day for acc, day in days.items() if count[acc] >= TRANSITION_SHARE * median)
 
 
-def _form_agrees(form: str, report: date | None, description: str, items: str) -> bool:
-    """A filings-list row bears out its form: a 10-Q or 10-K reports on a period and its primary document's description
-    names its form, and an 8-K lists the items it reports (round 44: a Form 144 relabelled 10-K, an 8-K relabelled
-    10-Q, a Form 4 relabelled 8-K and a 10-Q relabelled 10-K were served). Of 29,011 genuine rows of 16 filers, every
-    one of 458 10-Q and 10-K rows has a report date and a description naming its form, and every one of 1,415 8-Ks
-    lists items."""
+#: A primary document named for another form (an 8-K's d65802d8k.htm, a prospectus's form424b2.htm): 14,771 of the 15
+#: recorded lists' other filings are named so and none of their 414 10-Qs and 10-Ks ("8k" after a digit is a year).
+_OTHER_FORM_DOCUMENT = re.compile(r"(?<![0-9])(?:8-?k|424b|def ?14a|13[dg]|fwp|11-?k|20-?f|40-?f)(?![a-z])")
+
+
+def _form_agrees(form: str, report: date | None, description: str, items: str, document: str = "") -> bool:
+    """A filings-list row bears out its form: a 10-Q or 10-K reports on a period, its primary document's description
+    names its form and the document is a web page (.htm), and an 8-K lists the items it reports (round 44: a Form 144
+    relabelled 10-K, an 8-K relabelled 10-Q, a Form 4 relabelled 8-K and a 10-Q relabelled 10-K were served; round 51:
+    the primary-document column shifted a row gave 10-Qs Form 4 renderings, xslF345X03/...xml). Of 29,011 genuine
+    rows of 16 filers, every one of 458 10-Q and 10-K rows has a report date and a description naming its form, and
+    every one of 1,415 8-Ks lists items; of 28,010 rows of 15 filers, every one of 414 10-Q and 10-K primary
+    documents is an .htm page, none an xsl rendering and none named for another form (_OTHER_FORM_DOCUMENT)."""
     base = form.removesuffix("/A")
     if base in _PERIODIC_FORMS:
-        return report is not None and _letters(base) in _letters(description)
+        page = document.lower()
+        return (
+            report is not None
+            and _letters(base) in _letters(description)
+            and page.endswith((".htm", ".html"))
+            and not page.startswith("xsl")
+            and not _OTHER_FORM_DOCUMENT.search(page)
+        )
     return base != "8-K" or bool(items.strip())
 
 
