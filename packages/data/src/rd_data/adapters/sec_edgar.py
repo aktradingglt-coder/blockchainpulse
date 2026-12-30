@@ -43,6 +43,8 @@ _UA = re.compile(r"^\S.{2,}\s\S+@\S+\.\S+$")
 #: not (round 39: their IFRS facts escaped every check keyed to US-GAAP names, and no filing window bounds them); the
 #: QA is calibrated on 10-K and 10-Q filers (D-036), and foreign issuers wait for their own calibration (D-040).
 FUNDAMENTAL_FORMS = frozenset({"10-K", "10-Q", "10-K/A", "10-Q/A"})
+#: Transition reports, filed when a company changes its fiscal year; not served, but they date the change (D-036 11p).
+TRANSITION_FORMS = frozenset({"10-KT", "10-QT"})
 #: Foreign issuers' periodic forms, named in the refusal when a filer has only these.
 FOREIGN_FORMS = frozenset({"20-F", "40-F", "20-F/A", "40-F/A", "6-K"})
 #: Taxonomies served: the 10-K and 10-Q facts of 45 filers use only these (1.31 million facts); an IFRS or other
@@ -308,7 +310,7 @@ class SecEdgarAdapter(BaseAdapter):
         # The checks run on every concept the company reports (total assets, identity parts and relation peers are the
         # evidence); a `concepts` filter only narrows what is returned and reported.
         try:
-            held_all, flagged_all = scale_errors(records)
+            held_all, flagged_all = scale_errors(records, transitions=_transition_days(data))
         except ArithmeticError as exc:
             # a check that cannot judge the facts refuses them, typed, rather than escaping as a raw exception (round
             # 43: two divisions by zero, both fixed, reached callers untyped)
@@ -580,6 +582,20 @@ def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, repor
     if base in _EVENT_FORMS:
         return report <= filed
     return report <= filed + REPORT_AFTER_FILING
+
+
+def _transition_days(data: Mapping[str, Any]) -> frozenset[date]:
+    """The filing days of a company's transition reports (10-KT, 10-QT): it changed its fiscal year then."""
+    days: set[date] = set()
+    for concepts in (data.get("facts") or {}).values():
+        for body in concepts.values() if isinstance(concepts, dict) else ():
+            units = body.get("units") if isinstance(body, dict) else None
+            for facts in units.values() if isinstance(units, dict) else ():
+                for fact in facts if isinstance(facts, list) else ():
+                    if isinstance(fact, dict) and str(fact.get("form", "")).removesuffix("/A") in TRANSITION_FORMS:
+                        day = _date_or_none([fact.get("filed")], 0)
+                        days.update([day] if day else [])
+    return frozenset(days)
 
 
 def _form_agrees(form: str, report: date | None, description: str, items: str) -> bool:

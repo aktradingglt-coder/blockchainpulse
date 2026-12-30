@@ -873,7 +873,9 @@ def _duration(f: FundamentalFact) -> int | None:
     return None if f.period_start is None else round((f.period_end - f.period_start).days / 91)
 
 
-def scale_errors(records: list[FundamentalFact]) -> tuple[set[int], set[int]]:
+def scale_errors(
+    records: list[FundamentalFact], *, transitions: frozenset[date] = frozenset()
+) -> tuple[set[int], set[int]]:
     """XBRL scale errors (thousands entered as units, millions as thousands): (quarantine, flag). See D-036.
 
     Each fact is compared with the nearest NEIGHBOURS periods of the same concept, unit and duration. Measured on the
@@ -937,6 +939,7 @@ def scale_errors(records: list[FundamentalFact]) -> tuple[set[int], set[int]]:
     held |= _split_filings(records)
     held |= _unit_slips(records)
     held |= _disguised_cells(records)
+    held |= _misdated_filings_whole(records, transitions)
     held |= _relabelled_periods(records)
     held |= _unpaired_lengths(records)
     held |= _statement_shifts(records, neighbours, held)
@@ -1251,6 +1254,118 @@ def _disguised_cells(records: list[FundamentalFact]) -> set[int]:
         | _moved_tags(records)
         | _moved_back(records)
     )
+
+
+#: Days after the previous original 10-K's period end within which an original 10-Q or 10-K must still touch that
+#: fiscal year end (a balance on it, or a flow starting the day after it); later, a 10-K is missing between them.
+YEAR_END_WINDOW_DAYS = 450
+#: Days a flow may start off the day after the previous 10-K's period end and still open the new fiscal year.
+YEAR_START_TOLERANCE_DAYS = 3
+
+
+def year_end_touch(
+    records: list[FundamentalFact], transitions: frozenset[date] = frozenset()
+) -> dict[str, tuple[int, bool]]:
+    """Each original 10-Q or 10-K filed after a 10-K whose period end lies within YEAR_END_WINDOW_DAYS before its own,
+    with no transition report filed between them: the gap in days, and whether it reports a balance on that 10-K's
+    period end or a flow starting the day after."""
+    columns = current_columns(records)
+    previous = _previous_originals(records, columns, forms=("10-K",))
+    end = {acc: records[idx[0]].period_end for acc, idx in columns.items()}
+    form = {f.accession: f.form for f in records}
+    filed: dict[str, date] = {}
+    for f in records:
+        filed[f.accession] = max(filed.get(f.accession, f.filed), f.filed)
+    touched: dict[str, set[date]] = defaultdict(set)
+    starts: dict[str, set[date]] = defaultdict(set)
+    for f in records:
+        (touched if f.period_start is None else starts)[f.accession].add(
+            f.period_end if f.period_start is None else f.period_start
+        )
+    out: dict[str, tuple[int, bool]] = {}
+    for acc, before in previous.items():
+        if form.get(acc) not in ("10-Q", "10-K") or before not in end or acc not in end:
+            continue
+        if any(filed[before] < day <= filed[acc] for day in transitions):
+            continue
+        year_end = end[before]
+        gap = (end[acc] - year_end).days
+        if 0 < gap <= YEAR_END_WINDOW_DAYS:
+            opens = any(abs((d - year_end).days - 1) <= YEAR_START_TOLERANCE_DAYS for d in starts[acc])
+            out[acc] = (gap, year_end in touched[acc] or opens)
+    return out
+
+
+def swapped_share(records: list[FundamentalFact]) -> dict[tuple[str, bool], tuple[int, int]]:
+    """Each original 10-Q or 10-K, its flows and its balances apart (keyed by accession and whether balances): of its
+    non-zero current cells whose line it also reports for a comparative period (a flow of the same length a year
+    earlier, a balance on the latest earlier date), how many equal the value an earlier original filing first
+    reported for that comparative period, and how many there are."""
+    columns = current_columns(records)
+    end = {acc: records[idx[0]].period_end for acc, idx in columns.items()}
+    first: dict[tuple[str, str, date | None, date], tuple[date, float]] = {}
+    for f in records:
+        if f.form in ("10-Q", "10-K"):
+            key = (f.concept, f.unit, f.period_start, f.period_end)
+            if key not in first or f.filed < first[key][0]:
+                first[key] = (f.filed, f.value)
+    by_filing: dict[str, list[FundamentalFact]] = defaultdict(list)
+    for f in records:
+        if f.accession in end and f.form in ("10-Q", "10-K"):
+            by_filing[f.accession].append(f)
+    out: dict[tuple[str, bool], tuple[int, int]] = {}
+    for acc, facts in by_filing.items():
+        lines: dict[tuple[str, str, int], list[FundamentalFact]] = defaultdict(list)
+        for f in facts:
+            length = -1 if f.period_start is None else round((f.period_end - f.period_start).days / 91)
+            lines[(f.concept, f.unit, length)].append(f)
+        counts = {False: [0, 0], True: [0, 0]}
+        for (_, _, length), cells in lines.items():
+            current = [f for f in cells if f.period_end == end[acc] and f.value != 0]
+            comparative = _comparative_cells(cells, end[acc], balance=length == -1)
+            if len(current) != 1 or len(comparative) != 1:
+                continue
+            c, p = current[0], comparative[0]
+            reported = first.get((p.concept, p.unit, p.period_start, p.period_end))
+            if reported is None or reported[0] >= c.filed:
+                continue
+            counts[length == -1][1] += 1
+            counts[length == -1][0] += c.value == reported[1]
+        for balances, (equal, total) in counts.items():
+            out[(acc, balances)] = (equal, total)
+    return out
+
+
+#: Share of a filing's current flows (or balances) equal to what was first reported for their comparative period
+#: beyond which its columns were exchanged: genuine filings reach 0.25 of flows and 0.53 of balances (a blank-check
+#: company's 15 balances) on 6,301 genuine filings of 123 filers; an exchanged column reaches about 1.
+SWAPPED_SHARE = 0.75
+#: Lines of a kind a filing must report against a comparative for its share to count.
+SWAPPED_LINES = 10
+
+
+def _comparative_cells(cells: list[FundamentalFact], end: date, *, balance: bool) -> list[FundamentalFact]:
+    """A line's comparative cells in its filing: a balance's latest earlier date, a flow's period a year earlier."""
+    if balance:
+        earlier = [f for f in cells if f.period_end < end]
+        return [max(earlier, key=lambda f: f.period_end)] if earlier else []
+    return [f for f in cells if abs((end - f.period_end).days - 365) <= PAIRED_TOLERANCE_DAYS]
+
+
+def _misdated_filings_whole(records: list[FundamentalFact], transitions: frozenset[date] = frozenset()) -> set[int]:
+    """Every fact of an original 10-Q or 10-K dated off its fiscal year: one that no longer touches the previous 10-K's
+    year end (round 45: a whole newest filing dated 1 to 6 months forward, values and lag kept, was served fresh
+    under the next period's dates; 5 of 6,057 genuine filings of 123 filers miss it, all at a change of fiscal year),
+    or whose current and comparative columns were exchanged (round 45: AAPL's 2026 10-K served its 2025 figures as
+    current). A filing made after a transition report (a change of fiscal year) is not judged against the old year
+    end."""
+    bad = {acc for acc, (_, touched) in year_end_touch(records, transitions).items() if not touched}
+    bad |= {
+        acc
+        for (acc, _), (equal, total) in swapped_share(records).items()
+        if total >= SWAPPED_LINES and equal >= SWAPPED_SHARE * total
+    }
+    return {i for i, f in enumerate(records) if f.accession in bad}
 
 
 def _relabelled_cells(records: list[FundamentalFact]) -> set[int]:

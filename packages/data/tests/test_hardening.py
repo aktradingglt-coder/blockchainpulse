@@ -6365,7 +6365,7 @@ async def test_an_arithmetic_error_in_the_checks_is_a_typed_refusal(monkeypatch:
     """A check that cannot judge the facts (a division by zero, an overflow) refuses the response as a data-quality
     error rather than escaping as a raw exception that no caller or breaker expects."""
 
-    def broken(records: list[FundamentalFact]) -> tuple[set[int], set[int]]:
+    def broken(records: list[FundamentalFact], **_: Any) -> tuple[set[int], set[int]]:
         raise ZeroDivisionError("float division by zero")
 
     monkeypatch.setattr(sec_edgar, "scale_errors", broken)
@@ -6481,3 +6481,112 @@ async def test_a_headline_lines_current_cells_moved_x10_to_another_tag_are_held(
     served = [f for f in resp.records if isinstance(f, FundamentalFact) and f.concept == target and f.value in moved]
     assert moved
     assert served == []
+
+
+# ------------------------------------------------------------------------------------- review round 45 (P1)
+
+
+def _newest_accession(data: dict[str, Any]) -> str:
+    facts = [f for b in data["facts"]["us-gaap"].values() for u in b["units"].values() for f in u]
+    return str(max((f for f in facts if f.get("form") in ("10-Q", "10-K")), key=lambda f: f["filed"])["accn"])
+
+
+def _each_fact(data: dict[str, Any], accession: str) -> list[dict[str, Any]]:
+    return [
+        f
+        for taxonomy in data["facts"].values()
+        for body in taxonomy.values()
+        for facts in body["units"].values()
+        for f in facts
+        if f["accn"] == accession
+    ]
+
+
+@pytest.mark.parametrize("days", [31, 61, 80])  # filed no later than the replay day
+async def test_a_whole_filing_dated_forward_is_held(days: int) -> None:
+    """Synthetic: every start, end and filed date of AMZN's newest 10-Q moved forward 31, 61 or 80 days, its values
+    and its filing lag kept: old figures were served fresh under the next period's dates. The filing no longer
+    reports a balance on the last 10-K's year end nor a flow from the day after it, which 6,052 of 6,057 genuine
+    original filings of 123 filers do (the 5 others follow a transition report, a change of fiscal year), so the
+    whole filing is held (and the response, left with figures to March, is refused as stale)."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+    target: list[str] = []
+
+    def seed(data: dict[str, Any]) -> None:
+        target.append(_newest_accession(data))
+        for f in _each_fact(data, target[0]):
+            for key in ("start", "end", "filed"):
+                if key in f:
+                    f[key] = (date.fromisoformat(f[key]) + timedelta(days=days)).isoformat()
+
+    try:
+        resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(seed)})
+    except Stale:
+        return  # the filing held, the figures left are too old to serve
+    assert not [f for f in resp.records if isinstance(f, FundamentalFact) and f.accession == target[0]]
+
+
+@pytest.mark.parametrize("kinds", [("flows", "balances"), ("flows",), ("balances",)])
+async def test_a_filings_current_and_comparative_columns_exchanged_are_held(kinds: tuple[str, ...]) -> None:
+    """Synthetic: AMZN's newest 10-Q with each line's current cell and its comparative (a flow a year earlier, a
+    balance on the last year end) exchanged, flows, balances or both: last year's figures were served as current.
+    On 6,301 genuine filings of 123 filers at most 0.25 of a filing's flows and 0.53 of its balances equal what was
+    first reported for their comparative period; here all do, so the whole filing is held (and the response, left
+    with figures to March, is refused as stale)."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+    target: list[str] = []
+
+    def swap(data: dict[str, Any]) -> None:
+        accession = _newest_accession(data)
+        target.append(accession)
+        end = max(f["end"] for f in _each_fact(data, accession) if "start" in f)  # the period, not the cover date
+        for taxonomy in data["facts"].values():
+            for body in taxonomy.values():
+                for facts in body["units"].values():
+                    mine = [f for f in facts if f["accn"] == accession]
+                    for f in [f for f in mine if f["end"] == end]:
+                        balance = "start" not in f
+                        if ("balances" if balance else "flows") not in kinds:
+                            continue
+                        if balance:
+                            earlier = [g for g in mine if "start" not in g and g["end"] < end]
+                            pair = [max(earlier, key=lambda g: g["end"])] if earlier else []
+                        else:
+                            length = date.fromisoformat(f["end"]) - date.fromisoformat(f["start"])
+                            pair = [
+                                g for g in mine if "start" in g
+                                and abs((date.fromisoformat(end) - date.fromisoformat(g["end"])).days - 365) <= 10
+                                and abs((date.fromisoformat(g["end"]) - date.fromisoformat(g["start"]) - length).days)
+                                <= 10
+                            ]  # fmt: skip
+                        if len(pair) == 1:
+                            f["val"], pair[0]["val"] = pair[0]["val"], f["val"]
+
+    try:
+        resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(swap)})
+    except Stale:
+        return  # the filing held, the figures left are too old to serve
+    assert not [f for f in resp.records if isinstance(f, FundamentalFact) and f.accession == target[-1]]
+
+
+def test_a_filing_after_a_change_of_fiscal_year_is_not_judged_against_the_old_year_end() -> None:
+    """Synthetic: a 10-K for 2024, then a 10-Q whose balances and flows start from a new year end (2025-03-31) after a
+    transition report filed on 2025-05-20: genuine at VFC, MG and RGLD, whose 5 such filings touch no old year end.
+    Without the transition report the 10-Q is judged against 2024-12-31 and fails; with it, it is not judged."""
+    facts = _filing([("Assets", -2024, 9e9), ("Revenues", 2024, 5e9)], accession="k", filed=date(2025, 2, 1))
+    quarter = [
+        FundamentalFact(
+            cik="0000000001", concept="Assets", taxonomy="us-gaap", unit="USD", value=v, period_end=e,
+            form="10-Q", filed=date(2025, 8, 5), accession="q",
+        )
+        for e, v in ((date(2025, 6, 30), 9.5e9), (date(2025, 3, 31), 9.2e9))
+    ] + [
+        FundamentalFact(
+            cik="0000000001", concept="Revenues", taxonomy="us-gaap", unit="USD", value=1.3e9,
+            period_start=date(2025, 4, 1), period_end=date(2025, 6, 30), form="10-Q", filed=date(2025, 8, 5),
+            accession="q",
+        )
+    ]  # fmt: skip
+    records = facts + quarter
+    assert sec_scale.year_end_touch(records)["q"][1] is False
+    assert "q" not in sec_scale.year_end_touch(records, frozenset({date(2025, 5, 20)}))

@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–44 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–45 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -187,6 +187,9 @@ its outcome.
 | Synthetic: one row of AAPL's filings list given another form (a Form 144 as a 10-K, an 8-K as a 10-Q, a Form 4 as an 8-K, the newest 10-Q as a 10-K): each was served. A 10-Q or 10-K row reports on a period and its document is described as its form, and an 8-K lists its items, on every one of 29,011 genuine rows of 16 filers. | `test_a_filings_row_relabelled_another_form_is_refused` (`test_hardening.py`) |
 | Synthetic: the newest 10-Q's report date removed: a periodic row with no report date passed every date check. | `test_a_periodic_filing_with_no_report_date_is_refused` (`test_hardening.py`) |
 | Synthetic: the newest AMZN filing's current cells of diluted EPS, cash or equity moved x10 to another tag of its family, the comparatives left behind (a tag the filer already reports there is refused as a duplicate). The moved-tag check took only headline flows on both sides; it now takes balances and any tag sharing the lost line's leading word. Genuine filings lose a headline line only beside lines of other families (61 footnote facts at 6 of 45 filers), which it leaves served. | `test_a_headline_lines_current_cells_moved_x10_to_another_tag_are_held` (`test_hardening.py`) |
+| Synthetic: every start, end and filed date of AMZN's newest 10-Q moved forward 31, 61 or 80 days, its values and its filing lag kept: old figures were served fresh under the next period's dates. The filing no longer reports a balance on the last 10-K's year end nor a flow from the day after it, which 6,052 of 6,057 genuine original filings of 123 filers do (the 5 others follow a transition report, a change of fiscal year), so the whole filing is held (and the response, left with figures to March, is refused as stale). | `test_a_whole_filing_dated_forward_is_held` (`test_hardening.py`) |
+| Synthetic: AMZN's newest 10-Q with each line's current cell and its comparative (a flow a year earlier, a balance on the last year end) exchanged, flows, balances or both: last year's figures were served as current. On 6,301 genuine filings of 123 filers at most 0.25 of a filing's flows and 0.53 of its balances equal what was first reported for their comparative period; here all do, so the whole filing is held (and the response, left with figures to March, is refused as stale). | `test_a_filings_current_and_comparative_columns_exchanged_are_held` (`test_hardening.py`) |
+| Synthetic: a 10-K for 2024, then a 10-Q whose balances and flows start from a new year end (2025-03-31) after a transition report filed on 2025-05-20: genuine at VFC, MG and RGLD, whose 5 such filings touch no old year end. Without the transition report the 10-Q is judged against 2024-12-31 and fails; with it, it is not judged. | `test_a_filing_after_a_change_of_fiscal_year_is_not_judged_against_the_old_year_end` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -416,6 +419,8 @@ These tests assert a warning, not a hold.
 - Fiscal-year and fiscal-period labels served as reported; amendments not bounded by the filing window (they never
   date a response); the filings list carries no freshness.
 - A filings-list row rewritten whole as another filing (form, report date, description and items together), and rows removed.
+- A filing's current and comparative columns exchanged for a few lines only (under 10 of a kind, or under three-quarters).
+- A filing dated forward with a transition report filed between it and the last 10-K.
 
 ### CFTC
 - Every week swapped coherently, a week scaled coherently by a factor the open-interest bounds accept, or positions

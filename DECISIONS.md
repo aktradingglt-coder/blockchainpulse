@@ -773,6 +773,18 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     third-quarter 2015 revenue, dated as its second quarter (the quarter has no other revenue cell), a filer error of
     this shape. The 17 genuine restated cells of lines missing from their current column differ from the earlier
     filing by at most 1.69x (HAS) and never in sign (NFLX's restated cost of revenue, 3% to 5%).
+11p. *Filings dated off their fiscal year* (round 45). A whole newest filing moved 1 to 6 months forward, values and
+    lag kept, was served fresh under the next period's dates (XOM's first quarter as its third, MSFT's, KO's, ADBE's
+    10-Qs, AAPL's 10-K a month on), and a filing whose current and comparative columns were exchanged served last
+    year's figures as current (AAPL's 2026 10-K: revenue 416.2B for 478.8B; KO, COST, MSFT 10-Qs). Every fact of an
+    original 10-Q or 10-K is held when, within 450 days of the previous original 10-K's period end, it reports
+    neither a balance on that date nor a flow starting the day after it (within 3 days), unless a transition report
+    (10-KT or 10-QT, a change of fiscal year) was filed between them: 6,052 of 6,057 genuine filings of 123 filers
+    touch it, and the 5 others follow a transition report (VFC 2018, MG 2017, RGLD 2022), so none is held. It is
+    also held when three-quarters of at least 10 of its current flows, or of its balances, equal
+    what an earlier original filing first reported for the comparative period it reports them against: on 6,301
+    genuine filings of 123 filers the largest shares are 0.25 of flows and 0.53 of balances (a blank-check company's
+    15), and an exchanged column reaches about 1.
 11i. *Headlines at zero* (round 39). A 0 has no logarithm, so the scale and relation checks skipped it: revenue,
     net income, operating income, assets, cash or equity set to 0 in a newest filing were served fresh. The headline
     totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, share
@@ -1087,6 +1099,12 @@ are on 45 filers' company facts to 2026-12-29.
   replaced by the year-to-date figure, with the genuine quarter and year-to-date cells removed, leaves neither and
   is the non-decimal slip above (round 44: AMZN's operating cash flow, warned as an outlier at 3.2x its
   comparative).
+- A filing dated forward with a transition report (10-KT or 10-QT) filed between it and the last 10-K: a change of
+  fiscal year genuinely leaves the old year end behind (D-036 11p).
+- Columns exchanged for a few lines only (fewer than 10 of a kind, or under three-quarters of them): one line's current
+  and comparative exchanged is a line slipped within its bounds (D-036 11p measures whole columns). A filing moved
+  forward more than 450 days past the previous 10-K's year end is not judged by 11p; for a newest filing, whose lag
+  is kept, the filing date then lies after retrieval, and facts filed in the future are left out (point_in_time).
 - A current headline cell moved, as filed or slipped by less than 2x, onto an earlier period that the filing's other
   lines report (round 42: a quarter's figures served as the quarter before's): genuine restated cells of lines
   missing from their current column differ from the earlier filing by up to 1.69x (HAS's revenue, NKE's operating
