@@ -939,7 +939,7 @@ def scale_errors(
     held |= _split_filings(records)
     held |= _unit_slips(records)
     held |= _disguised_cells(records)
-    held |= _misdated_filings_whole(records, transitions)
+    held |= _misdated_filings_whole(records, transitions) | _level_slipped(records)
     held |= _relabelled_periods(records)
     held |= _unpaired_lengths(records)
     held |= _statement_shifts(records, neighbours, held)
@@ -1342,6 +1342,19 @@ def swapped_share(records: list[FundamentalFact]) -> dict[tuple[str, bool], tupl
 SWAPPED_SHARE = 0.75
 #: Lines of a kind a filing must report against a comparative for its share to count.
 SWAPPED_LINES = 10
+#: A filing whose current column (at least ZEROED_LINES currency facts) is this share zeros is zeroed whole, not
+#: reported (round 46): of 6,361 genuine original filings of 123 filers with 50 or more current-column facts, the
+#: largest share of zeros is 0.29 (a blank-check company's 83); smaller columns can be mostly zeros (a shell company's
+#: 33 of 35), so they are not judged.
+ZEROED_SHARE = 0.5
+ZEROED_LINES = 50
+#: A filing at least this share of whose comparatives (ALIEN_LINES or more dollar facts for earlier periods that an
+#: earlier original filing reported) agree with none of those earlier figures, within 1% or a million dollars, is
+#: another registrant's (round 46: META's 10-Q under GOOGL's accession served 9.86B of net income for 26.5B): of
+#: 5,912 genuine original filings of 123 filers with 50 or more such comparatives, the largest share is 0.71 (GE's
+#: 2023 10-K after the GE HealthCare spin-off); a spliced filing's is 0.95 to 0.99.
+ALIEN_SHARE = 0.9
+ALIEN_LINES = 50
 
 
 def _comparative_cells(cells: list[FundamentalFact], end: date, *, balance: bool) -> list[FundamentalFact]:
@@ -1352,14 +1365,119 @@ def _comparative_cells(cells: list[FundamentalFact], end: date, *, balance: bool
     return [f for f in cells if abs((end - f.period_end).days - 365) <= PAIRED_TOLERANCE_DAYS]
 
 
+#: Headline totals no company reports: ten times the largest total assets (JPM's 5.09 trillion dollars) and fourteen
+#: times the largest revenue (AMZN's 717 billion) of 123 filers' 10-K and 10-Q facts (round 46: AAPL's whole history
+#: x1000 served 478.8 trillion of revenue fresh; the size bounds are multiples of the filer's own, slipped, assets).
+IMPOSSIBLE_HEADLINES: Mapping[str, float] = {
+    "Assets": 5e13,
+    "LiabilitiesAndStockholdersEquity": 5e13,
+    "Revenues": 1e13,
+    "RevenueFromContractWithCustomerExcludingAssessedTax": 1e13,
+}
+#: Largest |median log10(diluted EPS x diluted shares / net income)| over a filer's filings accepted: at 117 filers of
+#: 123 that report all three, the largest is 0.35 (income to common against net income at an Up-C structure, taking
+#: the nearest of net income, income to common and profit); a whole history's money keyed x10 or more and its EPS left
+#: is at 1 or beyond (round 46: KO's history x10, JPM's x0.001 were served fresh).
+EPS_LEVEL_BOUND = 0.65
+EPS_LEVEL_FILINGS = 4
+_EPS_NUMERATORS = (
+    "NetIncomeLoss",
+    "NetIncomeLossAvailableToCommonStockholdersBasic",
+    "NetIncomeLossAvailableToCommonStockholdersDiluted",
+    "ProfitLoss",
+)
+
+
+def eps_levels(records: list[FundamentalFact]) -> list[float]:
+    """log10(diluted EPS x weighted diluted shares / net income) of each original 10-Q or 10-K period reporting all
+    three with EPS and income of one sign: the nearest to 0 of net income, income to common and profit."""
+    by: dict[tuple[str, date, date], dict[str, float]] = defaultdict(dict)
+    for f in records:
+        if f.form not in ("10-Q", "10-K") or f.period_start is None:
+            continue
+        key = (f.accession, f.period_start, f.period_end)
+        if f.concept == "EarningsPerShareDiluted" and f.unit == "USD/shares":
+            by[key]["eps"] = f.value
+        elif f.concept == "WeightedAverageNumberOfDilutedSharesOutstanding" and f.unit == "shares":
+            by[key]["shares"] = f.value
+        elif f.concept in _EPS_NUMERATORS and f.unit == "USD":
+            by[key][f.concept] = f.value
+    out = []
+    for v in by.values():
+        eps, shares = v.get("eps"), v.get("shares")
+        if not eps or not shares or shares <= 0:
+            continue
+        logs = [math.log10(eps * shares / v[c]) for c in _EPS_NUMERATORS if v.get(c) and v[c] * eps > 0]
+        if logs:
+            out.append(min(logs, key=abs))
+    return out
+
+
+def _level_slipped(records: list[FundamentalFact]) -> set[int]:
+    """Every fact of a company whose money and per-share figures disagree across its whole history (EPS_LEVEL_BOUND),
+    or of which half or more of the filings reporting total assets carry an impossible headline (IMPOSSIBLE_HEADLINES).
+    Fewer such filings slipped against the company's others, which the scale checks judge cell by cell."""
+    levels = eps_levels(records)
+    if len(levels) >= EPS_LEVEL_FILINGS and abs(statistics.median(levels)) > EPS_LEVEL_BOUND:
+        return set(range(len(records)))
+    impossible = {
+        f.accession for f in records if f.unit == "USD" and abs(f.value) > IMPOSSIBLE_HEADLINES.get(f.concept, math.inf)
+    }
+    if not impossible:
+        return set()
+    reporting = {f.accession for f in records if f.concept == "Assets" and f.unit == "USD"}
+    if 2 * len(impossible & reporting) >= max(len(reporting), 1):
+        return set(range(len(records)))
+    return set()  # a cell or a filing slipped against the company's others is the scale checks' to hold
+
+
+def alien_share(records: list[FundamentalFact]) -> dict[str, tuple[int, int]]:
+    """Each original 10-Q or 10-K: (comparatives agreeing with no earlier report, comparatives). A comparative is a
+    dollar fact for a period ending before the filing's current period end whose concept, unit and period an
+    original filing filed earlier reported; it agrees when within 1% or a million dollars (a change of rounding)."""
+    columns = current_columns(records)
+    filed: dict[str, date] = {}
+    facts: dict[str, list[FundamentalFact]] = defaultdict(list)
+    for f in records:
+        if f.form in ("10-Q", "10-K"):
+            filed[f.accession] = max(filed.get(f.accession, f.filed), f.filed)
+            facts[f.accession].append(f)
+    seen: dict[tuple[str, str, date | None, date], list[float]] = defaultdict(list)
+    out: dict[str, tuple[int, int]] = {}
+    for acc in sorted(facts, key=lambda a: (filed[a], a)):
+        end = records[columns[acc][0]].period_end if columns.get(acc) else None
+        alien = total = 0
+        for f in facts[acc]:
+            key = (f.concept, f.unit, f.period_start, f.period_end)
+            if f.unit == "USD" and end is not None and f.period_end < end and key in seen:
+                total += 1
+                alien += not any(abs(f.value - e) <= max(0.01 * abs(e), 1e6) for e in seen[key])
+        out[acc] = (alien, total)
+        for f in facts[acc]:
+            seen[(f.concept, f.unit, f.period_start, f.period_end)].append(f.value)
+    return out
+
+
 def _misdated_filings_whole(records: list[FundamentalFact], transitions: frozenset[date] = frozenset()) -> set[int]:
     """Every fact of an original 10-Q or 10-K dated off its fiscal year: one that no longer touches the previous 10-K's
     year end (round 45: a whole newest filing dated 1 to 6 months forward, values and lag kept, was served fresh
     under the next period's dates; 5 of 6,057 genuine filings of 123 filers miss it, all at a change of fiscal year),
     or whose current and comparative columns were exchanged (round 45: AAPL's 2026 10-K served its 2025 figures as
-    current). A filing made after a transition report (a change of fiscal year) is not judged against the old year
-    end."""
+    current), or whose current column is half zeros or more (round 46: PG's newest 10-Q with every value 0 served 182
+    zero facts fresh, EPS, goodwill and debt among them; ZEROED_SHARE), or whose comparatives agree with none of the
+    company's earlier figures (another registrant's filing; ALIEN_SHARE). A filing made after a transition report (a
+    change of fiscal year) is not judged against the old year end."""
     bad = {acc for acc, (_, touched) in year_end_touch(records, transitions).items() if not touched}
+    bad |= {
+        acc
+        for acc, (alien, total) in alien_share(records).items()
+        if total >= ALIEN_LINES and alien >= (ALIEN_SHARE * total)
+    }
+    bad |= {
+        acc
+        for acc, idx in current_columns(records).items()
+        if len(idx) >= ZEROED_LINES and sum(records[i].value == 0 for i in idx) >= ZEROED_SHARE * len(idx)
+    }
     bad |= {
         acc
         for (acc, _), (equal, total) in swapped_share(records).items()

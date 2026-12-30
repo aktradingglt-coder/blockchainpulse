@@ -785,10 +785,34 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     what an earlier original filing first reported for the comparative period it reports them against: on 6,301
     genuine filings of 123 filers the largest shares are 0.25 of flows and 0.53 of balances (a blank-check company's
     15), and an exchanged column reaches about 1.
+11q. *Filings and histories without a level* (round 46). Four seeds broke no relation because the filing, or the
+    whole history, moved together:
+    - A newest filing with every value 0 served its 200-odd non-headline facts (EPS, goodwill, debt) as zeros. A
+      filing half or more of whose current column (50 currency facts or more) is 0 is held whole: of 6,361 genuine
+      original filings of 123 filers with 50 or more current-column facts, the largest share of zeros is 0.29 (a
+      blank-check company's 83); smaller columns are not judged (a shell company's 33 of 35 are 0).
+    - Another registrant's newest 10-Q spliced in under the filer's accession (META's under GOOGL's, IBM's under
+      CVX's, WFC's under JPM's) was served. A filing 0.9 or more of whose comparatives (50 or more dollar facts for
+      earlier periods an earlier original filing reported) agree with none of those earlier figures, within 1% or a
+      million dollars, is held whole: of 5,912 genuine filings of 123 filers the largest share is 0.71 (GE's 2023 10-K
+      after the GE HealthCare spin-off); without the tolerance TSLA's 2019 change from thousands to millions reads
+      as 0.98. A whole filing keyed by a non-decimal factor (×2, ×0.8) is held the same way.
+    - The whole company-facts history rescaled (AAPL's ×1000, KO's ×10, JPM's ×0.001) was served: the size bounds are
+      multiples of the filer's own total assets, which slipped too. Every fact of a company is held when the median,
+      over its filings, of log10(diluted EPS x diluted weighted shares / net income) lies beyond 0.65 (at least 4
+      filings; at 117 of 123 filers reporting the three the largest is 0.35, an Up-C structure measured against its
+      income to common, the nearest of net income, income to common and profit), or when half or more of its
+      filings reporting total assets carry an impossible headline: total assets over 50 trillion dollars (ten
+      times JPM's 5.09 trillion) or revenue over 10 trillion (fourteen times AMZN's 717 billion). Fewer such filings
+      slipped against the company's others, which the scale checks hold cell by cell.
+    - A fact dated before 1900-01-01 (a start of 0001-01-01 overflowed the checks and refused every fact of the
+      company) is set aside as malformed: the earliest of 2.53 million genuine facts is a 1900-01-01 placeholder.
 11i. *Headlines at zero* (round 39). A 0 has no logarithm, so the scale and relation checks skipped it: revenue,
     net income, operating income, assets, cash or equity set to 0 in a newest filing were served fresh. The headline
-    totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, share
-    counts) are held at 0, -0.0 included. Of 184,903 genuine facts of them in 45 filers one is 0: BAC's 2008 assets
+    totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, shares
+    outstanding on the balance sheet) are held at 0, -0.0 included. The cover page's share count is not: 86 of 5,909
+    genuine cover counts of 123 filers are 0 (a cooperative and an LLC with no common stock, and single share
+    classes at BRK, KO, MRK and T). A whole filing at 0 is 11q's. Of 184,903 genuine facts of them in 45 filers one is 0: BAC's 2008 assets
     in a 2011 10-K, now held (the baseline gained it). Lines genuinely reported as 0 (dividends, debt, leases,
     amortization, EPS, income tax) are not listed.
 11j. *Filings split* (round 39). Filings of one form (an amendment counts as its form) filed the same day for the same
@@ -1054,8 +1078,10 @@ are on 45 filers' company facts to 2026-12-29.
   long-term debt is also served where the filer's genuine ratio moved 10^0.4 (AAPL inventory) or the filing tags no
   total liabilities (AMZN); NVDA's inventory ×10 lands above total assets, but PART_BOUND 2.0 is set by genuine
   parts reaching 0.84 of their totals.
-- Non-decimal factors (×2, ×1.25, assets ×1.5 against liabilities and equity) are flagged by the identity checks, not
-  held: genuine restatements and acquisitions move lines by such factors. Two lines of one filing exchanging values
+- Non-decimal factors on some lines (×2, ×1.25, assets ×1.5 against liabilities and equity) are flagged by the
+  identity checks where they break one, not held: genuine restatements and acquisitions move lines by such factors.
+  A whole filing keyed so breaks no identity and is held by 11q only when its comparatives disagree with the
+  company's earlier figures; with only its current column keyed so, it is served (no comparative disagrees). Two lines of one filing exchanging values
   (revenue and cost of goods, current assets and liabilities, investing and financing cash flows) are the same
   class: where the swap breaks an identity it breaks it by no power of ten, which the checks flag but cannot pin on
   either line, as genuine filings also leave relations broken as tagged (MMM's cash-flow statement, AMZN's rate
@@ -1087,7 +1113,14 @@ are on 45 filers' company facts to 2026-12-29.
   managers report it negative), cost of revenue with no gross-profit line, MMM's cash flows, bank and GOOGL equity
   components, BRK's minority interest (0.6% of equity), small OCI, AOCI and NCI lines, current-tax parts, SG&A parts
   and foreign-exchange effects on cash (STATUS, rounds 15–25). The calculation linkbase is the complete fix.
-- A company's very first filing mis-scaled whole (no earlier filing to compare with; only the size bounds apply),
+- A company's very first filing mis-scaled whole (no earlier filing to compare with, and the size bounds are set by
+  its own assets), and a whole history rescaled together with its per-share figures by a factor that leaves total
+  assets under 50 trillion dollars and revenue under 10 trillion (11q): AAPL's, KO's and MSFT's ×10, and any
+  company's ÷10 or ÷1000, keep EPS, shares and net income consistent, and nothing in the source states a size
+  (JPM's ×10 crosses the assets bound);
+- A filing spliced from another registrant with fewer than 50 comparatives the company reported before (a young
+  filer), or with fewer than 0.9 of them disagreeing: 11q's bound sits above GE's genuine 0.71 after a spin-off;
+- The cover page's share count alone at 0 (genuine at 86 of 5,909 cover counts, 11i);
   and a ticker map of 8,000 to 10,442 rows served as complete (the recorded map has 10,443; under 8,000 is refused as
   cut off, and the map carries no count of its own).
 - A footnote flow relabelled to another period (a lease cost, a goodwill movement, other comprehensive income): 63
@@ -1165,6 +1198,11 @@ are on 45 filers' company facts to 2026-12-29.
   tenor nudged: a genuine quiet day (2026-02-03) moved only two tenors, by 0.01.
 - A whole-curve shift under 1.5 points held over several days is flagged as a large move, not held (the largest
   recorded daily move of any tenor is 0.16 point, but policy moves of 0.5 happen in a day).
+- Two tenors exchanged, or the curve mirrored, from some day on where the spread they make moves by 1.5 points or
+  less (two tenors under 0.75 point apart; round 46: 2Y and 30Y at 0.63 apart). A larger spread move holds every
+  day from the twist on (`curve_twist`, round 46; the largest recorded one-day spread move is 0.22 point, 4M
+  against 30Y), the same bound as one tenor's move. Exchanged over the whole window, the file has no day before the
+  exchange to judge by, and the recorded curve never inverts 2Y against 30Y on which a shape rule could rest.
 - The newest days relabelled a business day or more later (round 42: a stale curve served fresh): every day keeps
   its own curve, so nothing in the file contradicts the dates; a day relabelled into the future, or before 15:30 New
   York time on its day, is refused, and the business day left empty is reported by the calendar-gap warning. A
@@ -1188,7 +1226,8 @@ are on 45 filers' company facts to 2026-12-29.
 - A mark within 3% of its index, or an index within 0.3% of its pair's other contracts: every recorded perpetual's
   mark is within 1.0% of its index (a fast market's premium is wider), and the indexes of one pair within 0.03%.
 - Funding and relative funding both sign-reversed, and an open interest of 0: consistent with each other and with
-  the rest of the ticker.
+  the rest of the ticker. (A price of 0 is not: a mark, index, bid, ask or last trade at or below zero holds the
+  whole ticker, round 46; none of the 229 recorded tickers has one.)
 - A ticker whose `symbol` and `pair` are both another contract's on the same pair (PF_XBTUSD's figures under
   PI_XBTUSD's name): the pair's indexes agree, and nothing in a ticker names its contract type's figures.
 - A whole ticker rescaled by a power of ten (every price, the absolute funding and the quote volume together) on a

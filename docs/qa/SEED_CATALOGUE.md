@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–45 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–46 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -190,6 +190,10 @@ its outcome.
 | Synthetic: every start, end and filed date of AMZN's newest 10-Q moved forward 31, 61 or 80 days, its values and its filing lag kept: old figures were served fresh under the next period's dates. The filing no longer reports a balance on the last 10-K's year end nor a flow from the day after it, which 6,052 of 6,057 genuine original filings of 123 filers do (the 5 others follow a transition report, a change of fiscal year), so the whole filing is held (and the response, left with figures to March, is refused as stale). | `test_a_whole_filing_dated_forward_is_held` (`test_hardening.py`) |
 | Synthetic: AMZN's newest 10-Q with each line's current cell and its comparative (a flow a year earlier, a balance on the last year end) exchanged, flows, balances or both: last year's figures were served as current. On 6,301 genuine filings of 123 filers at most 0.25 of a filing's flows and 0.53 of its balances equal what was first reported for their comparative period; here all do, so the whole filing is held (and the response, left with figures to March, is refused as stale). | `test_a_filings_current_and_comparative_columns_exchanged_are_held` (`test_hardening.py`) |
 | Synthetic: a 10-K for 2024, then a 10-Q whose balances and flows start from a new year end (2025-03-31) after a transition report filed on 2025-05-20: genuine at VFC, MG and RGLD, whose 5 such filings touch no old year end. Without the transition report the 10-Q is judged against 2024-12-31 and fails; with it, it is not judged. | `test_a_filing_after_a_change_of_fiscal_year_is_not_judged_against_the_old_year_end` (`test_hardening.py`) |
+| Synthetic: every fact of AMZN's newest 10-Q set to 0: the headline lines were held but its other 200-odd facts (EPS, debt, goodwill) were served as zeros. Of 6,361 genuine filings of 123 filers with 50 or more current-column facts at most 0.29 of them are 0, so a filing half zeros or more is held whole. | `test_a_newest_filing_with_every_value_zero_is_held` (`test_hardening.py`) |
+| Synthetic: every dollar fact of every AMZN filing multiplied by 1000 (per-share figures too), or by 10 or 0.001 with EPS left: the filer's own assets, against which the size bounds are set, slipped with it. Total assets of hundreds of trillions are no company's (ten times JPM's 5.09 trillion is the bound), and EPS x diluted shares sits within 10^0.35 of net income at all 117 filers of 123 that report the three; neither history is served. | `test_a_whole_history_rescaled_is_not_served` (`test_hardening.py`) |
+| Synthetic: every dollar fact of AMZN's newest 10-Q multiplied by 0.43, current and comparative alike: another registrant's filing under AMZN's accession (META's 10-Q served under GOOGL's), or a whole filing keyed with a non-decimal factor, breaks no identity. Its comparatives agree with none of AMZN's earlier figures; of 5,912 genuine filings of 123 filers with 50 or more comparatives at most 0.71 disagree (GE's 2023 10-K, after a spin-off), so a filing with 0.9 or more disagreeing is held whole. | `test_a_filing_whose_comparatives_match_none_of_the_companys_figures_is_held` (`test_hardening.py`) |
+| Synthetic: one AMZN fact's start set to 0001-01-01: the checks' date arithmetic overflowed and every fact of the company was refused. The earliest genuine date of 2.53 million facts is 1900-01-01, so the row is set aside. | `test_a_fact_dated_before_1900_is_set_aside_not_the_whole_company` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -239,6 +243,7 @@ its outcome.
 | The newest three days carrying the curves of three or five rows earlier: no two recorded days share every tenor (20,100 pairs, at most 12 of 14), so each replayed day is held, not only a copy of the day before, and with the newest days held the curve is refused as stale. | `test_treasury_newest_days_replaying_older_curves_are_held` (`test_hardening.py`) |
 | (no docstring) treasury curve. | `test_treasury_curve` (`test_adapters_unit.py`) |
 | The newest day's 10-year yield left blank: the response is dated by the day before's full curve (labelled stale where that is too old), and a warning now names the missing tenor. | `test_a_treasury_newest_day_missing_a_tenor_is_dated_back_with_a_warning` (`test_hardening.py`) |
+| Synthetic: the newest one or three days' curves mirrored (1M takes 30Y's yield, 30Y 1M's, and so on), or their 1M and 30Y (1.32 points apart) exchanged. Each tenor moves less than 1.5 points and the mirrored curve is smooth, so three such days were served fresh; a spread between two tenors moving more than 1.5 points in a day (at most 0.22 in the recorded 2026 file) holds those days. No changed yield is served (or the response is refused as stale). | `test_a_treasury_curve_twisted_on_its_newest_days_is_held` (`test_hardening.py`) |
 
 ### Kraken Futures (bars and derivatives)
 
@@ -271,6 +276,7 @@ its outcome.
 | Synthetic: PF_ETHUSD's ticker sent as PF_XBTUSD with BTC's pair (and BTC's as ETH's). The marks were held by the pair-index check but ETH's open interest and volume were served as BTC's; a ticker whose index is off its pair's other contracts now has every figure held (no recorded ticker's index is), so the request is refused. (A copy onto a single-contract pair: see round 44 below.) | `test_another_contracts_ticker_under_a_perpetuals_symbol_and_pair_is_held_whole` (`test_hardening.py`) |
 | Synthetic: every price of PF_RENDERUSD, its absolute funding and its quote volume scaled together. Its pair has no other contract whose index could show it (202 of 207 PF_ pairs are so), but the exchange quotes trades, bids, asks and 24h prices on the instrument's tick grid (all 211 recorded perpetuals) and the rescaled ones are off it, so every figure of the ticker is held. | `test_a_single_contract_pairs_ticker_rescaled_whole_is_held_off_the_tick_grid` (`test_hardening.py`) |
 | Synthetic: PF_JTOUSD's ticker copied under PF_RENDERUSD's symbol and pair (both on 0.0001 ticks): JTO's mark, open interest and funding were served as RENDER's. No two recorded tickers with open interest share their figures, so every figure of the copy is held. | `test_another_contracts_ticker_copied_under_a_single_contract_pairs_name_is_held` (`test_hardening.py`) |
+| Synthetic: PF_XBTUSD's index, its mark and index, or every price set to 0: a zero index was served beside a live mark (the mark-index gap is judged only on a positive index). None of the 229 recorded tickers has a price at or below zero, so every figure of the ticker is held. | `test_a_kraken_ticker_with_a_zero_price_is_held_whole` (`test_hardening.py`) |
 
 ### EIA weekly inventories
 
@@ -392,7 +398,7 @@ These tests assert a warning, not a hold.
 - A single line slipped by a power of ten with no relation and no stable ratio to anchor it: dividends per share,
   income tax, equity, capex where the genuine ratio rises fast, inventory or long-term debt where the filer's
   genuine ratio moved or no total liabilities is tagged. (Operating cash flow is tied by the change in cash and held.)
-- Non-decimal factors (×2, ×1.25, assets ×1.5 against liabilities and equity), and two lines of one filing
+- Non-decimal factors on some lines or on a current column alone (×2, ×1.25, assets ×1.5 against liabilities and equity), and two lines of one filing
   exchanging values: flagged where an identity breaks, not held; a swap inside one sum breaks nothing.
 - A copy or carry-forward of fewer than 10 lines of a part, or of under half of them (60% against the previous
   filing): served (MSFT's 2 carried quarter lines).
@@ -421,6 +427,9 @@ These tests assert a warning, not a hold.
 - A filings-list row rewritten whole as another filing (form, report date, description and items together), and rows removed.
 - A filing's current and comparative columns exchanged for a few lines only (under 10 of a kind, or under three-quarters).
 - A filing dated forward with a transition report filed between it and the last 10-K.
+- A whole history rescaled with its per-share figures, leaving total assets under 50 trillion and revenue under 10 trillion dollars.
+- A spliced filing with fewer than 50 earlier-reported comparatives, or fewer than 0.9 of them disagreeing.
+- The cover share count alone at 0.
 
 ### CFTC
 - Every week swapped coherently, a week scaled coherently by a factor the open-interest bounds accept, or positions
@@ -431,6 +440,7 @@ These tests assert a warning, not a hold.
 ### Treasury
 - A whole file keyed in another unit (÷10, ×2), and the bills ×10 at low rates.
 - Tenor values or headers swapped between close tenors, one tenor frozen for days, a copy with one tenor nudged.
+- Two tenors exchanged, or the curve mirrored, where the spread they make moves 1.5 points or less, or over the whole window.
 - A whole-curve shift under 1.5 points held over several days (flagged as a large move).
 - The newest days relabelled a business day or more later (the empty day is a calendar-gap warning).
 

@@ -6590,3 +6590,133 @@ def test_a_filing_after_a_change_of_fiscal_year_is_not_judged_against_the_old_ye
     records = facts + quarter
     assert sec_scale.year_end_touch(records)["q"][1] is False
     assert "q" not in sec_scale.year_end_touch(records, frozenset({date(2025, 5, 20)}))
+
+
+# ------------------------------------------------------------------------------------- review round 46 (P1)
+
+
+@pytest.mark.parametrize(
+    "zeroed", [("indexPrice",), ("markPrice", "indexPrice"), ("markPrice", "indexPrice", "last", "bid", "ask")]
+)
+async def test_a_kraken_ticker_with_a_zero_price_is_held_whole(zeroed: tuple[str, ...]) -> None:
+    """Synthetic: PF_XBTUSD's index, its mark and index, or every price set to 0: a zero index was served beside a
+    live mark (the mark-index gap is judged only on a positive index). None of the 229 recorded tickers has a price at
+    or below zero, so every figure of the ticker is held."""
+
+    def seed(t: dict[str, Any]) -> None:
+        t.update(dict.fromkeys(zeroed, 0.0))
+
+    resp = await _derivatives(seed)
+    shown = {m.symbol for m in resp.records if isinstance(m, CryptoDerivativeMetric)}
+    assert shown == {"ETH/USD:USD"}
+    assert any(c.name == "index_vs_pair" and not c.passed for c in resp.quality.checks)
+
+
+@pytest.mark.parametrize(("days", "mirror"), [(3, True), (1, True), (3, False), (1, False)])
+async def test_a_treasury_curve_twisted_on_its_newest_days_is_held(days: int, mirror: bool) -> None:
+    """Synthetic: the newest one or three days' curves mirrored (1M takes 30Y's yield, 30Y 1M's, and so on), or their
+    1M and 30Y (1.32 points apart) exchanged. Each tenor moves less than 1.5 points and the mirrored curve is smooth,
+    so three such days were served fresh; a spread between two tenors moving more than 1.5 points in a day (at most
+    0.22 in the recorded 2026 file) holds those days. No changed yield is served (or the response is refused as
+    stale)."""
+    request = _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE)
+    changed: set[tuple[str, str]] = set()
+
+    def seed(rows: list[list[str]]) -> None:
+        header = rows[0]
+        tenors = [k for k, name in enumerate(header) if name in COLUMNS and rows[1][k]]
+        for row in rows[1 : 1 + days]:
+            before = list(row)
+            if mirror:
+                for a, b in zip(tenors, reversed(tenors), strict=True):
+                    row[a] = before[b]
+            else:
+                one, thirty = header.index("1 Mo"), header.index("30 Yr")
+                row[one], row[thirty] = before[thirty], before[one]
+            changed.update((row[0], COLUMNS[header[k]]) for k in tenors if row[k] != before[k])
+
+    try:
+        resp = await _replay(TreasuryAdapter, request, {0: _csv_edit(seed)})
+    except Stale:
+        return  # the twisted days held, the curve left is too old to serve
+    shown = {(p.ts.strftime("%m/%d/%Y"), p.tenor) for p in resp.records if isinstance(p, TreasuryYieldPoint)}
+    assert changed
+    assert not shown & changed
+
+
+async def _served_of(edit: Callable[[dict[str, Any]], None]) -> list[FundamentalFact] | None:
+    """The AMZN company facts replayed with an edit: the facts served, or None when the response is refused."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+    try:
+        resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+    except (Stale, DataQualityError):
+        return None
+    return [f for f in resp.records if isinstance(f, FundamentalFact)]
+
+
+async def test_a_newest_filing_with_every_value_zero_is_held() -> None:
+    """Synthetic: every fact of AMZN's newest 10-Q set to 0: the headline lines were held but its other 200-odd
+    facts (EPS, debt, goodwill) were served as zeros. Of 6,361 genuine filings of 123 filers with 50 or more
+    current-column facts at most 0.29 of them are 0, so a filing half zeros or more is held whole."""
+    target: list[str] = []
+
+    def seed(data: dict[str, Any]) -> None:
+        target.append(_newest_accession(data))
+        for f in _each_fact(data, target[0]):
+            f["val"] = 0
+
+    served = await _served_of(seed)
+    assert served is None or not [f for f in served if f.accession == target[0]]
+
+
+@pytest.mark.parametrize(("factor", "per_share"), [(1000.0, True), (10.0, False), (0.001, False)])
+async def test_a_whole_history_rescaled_is_not_served(factor: float, per_share: bool) -> None:
+    """Synthetic: every dollar fact of every AMZN filing multiplied by 1000 (per-share figures too), or by 10 or 0.001
+    with EPS left: the filer's own assets, against which the size bounds are set, slipped with it. Total assets of
+    hundreds of trillions are no company's (ten times JPM's 5.09 trillion is the bound), and EPS x diluted shares sits
+    within 10^0.35 of net income at all 117 filers of 123 that report the three; neither history is served."""
+
+    def seed(data: dict[str, Any]) -> None:
+        for body in data["facts"]["us-gaap"].values():
+            for unit, facts in body["units"].items():
+                if unit == "USD" or (per_share and unit == "USD/shares"):
+                    for f in facts:
+                        f["val"] *= factor
+
+    served = await _served_of(seed)
+    assert not served
+
+
+async def test_a_filing_whose_comparatives_match_none_of_the_companys_figures_is_held() -> None:
+    """Synthetic: every dollar fact of AMZN's newest 10-Q multiplied by 0.43, current and comparative alike: another
+    registrant's filing under AMZN's accession (META's 10-Q served under GOOGL's), or a whole filing keyed with a
+    non-decimal factor, breaks no identity. Its comparatives agree with none of AMZN's earlier figures; of 5,912
+    genuine filings of 123 filers with 50 or more comparatives at most 0.71 disagree (GE's 2023 10-K, after a
+    spin-off), so a filing with 0.9 or more disagreeing is held whole."""
+    target: list[str] = []
+
+    def seed(data: dict[str, Any]) -> None:
+        target.append(_newest_accession(data))
+        usd = _usd_facts(data)
+        for f in _each_fact(data, target[0]):
+            if any(f is g for g in usd):
+                f["val"] = round(f["val"] * 0.43)
+
+    served = await _served_of(seed)
+    assert served is None or not [f for f in served if f.accession == target[0]]
+
+
+def _usd_facts(data: dict[str, Any]) -> list[dict[str, Any]]:
+    return [f for t in data["facts"].values() for b in t.values() for f in b["units"].get("USD", [])]
+
+
+async def test_a_fact_dated_before_1900_is_set_aside_not_the_whole_company() -> None:
+    """Synthetic: one AMZN fact's start set to 0001-01-01: the checks' date arithmetic overflowed and every fact of the
+    company was refused. The earliest genuine date of 2.53 million facts is 1900-01-01, so the row is set aside."""
+
+    def seed(data: dict[str, Any]) -> None:
+        concept = "AdjustmentsNoncashItemsToReconcileNetIncomeLossToCashProvidedByUsedInOperatingActivitiesOther"
+        data["facts"]["us-gaap"][concept]["units"]["USD"][0]["start"] = "0001-01-01"
+
+    served = await _served_of(seed)
+    assert served

@@ -436,6 +436,7 @@ class KrakenFuturesAdapter(BaseAdapter):
                 *_index_off_pair(parsed["tickers"], set(parsed["funding"]), _all_tickers(raw)),
                 *_off_tick(parsed["tickers"], set(parsed["funding"]), self._tick_sizes()),
                 *_copied_tickers(parsed["tickers"], set(parsed["funding"]), _all_tickers(raw)),
+                *_unpriced(parsed["tickers"], set(parsed["funding"])),
             }
         )
         funding_off = _funding_off(parsed["tickers"], metrics)
@@ -465,8 +466,8 @@ class KrakenFuturesAdapter(BaseAdapter):
             _warning(
                 index_off,
                 f"index more than {MAX_PAIR_INDEX_FACTOR - 1:.1%} from the pair's other contracts, a quoted price off "
-                "the instrument's tick grid, or every figure the same as another contract's: every figure of the "
-                "ticker quarantined",
+                "the instrument's tick grid or at or below zero, or every figure the same as another contract's: "
+                "every figure of the ticker quarantined",
                 "index_vs_pair",
             ),
             _warning(funding_off, "funding rate disagrees with the ticker's relative funding, quarantined", "funding"),
@@ -672,6 +673,19 @@ def _copied_tickers(tickers: Mapping[str, Any], symbols: set[str], everything: l
         info = tickers[symbol]["info"]
         interest = as_float(info.get("openInterest"))
         if interest and count.get(tuple(info.get(k) for k in _IDENTITY_FIGURES), 0) > 1:
+            out.append(symbol)
+    return out
+
+
+def _unpriced(tickers: Mapping[str, Any], symbols: set[str]) -> list[str]:
+    """Perpetuals with a mark, index, bid, ask or last trade at or below zero. None of the 229 recorded tickers has one
+    (two have no last trade, none a zero), and a price is never zero: a zero index beside a live mark was served as a
+    price (round 46), so every figure of the ticker is in doubt."""
+    out = []
+    for symbol in sorted(symbols):
+        info = tickers[symbol]["info"]
+        prices = [as_float(info.get(k)) for k in ("markPrice", "indexPrice", "bid", "ask", "last")]
+        if any(p is not None and p <= 0 for p in prices):
             out.append(symbol)
     return out
 

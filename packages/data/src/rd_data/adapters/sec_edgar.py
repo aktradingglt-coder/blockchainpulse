@@ -43,6 +43,10 @@ _UA = re.compile(r"^\S.{2,}\s\S+@\S+\.\S+$")
 #: not (round 39: their IFRS facts escaped every check keyed to US-GAAP names, and no filing window bounds them); the
 #: QA is calibrated on 10-K and 10-Q filers (D-036), and foreign issuers wait for their own calibration (D-040).
 FUNDAMENTAL_FORMS = frozenset({"10-K", "10-Q", "10-K/A", "10-Q/A"})
+#: No genuine fact's period starts or ends before this (the earliest of 2.53 million facts of 123 filers is a
+#: 1900-01-01 placeholder in ORCL's 2010 10-Q/A): an earlier date is a malformed row, set aside (round 46: a start of
+#: 0001-01-01 overflowed the checks' date arithmetic and refused every fact of the company).
+EARLIEST_PERIOD = date(1900, 1, 1)
 #: Transition reports, filed when a company changes its fiscal year; not served, but they date the change (D-036 11p).
 TRANSITION_FORMS = frozenset({"10-KT", "10-QT"})
 #: Foreign issuers' periodic forms, named in the refusal when a filer has only these.
@@ -508,7 +512,14 @@ def _read_fact(
     filed = _date_or_none([fact.get("filed")], 0)
     end = _date_or_none([fact.get("end")], 0)
     start = _date_or_none([fact.get("start")], 0) if fact.get("start") else None
-    if filed is None or end is None or filed > latest_allowed or filed < end or (start and start > end):
+    if (
+        filed is None
+        or end is None
+        or filed > latest_allowed
+        or filed < end
+        or (start and start > end)
+        or min(start or end, end) < EARLIEST_PERIOD
+    ):
         # filed in the future, or before the period it reports ended: not point-in-time correct; or a period that
         # starts after it ends (none in 1.31 million facts of 45 filers). One such fact is set aside (reported)
         # rather than blocking the company's other facts.

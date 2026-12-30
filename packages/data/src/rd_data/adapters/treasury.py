@@ -77,6 +77,12 @@ AMBIGUOUS_END_RUN = 3
 #: (the largest daily move of any tenor in the recorded 2026 file is 0.16 point); one that stays (the curve keyed x2
 #: or ÷10 from some day on) is held however many days share it (D-033).
 YIELD_IMPLAUSIBLE_MOVE = 1.5
+#: The spread between two tenors moving more than this many points in one day is tenors exchanged or a curve
+#: mirrored, not a market move (the largest one-day spread move of any two tenors in the recorded 2026 file is 0.22
+#: point, 4M against 30Y on 2026-07-29); every day that stays twisted against the last untwisted day is held (D-033).
+SPREAD_IMPLAUSIBLE_MOVE = YIELD_IMPLAUSIBLE_MOVE
+#: A twisted day with at most this many yields already held is those tenors keyed wrong, not the curve twisted.
+MAX_HELD_TENORS = 2
 #: A day sharing at least this many tenors with the day before, all unchanged, repeats it (see _copied_curves). A
 #: copy with one tenor nudged is not told from a quiet day: on 2026-02-03 only the 7Y and 10Y moved, by 0.01 each.
 COPY_MIN_TENORS = 10
@@ -140,6 +146,10 @@ class TreasuryAdapter(BaseAdapter):
         copies = _copied_curves(all_points)
         off_session = _off_session_days(all_points)
         held = {*range_check.indices, *bad_prints, *kinks, *copies.indices, *off_session.indices}
+        # judged on every finite yield of the day: a mirrored day's far tenors are held as unconfirmed moves, and its
+        # middle tenors (which barely move) must not then pass as an untwisted curve
+        twisted = _twisted_days(all_points, exclude=set(range_check.indices), held=held)
+        held |= set(twisted)
         points = [p for p in all_points if p.ts.year == year]  # context from the previous year is never returned
         quarantined = [p for i, p in enumerate(all_points) if i in held and p.ts.year == year]
         usable = [p for i, p in enumerate(all_points) if i not in held and p.ts.year == year]
@@ -176,6 +186,16 @@ class TreasuryAdapter(BaseAdapter):
                 if kinks
                 else "ok",
                 indices=tuple(kinks),
+            ),
+            CheckResult(
+                "curve_twist",
+                passed=not twisted,
+                blocking=False,
+                detail=f"{len(twisted)} yield(s) of days whose spread between two tenors moved more than "
+                f"{SPREAD_IMPLAUSIBLE_MOVE} points from the last untwisted day quarantined"
+                if twisted
+                else "ok",
+                indices=tuple(twisted),
             ),
             CheckResult(
                 "large_moves",
@@ -323,6 +343,38 @@ def _bad_prints_by_tenor(points: list[TreasuryYieldPoint], *, exclude: set[int])
         flagged.extend(idx[j] for j in (*scan.bad_prints, *scan.unconfirmed, *scan.shifted))
         jumps.extend(idx[j] for j in scan.jumps)
     return sorted(flagged), sorted(jumps)
+
+
+def _twisted_days(points: list[TreasuryYieldPoint], *, exclude: set[int], held: set[int]) -> list[int]:
+    """Every yield of each day whose spread between some two tenors differs by more than SPREAD_IMPLAUSIBLE_MOVE from
+    the same spread on the last day before it that is not twisted: tenors far apart exchanged, or the curve mirrored,
+    from that day on (round 46: the newest three days mirrored, 1M 5.42 for 4.10 and 30Y 4.10 for 5.42, were served
+    fresh; each tenor's own move stayed under YIELD_IMPLAUSIBLE_MOVE and the mirrored curve is smooth). A day is
+    judged on every finite yield; when at most MAX_HELD_TENORS of them are already held (a tenor or two keyed in the
+    wrong unit) and the rest are not twisted, only those stay held."""
+    by_day: dict[datetime, dict[str, int]] = {}
+    for i, p in enumerate(points):
+        if i not in exclude:
+            by_day.setdefault(p.ts, {})[p.tenor] = i
+    out: list[int] = []
+    reference: dict[str, float] | None = None
+    for day in sorted(by_day):
+        curve = {tenor: points[i].yield_pct for tenor, i in by_day[day].items()}
+        kept = {tenor: v for tenor, v in curve.items() if by_day[day][tenor] not in held}
+        keyed_wrong = len(curve) - len(kept) <= MAX_HELD_TENORS and _twist(kept, reference or kept) <= (
+            SPREAD_IMPLAUSIBLE_MOVE
+        )
+        if reference is not None and _twist(curve, reference) > SPREAD_IMPLAUSIBLE_MOVE and not keyed_wrong:
+            out.extend(by_day[day].values())
+            continue
+        reference = kept
+    return sorted(out)
+
+
+def _twist(curve: Mapping[str, float], reference: Mapping[str, float]) -> float:
+    """The largest change, from the reference day, of the spread between two tenors both days quote."""
+    moves = [curve[t] - reference[t] for t in set(curve) & set(reference)]
+    return max(moves) - min(moves) if moves else 0.0
 
 
 def _kinked_tenors(points: list[TreasuryYieldPoint], *, exclude: set[int]) -> list[int]:
