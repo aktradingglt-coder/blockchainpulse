@@ -267,14 +267,15 @@ class SecEdgarAdapter(BaseAdapter):
         # 149,478 of 149,478 genuine rows of 122 lists (6 accepted after midnight UTC on 1 January, before it in New
         # York). The date columns shifted a row (round 62: each filing given its neighbour's dates on 122 of 122 lists)
         # break it wherever the list crosses a year, at 121 of the 122 lists shifted either way: the whole list's dates
-        # are then out of place, and it is refused. A list whose filings all fall in one year shows nothing (D-039).
+        # are then out of place, and it is refused. A list whose filings all fall in one year shows nothing (D-039). A
+        # row accepted after the latest filing date allowed is held for that alone, and not counted here.
         misplaced, misdated = (
             sum(
                 f.form.removesuffix("/A") in _PERIODIC_FORMS
                 and not _periodic_document((f.primary_document or "").lower(), f.report_date)
                 for f in records
             ),
-            sum(not _accepted_in_accession_year(f.accession, f.accepted_at) for f in records),
+            sum(not _accepted_in_accession_year(f.accession, f.accepted_at, latest_allowed) for f in records),
         )
         duplicates = check_duplicates([f.accession for f in records])
         if wanted:  # the filter applies after every check, as company facts' concepts filter does
@@ -573,10 +574,11 @@ def _fact_start(fact: Mapping[str, Any]) -> date | None:
 _EDGAR_NEW_YEAR_OFFSET = timedelta(hours=5)
 
 
-def _accepted_in_accession_year(accession: str, accepted: datetime | None) -> bool:
+def _accepted_in_accession_year(accession: str, accepted: datetime | None, latest: date) -> bool:
     """Whether a filing was accepted, in New York, in the year its accession number names (yy of 0000320193-24-...);
-    with no acceptance time there is nothing to check."""
-    if accepted is None:
+    with no acceptance time, or one after ``latest`` (a future acceptance, held by the row's own date checks), there
+    is nothing to check here."""
+    if accepted is None or accepted.date() > latest:
         return True
     return (accepted - _EDGAR_NEW_YEAR_OFFSET).year % 100 == int(accession.split("-")[1])
 

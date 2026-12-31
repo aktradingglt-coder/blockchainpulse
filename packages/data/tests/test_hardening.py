@@ -7605,6 +7605,9 @@ async def test_genuine_filings_rows_of_small_and_old_filers_are_served() -> None
         recent["form"][order] = "APP ORDR"
         accepted = date.fromisoformat(recent["filingDate"][order]) - timedelta(days=197)
         recent["acceptanceDateTime"][order] = f"{accepted.isoformat()}T18:04:00.000Z"
+        # its accession names the year it was accepted in, as on every genuine row
+        head, _, tail = recent["accessionNumber"][order].split("-")
+        recent["accessionNumber"][order] = f"{head}-{accepted.year % 100:02d}-{tail}"
 
     request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
     clean = await _replay(SecEdgarAdapter, request)
@@ -7952,8 +7955,10 @@ async def test_a_filings_list_with_its_dates_shifted_a_row_is_refused() -> None:
 def test_an_acceptance_after_midnight_utc_on_new_years_day_is_in_the_year_before() -> None:
     """Synthetic: a filing accepted at 00:57 UTC on 1 January 2025 was accepted on 31 December 2024 in New York, the
     year its accession number names (MCD's Form 4 0001567619-24-000427, genuinely): it agrees; a year later does not."""
-    accepted = datetime(2025, 1, 1, 0, 57, tzinfo=UTC)
-    assert sec_edgar._accepted_in_accession_year("0001567619-24-000427", accepted)
-    assert not sec_edgar._accepted_in_accession_year("0001567619-25-000427", accepted)
-    assert not sec_edgar._accepted_in_accession_year("0001567619-24-000427", accepted + timedelta(days=1))
-    assert sec_edgar._accepted_in_accession_year("0001567619-24-000427", None)
+    accepted, latest = datetime(2025, 1, 1, 0, 57, tzinfo=UTC), date(2026, 12, 31)
+    assert sec_edgar._accepted_in_accession_year("0001567619-24-000427", accepted, latest)
+    assert not sec_edgar._accepted_in_accession_year("0001567619-25-000427", accepted, latest)
+    assert not sec_edgar._accepted_in_accession_year("0001567619-24-000427", accepted + timedelta(days=1), latest)
+    assert sec_edgar._accepted_in_accession_year("0001567619-24-000427", None, latest)
+    # an acceptance in the future is held by the row's own date checks, not counted as a column shift
+    assert sec_edgar._accepted_in_accession_year("0001567619-24-000427", datetime(2031, 1, 1, tzinfo=UTC), latest)
