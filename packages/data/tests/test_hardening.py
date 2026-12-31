@@ -7663,7 +7663,7 @@ async def test_a_forms_filter_does_not_bypass_the_filings_checks() -> None:
     clean = {_filing_key(f) for f in (await _replay(SecEdgarAdapter, request, params=only)).records}
     resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)}, params=only)
     assert resp.quarantined
-    assert {f.form for f in resp.records} == {"10-Q"}
+    assert {getattr(f, "form", None) for f in resp.records} == {"10-Q"}
     assert {_filing_key(f) for f in resp.records} <= clean
 
 
