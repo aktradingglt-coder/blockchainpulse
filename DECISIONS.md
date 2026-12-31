@@ -1198,16 +1198,33 @@ company's very first filing has nothing in the response to be compared with, bey
   of a year moved between the previous 10-Q's period and the 10-K's was held unfiltered and served with forms=10-Q,
   at 10 of 10 lists) and a shifted document column was served to forms=8-K or forms=4 (121 and 120 of 122): every
   check now runs on the whole list and the filter applies after, as company facts' concepts filter does. A form
-  written otherwise than EDGAR writes it ("10-q", "10-Q ", a full-width digit) escaped the periodic checks, which
+  written otherwise than EDGAR's own spelling ("10-q", "10-Q ", a full-width digit) escaped the periodic checks, which
   compare exactly, while the filter upper-cased it (a 10-Q relabelled "10-q" with its report date moved back three
-  years served at 121 of 121): all 149,478 genuine forms are upper-case ASCII without outer space, and any other row
-  is held. A shifted document column was served unfiltered where no periodic row borrowed a document named for a
+  years served at 121 of 121): all 149,478 genuine forms are upper-case ASCII without outer space, and a row not so
+  written is held (forms spelled otherwise: round 59). A shifted document column was served unfiltered where no periodic row borrowed a document named for a
   listed form (TechTarget's 10-Qs given a 425's and an NT 10-Q's documents, SunocoCorp's a ticker-dated 8-K's): a
   periodic document named for a 425 or an NT 10-Q or 10-K is another form's (none of 4,586 genuine), and one named
   for its ticker and a date (aapl-20260627.htm) carries its report date (all 1,967 genuine; the 25 dated otherwise,
   such as fhb-20200508x10q.htm, are not read). One periodic row failing the document rule is held (a moved report
   date or a relabelled row); two or more refuse the list as shifted: a shift either way leaves at least 3 on each of
   the 121 lists with periodic rows (242 of 242 shifts refused), no genuine list has one.
+- *Forms relabelled outside their family, unserved forms in company facts (P1 review round 59).* Round 58 held a
+  form not written in EDGAR's case, spacing or characters, but a 10-Q relabelled "10Q", "10 -Q", "S-8", "NT 10-Q" or
+  "10QSB", or a 10-K "10-K405" or "ARS", with its report date moved back three years, escaped every periodic check
+  (121 of 121 lists), and a Form 4 relabelled 4/A was served at 26 of 26. On the 122 lists: no row outside the 10-Q
+  and 10-K family (with 10-QT, 10-KT, 10-K405, 10QSB, 10KSB and the late notices) has a description naming either (0
+  of 149,478), so one is held; the core type is the form itself, or XBRL, LETTER, REDACTED EXHIBIT, ORDER or an
+  exhibit's code, on every row, so a row whose core type names another form is held; no row of a form that never
+  carries XBRL (ARS, NT 10-Q and 10-K, 10-K405, 10QSB, 10KSB, Forms 3, 4, 5 and 144: 60,517 rows) is flagged as
+  XBRL, so one that is is held; and the family's other forms are bound as periodic reports (report on or before
+  the filing date, at most 700 days before; their longest genuine lag is 435 days, a 10KSB). The reviewer's seeds are
+  held on every list but the 10-QT relabel with its dates kept (D-039). In company facts, a filing whose form is
+  not served (a 10-Q relabelled "10Q", "8-K" or "20-F") was left out without a word and the older figures served
+  fresh (COST): a filing in a form not served that was filed after every 10-K and 10-Q and reports a later us-gaap
+  period supersedes the figures shown, which are judged stale a week after it, with a note naming it (none of 123
+  filers' company facts holds one: their 8-Ks, proxies, registrations, 20-Fs and 6-Ks with us-gaap facts report
+  earlier periods or were filed earlier); and a fact whose form is not upper-case ASCII without outer space fails
+  the schema, as none of 2,622,988 genuine facts is.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1490,12 +1507,18 @@ are on 45 filers' company facts to 2026-12-29.
   the filings around it (the newest 10-K moved back 120 days is served on 6 of 120 lists). Report dates are as
   loose as the genuine ones they are measured against; the filings list's dates are an index, and the figures
   served come from company facts, whose period dates are judged there.
-- An 8-K, Form 4 or other form that is no 10-Q or 10-K relabelled as its own amendment or original (round 54: AAPL's
-  8-K as an 8-K/A, an 8-K/A as an 8-K, a Form 4 as a 4/A), and a 10-Q relabelled 10-K (or back) whose description
-  names no form: genuine rows of 122 filers break every marker rule on those forms (46 8-K/As described "8-K", an
-  8-K described "8-K/A ITEM 5.02", 4/As described "FORM 4", "/A" inside "MERGER/ACQUISITION"), and 261 genuine
-  10-Qs and 10-Ks carry no description, so the description is read only where it names another form or "/A" on a
-  periodic report (D-036 round 57).
+- An XBRL filing that is no 10-Q or 10-K relabelled as its own amendment or original (round 54: AAPL's 8-K as an
+  8-K/A, an 8-K/A as an 8-K), a filing relabelled with its core type rewritten to match, and a 10-Q relabelled 10-K
+  (or back) whose description names no form: genuine rows of 122 filers break every marker rule on those forms (46
+  8-K/As described "8-K", an 8-K described "8-K/A ITEM 5.02", 4/As described "FORM 4", "/A" inside
+  "MERGER/ACQUISITION"), and 261 genuine 10-Qs and 10-Ks carry no description, so the description is read only
+  where it names another form or "/A" on a periodic report (D-036 round 57). Since round 59 a row without XBRL
+  carries its form in its core type (a Form 4 relabelled 4/A keeps "4"), and is held; an XBRL filing's core type is
+  "XBRL" and says nothing of its form.
+- A 10-Q relabelled 10-QT, or a 10-K relabelled 10-KT, with its dates and description kept (round 59: served at 121
+  of 121 lists): a transition report carries XBRL as a 10-Q does and reports on a period as one does, and its
+  description may name its base form; 3 genuine transition reports of 122 filers give nothing to tell the two apart
+  by. A relabelled 10-QT or 10-KT is bound as a periodic report (its report date moved back three years is held).
 - A filings list with no 10-Q or 10-K on its recent page (a foreign filer's 6-Ks and 20-Fs: Tuya, 1 of 122) with its
   document column shifted: no other form's document carries a rule its own row can be checked by (8-K documents
   dated otherwise than their event, 42 of 4,111 ticker-dated genuine ones), so the shift is served (round 58).

@@ -229,11 +229,13 @@ class SecEdgarAdapter(BaseAdapter):
                 report = date.fromisoformat(report_raw) if report_raw else None
                 description = str(recent.get("primaryDocDescription", [""] * n)[i] or "")
                 items = str(recent.get("items", [""] * n)[i] or "")
+                core = str(recent.get("core_type", [""] * n)[i] or "")
+                xbrl = recent.get("isXBRL", [0] * n)[i] in (1, True, "1")
                 if not (
                     form == form.strip().upper()  # every one of 149,478 genuine forms (round 58: "10-q" passed)
                     and form.isascii()
                     and _filing_dates_agree(form, filed, accepted, report, today + timedelta(days=1))
-                    and _form_agrees(form, report, description, items, primary or "")
+                    and _form_agrees(form, report, description, items, document=primary or "", core=core, xbrl=xbrl)
                 ):
                     held.add(len(records))  # dates or a form no filing of that row can carry: held, the rest served
                 records.append(
@@ -328,24 +330,7 @@ class SecEdgarAdapter(BaseAdapter):
         latest_allowed = (today := self.ctx.clock.now().date()) + ACCEPTANCE_BEFORE_FILING
         concepts_param = request.params.get("concepts")
         wanted = {c.strip() for c in str(concepts_param).split(",")} if concepts_param else None
-        records: list[FundamentalFact] = []
-        seen: Counter[str] = Counter()
-        for taxonomy, concepts in (data.get("facts") or {}).items():
-            for concept, body in concepts.items():
-                units = body.get("units") if isinstance(body, dict) else None
-                if not isinstance(units, dict):
-                    # every genuine concept carries a units map (28,388 of 45 filers; one is empty): a null or a list
-                    # dropped META's revenue without a word (round 40), a malformed concept counted like a bad row
-                    seen["rejected"] += not wanted or concept in wanted
-                    continue
-                for unit, facts in units.items():
-                    for fact in facts:
-                        read = _read_fact(fact, cik, taxonomy, concept, unit, latest_allowed=latest_allowed)
-                        if isinstance(read, FundamentalFact):
-                            records.append(read)
-                        elif read != "rejected" or not wanted or concept in wanted:
-                            # a malformed row outside the requested concepts is not counted against the response
-                            seen[read] += 1
+        records, seen, unread = _read_facts(data, cik, wanted, latest_allowed)
         rejected, impossible, foreign = seen["rejected"], seen["impossible"], bool(seen["foreign"])
         records, misdated = _without_misdated_filings(records)
         impossible += misdated
@@ -437,11 +422,16 @@ class SecEdgarAdapter(BaseAdapter):
         )
         notes = ["Point-in-time by filing date: a fact is usable only on or after its 'filed' date."]
         superseded_at = None
-        later = sorted({filed_on[acc] for acc in superseded if as_of is not None and filed_on[acc] > as_of})
-        if later and as_of is not None:
+        held_later = sorted({filed_on[acc] for acc in superseded if as_of is not None and filed_on[acc] > as_of})
+        unread_later, unread_notes = (
+            _unread_newer_filing(unread, records, latest_allowed) if as_of is not None else ([], [])
+        )
+        if (later := sorted({*held_later, *unread_later})) and as_of is not None:
             superseded_at = datetime.combine(later[0], datetime.min.time(), tzinfo=UTC)
+        notes += unread_notes
+        if held_later and as_of is not None:
             notes.append(
-                f"The current-period figures of the filing of {later[0].isoformat()} are held as likely scale or "
+                f"The current-period figures of the filing of {held_later[0].isoformat()} are held as likely scale or "
                 f"sign errors; the latest figures shown are from the filing of {as_of.isoformat()} and are judged "
                 "stale a week after the newer filing arrived."
             )
@@ -590,15 +580,73 @@ def _filing_url(cik: str, accession: str, primary: str | None) -> str:
 MIN_FILING_LAG = timedelta(days=7)
 
 
+def _read_facts(
+    data: Mapping[str, Any], cik: str, wanted: set[str] | None, latest_allowed: date
+) -> tuple[list[FundamentalFact], Counter[str], dict[str, list[Mapping[str, Any]]]]:
+    """Every company-facts row read: the facts served, a count of the rows that are not (by why), and the us-gaap
+    rows of filings in a form not served, by accession."""
+    records: list[FundamentalFact] = []
+    seen: Counter[str] = Counter()
+    unread: dict[str, list[Mapping[str, Any]]] = {}
+    for taxonomy, concepts in (data.get("facts") or {}).items():
+        for concept, body in concepts.items():
+            units = body.get("units") if isinstance(body, dict) else None
+            if not isinstance(units, dict):
+                # every genuine concept carries a units map (28,388 of 45 filers; one is empty): a null or a list
+                # dropped META's revenue without a word (round 40), a malformed concept counted like a bad row
+                seen["rejected"] += not wanted or concept in wanted
+                continue
+            for unit, facts in units.items():
+                for fact in facts:
+                    read = _read_fact(fact, cik, taxonomy, concept, unit, latest_allowed=latest_allowed)
+                    if read in ("other", "foreign") and taxonomy == "us-gaap":
+                        unread.setdefault(str(fact.get("accn")), []).append(fact)
+                    if isinstance(read, FundamentalFact):
+                        records.append(read)
+                    elif read != "rejected" or not wanted or concept in wanted:
+                        # a malformed row outside the requested concepts is not counted against the response
+                        seen[read] += 1
+    return records, seen, unread
+
+
+def _unread_newer_filing(
+    unread: Mapping[str, list[Mapping[str, Any]]], records: list[FundamentalFact], latest_allowed: date
+) -> tuple[list[date], list[str]]:
+    """The filing date and a note for the newest filing in a form not served that was filed after every 10-K and
+    10-Q and reports a us-gaap period ending after all of theirs: it supersedes the figures served. None of 123
+    filers' company facts holds one (8-Ks, proxies, registrations and 20-Fs with us-gaap facts report earlier periods
+    or were filed earlier); round 59: COST's newest 10-Q relabelled "10Q" or "8-K" was dropped, and the older
+    figures served fresh."""
+    ends = [f.period_end for f in records if f.taxonomy == "us-gaap"]
+    if not records or not ends:
+        return [], []
+    last_filed, last_end = max(f.filed for f in records), max(ends)
+    found: list[tuple[date, str]] = []
+    for facts in unread.values():
+        filed = _date_or_none([facts[0].get("filed")], 0)
+        reported = [e for f in facts if (e := _date_or_none([f.get("end")], 0)) is not None]
+        if filed and reported and last_filed < filed <= latest_allowed and max(reported) > last_end:
+            found.append((filed, str(facts[0].get("form"))))
+    if not found:
+        return [], []
+    filed, form = min(found)  # the first such filing supersedes the figures
+    return [filed], [
+        f"The {form} filing of {filed.isoformat()} reports later us-gaap periods than any 10-K or 10-Q, in a form not"
+        " served: the figures shown are judged stale a week after it."
+    ]
+
+
 def _read_fact(
     fact: Mapping[str, Any], cik: str, taxonomy: str, concept: str, unit: str, *, latest_allowed: date
 ) -> FundamentalFact | str:
     """One company-facts row as a fact, or why it is not one: "rejected" (malformed), "impossible" (not
     point-in-time correct), "foreign" (a 20-F or 40-F filing's) or "other" (a form or taxonomy not served)."""
     form = fact.get("form")
-    if not isinstance(form, str) or not form:
+    if not isinstance(form, str) or not form or form != form.strip().upper() or not form.isascii():
         # every genuine fact names its form (1.38 million of 45 filers): a row without one is malformed, not a fact
-        # of another form (round 39: a null form was dropped unreported)
+        # of another form (round 39: a null form was dropped unreported); and names it as EDGAR writes it, upper-case
+        # ASCII without outer space, as all 2,622,988 facts of 123 filers do (round 59: COST's newest 10-Q written
+        # "10-q" was dropped as another form's, and the older figures served fresh)
         return "rejected"
     if form not in FUNDAMENTAL_FORMS or taxonomy not in SERVED_TAXONOMIES:
         return "foreign" if form in FOREIGN_FORMS else "other"
@@ -714,6 +762,19 @@ REPORT_LAG_BOUND = {
 #: The periodic reports, judged on their period, description and document (a 10-Q's or 10-K's report date can fall
 #: on its filing date on the list: 20 genuine rows of 122 filers do, so no minimum gap is read there).
 _PERIODIC_FORMS = ("10-Q", "10-K")
+#: The rest of the 10-Q and 10-K family: transition reports, pre-2003 and small-business forms (their report dates
+#: are bound as the periodic forms' are: genuine lags reach 435 days, a 10KSB) and late-filing notices. Round 59: on
+#: the 122 lists no row outside the family has a description naming a 10-Q or 10-K (0 of 149,478), and a 10-Q
+#: relabelled "10Q", "S-8" or "ARS" with its report date moved back three years escaped every periodic check.
+_PERIODIC_VARIANTS = frozenset({"10-QT", "10-KT", "10-K405", "10QSB", "10KSB"})
+_PERIODIC_FAMILY = frozenset({*_PERIODIC_FORMS, *_PERIODIC_VARIANTS, "NT 10-Q", "NT 10-K"})
+#: The filings list's core_type: the form itself, or one of these, or an exhibit's code (an SC 13D/A's EX-7), on all
+#: 149,478 rows of 122 filers' lists (round 59: a Form 4 relabelled 4/A keeps its core_type "4").
+_CORE_TYPES = ("XBRL", "LETTER", "REDACTED EXHIBIT", "ORDER")
+#: Forms that never carry XBRL, with their amendments: none of 60,517 such rows of 122 filers' lists is flagged
+#: (annual reports to holders, late-filing notices, pre-2009 periodic forms, ownership reports, Form 144). Round 59:
+#: an XBRL 10-Q relabelled "NT 10-Q" or a 10-K relabelled "ARS" kept its flag.
+_NEVER_XBRL = frozenset({"ARS", "NT 10-Q", "NT 10-K", "10-K405", "10QSB", "10KSB", "3", "4", "5", "144"})
 
 
 def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, report: date | None, latest: date) -> bool:
@@ -736,7 +797,8 @@ def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, repor
         return True
     if _REPORTS_AHEAD.search(base):
         return report <= filed + REPORT_AFTER_FILING
-    bound = LIST_MAX_REPORT_LAG if form in _PERIODIC_FORMS else REPORT_LAG_BOUND.get(form)
+    periodic = form in _PERIODIC_FORMS or base in _PERIODIC_VARIANTS
+    bound = LIST_MAX_REPORT_LAG if periodic else REPORT_LAG_BOUND.get(form)
     return report <= filed and (bound is None or report >= filed - bound)
 
 
@@ -801,7 +863,16 @@ _OTHER_FORM_DOCUMENT = re.compile(
 _DATED_DOCUMENT = re.compile(r"^[a-z][a-z0-9]*-((?:19|20)\d{6})\.htm$")
 
 
-def _form_agrees(form: str, report: date | None, description: str, items: str, document: str = "") -> bool:
+def _form_agrees(
+    form: str,
+    report: date | None,
+    description: str,
+    items: str,
+    *,
+    document: str = "",
+    core: str = "",
+    xbrl: bool = False,
+) -> bool:
     """A filings-list row bears out its form. An 8-K (or 8-K/A) lists the items it reports. A 10-Q or 10-K (or its
     amendment) reports on a period; its primary document is a web page or text file (or not named), no xsl rendering
     and not named for another form (_OTHER_FORM_DOCUMENT); its description names neither the other periodic form nor
@@ -811,12 +882,17 @@ def _form_agrees(form: str, report: date | None, description: str, items: str, d
     10-Q/A as a second 10-Q. Of the 4,586 10-Q and 10-K rows and 13,216 8-K rows of 122 filers' lists, none fails;
     descriptions are often empty or generic ("QUARTERLY REPORT", a company name) and 8-K/As are often described
     "8-K", so neither is read further (round 57: such rules refused 41 of the 122 lists whole)."""
-    base = form.removesuffix("/A")
+    base, letters, page = form.removesuffix("/A"), _letters(description), document.lower()
+    if (core and core != form and core not in _CORE_TYPES and not core.startswith("EX-")) or (
+        xbrl and base in _NEVER_XBRL
+    ):
+        return False  # the row's core type names another form, or it carries XBRL its form never does (round 59)
+    if base not in _PERIODIC_FAMILY and ("10Q" in letters or "10K" in letters):
+        return False  # a 10-Q or 10-K relabelled outside its family keeps its description (round 59)
     if base == "8-K":
         return bool(items.strip())
     if base not in _PERIODIC_FORMS:
         return True
-    letters, page = _letters(description), document.lower()
     named = "/A" in description.upper().replace(" ", "")
     return not (
         report is None

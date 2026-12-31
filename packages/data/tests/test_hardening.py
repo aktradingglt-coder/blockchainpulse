@@ -7320,7 +7320,7 @@ def test_an_amendment_marker_is_read_on_periodic_reports_only(form: str, descrip
     of 4,586 genuine rows does. An 8-K or Form 4 relabelled as its amendment or original is a stated limit (D-039)."""
     report = date(2026, 6, 30) if form.removesuffix("/A") in ("10-K", "10-Q") else None
     items = "5.02" if form.startswith("8-K") else ""
-    assert sec_edgar._form_agrees(form, report, description, items, "doc.htm") is agrees
+    assert sec_edgar._form_agrees(form, report, description, items, document="doc.htm") is agrees
 
 
 @pytest.mark.parametrize("factor", [1.0, 10.0, 0.1])
@@ -7704,3 +7704,83 @@ def test_a_periodic_document_named_for_a_date_carries_its_report_date(page: str,
     its report date on all 1,967 such of 122 filers (documents dated otherwise, 25 genuine, are not read), and none
     of 4,586 is named for a 425 or an NT 10-Q or 10-K."""
     assert sec_edgar._periodic_document(page, report) is agrees
+
+
+# --- review round 59 (P1) ---
+
+
+def _relabel_facts(accession: str, form: str) -> Mutator:
+    """Every fact of one filing in AMZN's recorded company facts given another form."""
+
+    def edit(data: dict[str, Any]) -> None:
+        for f in _each_fact(data, accession):
+            f["form"] = form
+
+    return _json_edit(edit)
+
+
+@pytest.mark.parametrize("form", ["10Q", "10-KT", "8-K", "20-F", "S-1"])
+async def test_a_newest_filing_relabelled_as_a_form_not_served_turns_the_figures_stale(form: str) -> None:
+    """Synthetic (round 59): COST's newest 10-Q given the form "10Q", "8-K" or "20-F" was left out as another form's,
+    and the older figures were served fresh with no word. No filing of 123 filers' company facts in a form not served
+    is filed after every 10-K and 10-Q and reports a later us-gaap period: AMZN's newest 10-K so relabelled leaves its
+    figures out, and the response is stale a week after it, with a note naming it."""
+    resp = await _replay(
+        SecEdgarAdapter,
+        _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+        {0: _relabel_facts(NEWEST_10K, form)},
+        now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+    )
+    assert not [f for f in resp.records if getattr(f, "accession", None) == NEWEST_10K]
+    assert resp.freshness is not None
+    assert resp.freshness.status is Freshness.STALE
+    assert any(f"The {form} filing of 2026-02-06 reports later" in n for n in resp.notes)
+
+
+@pytest.mark.parametrize("form", ["10-k", "10-K ", "\uff110-K"])
+async def test_a_fact_form_written_otherwise_than_edgar_writes_it_is_refused(form: str) -> None:
+    """Synthetic (round 59): a filing's forms written "10-q" were dropped as another form's. All 2,622,988 facts of
+    123 filers name their form as EDGAR writes it, upper-case ASCII without outer space: such a fact fails the
+    schema."""
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(
+            SecEdgarAdapter,
+            _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+            {0: _relabel_facts(NEWEST_10K, form)},
+            now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+        )
+
+
+def _relabel_row(form: str, to: str, **columns: Any) -> Mutator:
+    """The newest row of `form` on AAPL's recorded filings list given the form `to` and the column values given."""
+
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        i = recent["form"].index(form)
+        recent["form"][i] = to
+        for name, value in columns.items():
+            recent[name][i] = value
+
+    return _json_edit(edit)
+
+
+@pytest.mark.parametrize(
+    ("form", "to", "columns"),
+    [
+        ("10-Q", "10Q", {}),  # its description still names a 10-Q
+        ("10-Q", "S-8", {}),
+        ("10-Q", "NT 10-Q", {"primaryDocDescription": ""}),  # a notice never carries XBRL
+        ("10-K", "ARS", {"primaryDocDescription": ""}),
+        ("10-K", "10-K405", {"primaryDocDescription": ""}),
+        ("4", "4/A", {}),  # its core type is still "4"
+        ("8-K", "8-K/A", {"core_type": "8-K"}),
+    ],
+)
+async def test_a_row_relabelled_outside_its_form_is_held(form: str, to: str, columns: dict[str, Any]) -> None:
+    """Synthetic (round 59): a 10-Q relabelled "10Q", "10 -Q", "S-8" or "NT 10-Q", or a 10-K "10-K405" or "ARS",
+    with its report date moved back three years, was served at 121 of 121 lists, and a Form 4 relabelled 4/A at 26
+    of 26. On 122 filers' lists no row outside the 10-Q and 10-K family has a description naming either (0 of
+    149,478), the core type is the form itself or XBRL, LETTER, REDACTED EXHIBIT, ORDER or an exhibit's code on every
+    row, and none of 60,517 rows of a form that never carries XBRL (ARS, NT 10-Q or 10-K, 10-K405, 10QSB, 10KSB,
+    Forms 3, 4, 5 and 144) is flagged as XBRL: held."""
+    await _assert_filing_row_held(_relabel_row(form, to, **columns))

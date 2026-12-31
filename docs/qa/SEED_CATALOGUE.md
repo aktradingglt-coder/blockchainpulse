@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–58 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–59 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -228,6 +228,9 @@ its outcome.
 | Synthetic (round 57): a 13F-HR reporting 120 days after its filing, an 8-K's event moved back two years, a Form 3's ten years, an 11-K's five and a 13F-HR's two were served. Of 76,003 genuine rows of 122 filers with a report date only proxy and information statements and a redemption notice report after filing (at most 86 days), and the longest genuine lags are 371 days for an 8-K, 1,469 for a Form 3, 195 for an 11-K and 55 for a 13F-HR: rows past REPORT_AFTER_FILING or their form's REPORT_LAG_BOUND are held, those within their genuine range served. | `test_a_report_date_outside_its_forms_genuine_range_is_held` (`test_hardening.py`) |
 | Synthetic (round 58): the newest 10-Q's report date moved between the previous 10-Q's period and the 10-K's, asked for with forms=10-Q: the out-of-order check saw only 10-Qs and served it (MSFT's 10-Q of 2026-10-28 served reporting 2026-04-30, at 10 of 10 lists). The checks run on the whole list before the filter, as company facts' concepts filter does: held, and every served row is a 10-Q. | `test_a_forms_filter_does_not_bypass_the_filings_checks` (`test_hardening.py`) |
 | Synthetic (round 58): the newest 10-Q relabelled "10-q" with its report date moved back three years escaped every periodic check, compared exactly, and a forms=10-Q filter served it, compared upper-cased (121 of 121 lists). All 149,478 genuine forms of 122 filers are upper-case ASCII with no outer space: any other is held. | `test_a_form_written_otherwise_than_edgar_writes_it_is_held` (`test_hardening.py`) |
+| Synthetic (round 59): a 10-Q relabelled "10Q", "10 -Q", "S-8" or "NT 10-Q", or a 10-K "10-K405" or "ARS", with its report date moved back three years, was served at 121 of 121 lists, and a Form 4 relabelled 4/A at 26 of 26. On 122 filers' lists no row outside the 10-Q and 10-K family has a description naming either (0 of 149,478), the core type is the form itself or XBRL, LETTER, REDACTED EXHIBIT, ORDER or an exhibit's code on every row, and none of 60,517 rows of a form that never carries XBRL (ARS, NT 10-Q or 10-K, 10-K405, 10QSB, 10KSB, Forms 3, 4, 5 and 144) is flagged as XBRL: held. | `test_a_row_relabelled_outside_its_form_is_held` (`test_hardening.py`) |
+| Synthetic (round 59): COST's newest 10-Q given the form "10Q", "8-K" or "20-F" was left out as another form's, and the older figures were served fresh with no word. No filing of 123 filers' company facts in a form not served is filed after every 10-K and 10-Q and reports a later us-gaap period: AMZN's newest 10-K so relabelled leaves its figures out, and the response is stale a week after it, with a note naming it. | `test_a_newest_filing_relabelled_as_a_form_not_served_turns_the_figures_stale` (`test_hardening.py`) |
+| Synthetic (round 59): a filing's forms written "10-q" were dropped as another form's. All 2,622,988 facts of 123 filers name their form as EDGAR writes it, upper-case ASCII without outer space: such a fact fails the schema. | `test_a_fact_form_written_otherwise_than_edgar_writes_it_is_refused` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -468,7 +471,7 @@ These tests assert a warning, not a hold.
 - A filings-list row rewritten whole as another filing (form, report date, description and items together), and rows removed.
 - A filings-list accession whose ten-digit prefix is replaced by another well-formed CIK (a filing agent's CIK is the
   prefix on 24,289 of 29,011 genuine rows).
-- A Form 3, 4 or schedule relabelled as its amendment when described other than by its bare form name; 241 of 529 genuine amendments carry no marker.
+- A Form 3, 4 or schedule relabelled as its amendment with its core type rewritten to match (a row without XBRL carries its form in its core type, round 59), however it is described.
 - A lone figure under a never-used sibling tag moved under 3.16 times, or with no earlier period of its sign within 400 days (BA's cash flow after a negative year); long-term debt tags are not judged as siblings.
 - A newest line keyed x10 under its own tag with its comparatives removed, when no other check sees it (9 of 160 seeds: PG, SBUX, COST, DIS revenue; UNH, HAS, AT&T, CSCO, MMM cash flow).
 - A filing's current and comparative columns exchanged for a few lines only (under 10 of a kind, or under three-quarters).
@@ -489,7 +492,8 @@ These tests assert a warning, not a hold.
 - The filings list's accession column shifted a row: the neighbour's accession carries the same year at 28,006 of 28,010 genuine rows and nothing else in the list anchors it.
 - Net income's sign flipped in the newest filing where EPS disagrees in sign and no income-to-common line is tagged (COST; 64 of 20,944 genuine periods disagree).
 - A filings-list report date moved within its form's genuine range: an 8-K's event moved back up to 450 days (genuine 8-Ks reach 371), a Form 4's by any amount, a proxy statement's meeting up to 120 days ahead, a form with no bound moved back, a 10-Q's or 10-K's moved between the periods of the filings around it (round 57).
-- An 8-K, Form 4 or other form that is no 10-Q or 10-K relabelled as its own amendment or original, and a 10-Q relabelled 10-K (or back) whose description names no form: genuine rows of 122 filers break every marker rule on those forms (round 57).
+- An XBRL filing that is no 10-Q or 10-K relabelled as its own amendment or original (its core type is "XBRL"), a filing relabelled with its core type rewritten to match, and a 10-Q relabelled 10-K (or back) whose description names no form: genuine rows of 122 filers break every marker rule on those forms (rounds 57, 59).
+- A 10-Q relabelled 10-QT, or a 10-K relabelled 10-KT, with its dates and description kept: a transition report carries XBRL and reports on a period as its base form does (round 59).
 - A filings list with no 10-Q or 10-K on its recent page (a foreign filer's 6-Ks and 20-Fs) with its document column shifted: no other form's document carries a rule its row can be checked by (round 58).
 
 ### CFTC
