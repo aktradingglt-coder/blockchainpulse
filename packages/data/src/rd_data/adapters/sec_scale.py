@@ -1497,9 +1497,10 @@ _EPS_NUMERATORS = (
 
 #: A zero EPS is held where its own filing's income for the period over its weighted shares is at least this many
 #: dollars a share, on at least ZERO_EPS_INCOME of income: of 431 genuine zero EPS facts of 123 filers (46,041 EPS
-#: facts), none is (the largest is $0.07 on $8,000, rounding to 0 at a shell); round 61: the newest filing's EPS set
-#: to 0 was served at 42 of 42 filers, as a 0 has no logarithm for the ratio checks.
-ZERO_EPS_PER_SHARE = 0.5
+#: facts), none is at $0.10 (the largest at $1M or more is under $0.10; $0.07 on $8,000 at a shell), 20 times what
+#: rounds to a cent; round 61: the newest filing's EPS set to 0 was served at 42 of 42 filers, as a 0 has no logarithm
+#: for the ratio checks (NKE's genuine quarter is $0.48).
+ZERO_EPS_PER_SHARE = 0.1
 ZERO_EPS_INCOME = 1e6
 _ZERO_EPS_TERMS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "EarningsPerShareDiluted": (

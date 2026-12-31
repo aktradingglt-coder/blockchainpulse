@@ -7824,7 +7824,7 @@ async def test_a_newest_filing_left_out_as_misdated_turns_the_figures_stale(seed
 async def test_a_zero_eps_beside_its_filings_income_is_held() -> None:
     """Synthetic (round 61): the newest filing's diluted and basic EPS set to 0 were served at 42 of 42 filers, as a 0
     has no logarithm for the ratio checks. Of 431 genuine zero EPS facts of 123 filers, none sits beside income of $1M
-    or more that its weighted shares put at $0.50 or more a share: AMZN's newest 10-K's EPS so zeroed is held."""
+    or more that its weighted shares put at $0.10 or more a share: AMZN's newest 10-K's EPS so zeroed is held."""
     eps = ("EarningsPerShareDiluted", "EarningsPerShareBasic")
 
     def edit(data: dict[str, Any]) -> None:
@@ -7847,8 +7847,9 @@ async def test_a_zero_eps_beside_its_filings_income_is_held() -> None:
 
 
 def test_a_zero_eps_is_held_only_beside_material_income_per_share() -> None:
-    """Synthetic: a zero EPS beside $5M of income over 1M weighted shares ($5 a share) is held; beside $8,000 of income
-    (a shell's genuine zero, $0.07 a share at most on 123 filers) or with no share count it is kept."""
+    """Synthetic: a zero EPS beside $5M of income over 1M weighted shares ($5 a share), or $1.2M over 10M ($0.12), is
+    held; beside $8,000 of income (a shell's genuine zero, $0.07 a share at most on 123 filers) or with no share count
+    it is kept."""
 
     def filing(income: float, shares: float | None, accession: str) -> list[FundamentalFact]:
         end = date(2025, 9, 30)
@@ -7864,7 +7865,13 @@ def test_a_zero_eps_is_held_only_beside_material_income_per_share() -> None:
         )
         return rows
 
-    for income, shares, held in ((5e6, 1e6, True), (8_000, 1e6, False), (5e6, None, False), (-5e6, 1e6, True)):
+    for income, shares, held in (
+        (5e6, 1e6, True),
+        (8_000, 1e6, False),
+        (5e6, None, False),
+        (-5e6, 1e6, True),
+        (1.2e6, 1e7, True),
+    ):
         records = filing(income, shares, "a")
         zero = next(i for i, f in enumerate(records) if f.concept == "EarningsPerShareDiluted")
         assert (zero in sec_scale._zero_eps(records)) is held

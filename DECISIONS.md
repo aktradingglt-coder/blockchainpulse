@@ -1236,8 +1236,9 @@ company's very first filing has nothing in the response to be compared with, bey
 - *Zero EPS, EPS at a filer whose shares changed unit (P1 review round 61).* A 0 has no logarithm, so the EPS ratio,
   level and split checks skipped a zero EPS, and the newest filing's diluted and basic EPS set to 0 were served at 42
   of 42 filers. Of 431 genuine zero EPS facts of 123 filers (46,041 EPS facts), none sits beside income of $1M or
-  more that its own filing's weighted shares put at $0.50 or more a share (the largest is $0.07 on $8,000 of income,
-  a shell): such a zero is held. MCD counts its weighted shares in millions in its recent filings, 10^6 from the rest
+  more that its own filing's weighted shares put at $0.10 or more a share (none at $1M or more reaches $0.10; the
+  largest at all is $0.07 on $8,000 of income, a shell; NKE's genuine quarter is $0.48): such a zero is held. A zero
+  EPS of a quarter genuinely under $0.10 a share is not judged. MCD counts its weighted shares in millions in its recent filings, 10^6 from the rest
   of its history, so the EPS ratio's whole-history level could not judge them (a level 10^5 off is no step of 10 or
   100) and both EPS x10 were served: an instance more than 10^2.5 from the whole history's level whose 8 nearest
   earlier instances agree within 10^1 on a level that far off too is judged against them (clean-data effect: ledger
