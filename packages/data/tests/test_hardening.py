@@ -8170,3 +8170,116 @@ async def test_a_treasury_column_headed_as_another_is_schema_drift(column: str, 
 
     with pytest.raises(DataQualityError, match="repeated"):
         await _replay(TreasuryAdapter, request, {0: _csv_edit(rename)})
+
+
+# --- review round 66 (P1) ---
+
+
+@pytest.mark.parametrize("header", ["5 Yr ", " 10 Yr", "1 Mo\t"])
+async def test_a_treasury_header_padded_with_space_is_read_by_its_name(header: str) -> None:
+    """Synthetic (round 66): the 5 Yr header written "5 Yr " passed the required-column check, which strips names, and
+    was then read raw: the 5Y (4.94 on 2026-10-20) was missing on every day with no warning. Rows are now read by the
+    names as checked, so the tenor is served whole."""
+    request = _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE)
+    name = header.strip()
+
+    def pad(rows: list[list[str]]) -> None:
+        rows[0][rows[0].index(name)] = header
+
+    clean = await _replay(TreasuryAdapter, request, {})
+    padded = await _replay(TreasuryAdapter, request, {0: _csv_edit(pad)})
+    tenor = treasury.COLUMNS[name]
+
+    def points(resp: DataResponse) -> list[tuple[datetime, float]]:
+        return sorted(
+            (p.ts, p.yield_pct) for p in resp.records if isinstance(p, TreasuryYieldPoint) and p.tenor == tenor
+        )
+
+    assert points(padded) == points(clean) != []
+
+
+@pytest.mark.parametrize(
+    ("renames", "why"),
+    [({"5 Yr": "5 Year", "7 Yr": "5 Yr"}, "unknown"), ({"10 Yr": "20 Yr", "20 Yr": "10 Yr"}, "order")],
+)
+async def test_a_treasury_column_renamed_or_exchanged_is_schema_drift(renames: dict[str, str], why: str) -> None:
+    """Synthetic (round 66): the 5 Yr column headed "5 Year" and the 7 Yr headed "5 Yr" served the 7Y as the 5Y (5.02
+    for 4.94) without a repeated name. A header name no Treasury file carries, or tenor columns out of the files'
+    maturity order (two headers exchanged), is schema drift."""
+    request = _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE)
+
+    def rename(rows: list[list[str]]) -> None:
+        rows[0] = [renames.get(h, h) for h in rows[0]]
+
+    with pytest.raises(DataQualityError, match=why):
+        await _replay(TreasuryAdapter, request, {0: _csv_edit(rename)})
+
+
+@pytest.mark.parametrize("unit", ["pure", "usd/shares"])
+async def test_a_zero_eps_moved_to_another_unit_is_held(unit: str) -> None:
+    """Synthetic (round 66): the newest filing's EPS set to 0 and moved to the unit `pure` was served at 42 of 42
+    filers (AAPL's diluted EPS as 0 for 8.98): the zero check read only `USD/shares`. All 431 genuine zero EPS of 123
+    filers are filed in `USD/shares`, and judged in any unit none is held. AMZN's newest 10-K so seeded is held."""
+    eps = ("EarningsPerShareDiluted", "EarningsPerShareBasic")
+
+    def edit(data: dict[str, Any]) -> None:
+        for name in eps:
+            units = data["facts"]["us-gaap"][name]["units"]
+            moved = [dict(f, val=0) for f in units["USD/shares"] if f["accn"] == NEWEST_10K]
+            units["USD/shares"] = [f for f in units["USD/shares"] if f["accn"] != NEWEST_10K]
+            units[unit] = moved
+
+    try:
+        resp = await _replay(
+            SecEdgarAdapter,
+            _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+            {0: _json_edit(edit)},
+            now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+        )
+    except (Stale, DataQualityError):
+        return
+    assert not [
+        f
+        for f in resp.records
+        if isinstance(f, FundamentalFact) and f.concept in eps and f.accession == NEWEST_10K and f.value == 0
+    ]
+
+
+@pytest.mark.parametrize("interest", [1e15, 1e-300])
+async def test_a_kraken_open_interest_far_outside_its_volume_is_held(interest: float) -> None:
+    """Synthetic (round 66): PF_XBTUSD's open interest of 1e15 contracts, or 1e-300, was served fresh. Across the 209
+    recorded perpetuals that traded, open interest runs 0.0127 to 2,814.5 times the 24h contract volume; 10^4 beyond
+    either end is held."""
+
+    def seed(t: dict[str, Any]) -> None:
+        t["openInterest"] = interest
+
+    resp = await _derivatives(seed)
+    shown = [m for m in resp.records if isinstance(m, CryptoDerivativeMetric) and m.metric == "open_interest"]
+    assert interest not in {m.value for m in shown}
+    held = [m for m in resp.quarantined if isinstance(m, CryptoDerivativeMetric) and m.metric == "open_interest"]
+    assert interest in {m.value for m in held}
+
+
+def test_kraken_open_interest_within_its_volume_band_passes() -> None:
+    """Synthetic: open interest 2,000 or 0.02 times the 24h volume (inside the recorded 0.0127 to 2,814.5) passes; a
+    ticker with no volume, or none open, is not judged."""
+    tickers = {
+        s: {"info": {"openInterest": oi, "vol24h": vol}}
+        for s, oi, vol in (("A", 2e6, 1e3), ("B", 20.0, 1e3), ("C", 1e15, 0.0), ("D", 0.0, 1e3), ("E", 3e8, 1.0))
+    }
+    assert kraken_futures._interest_off_volume(tickers, set(tickers)) == ["E"]
+
+
+async def test_sec_unit_rows_written_as_an_object_are_rejected() -> None:
+    """Synthetic (round 66): a concept's unit rows written as an object ({}) were read as no rows and the response
+    served fresh, while a units map that is not one is refused: every genuine concept's rows are a list."""
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+
+    def edit(data: dict[str, Any]) -> None:
+        data["facts"]["us-gaap"]["Revenues" if "Revenues" in data["facts"]["us-gaap"] else "Assets"]["units"][
+            "USD"
+        ] = {}
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})

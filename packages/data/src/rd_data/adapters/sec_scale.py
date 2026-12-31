@@ -1524,9 +1524,7 @@ def _zero_eps(records: list[FundamentalFact]) -> set[int]:
     genuine zero EPS of 123 filers on $1M or more of income reaches ZERO_EPS_PER_SHARE (the largest $0.092 and
     $0.097, TSLA's first quarter of 2013)."""
     zeros = [
-        i
-        for i, f in enumerate(records)
-        if f.value == 0 and f.concept in _ZERO_EPS_TERMS and f.unit == "USD/shares" and f.period_start is not None
+        i for i, f in enumerate(records) if f.value == 0 and f.concept in _ZERO_EPS_TERMS and f.period_start is not None
     ]
     if not zeros:
         return set()

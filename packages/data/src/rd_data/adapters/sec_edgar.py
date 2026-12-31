@@ -636,6 +636,11 @@ def _read_facts(
                 seen["rejected"] += not wanted or concept in wanted
                 continue
             for unit, facts in units.items():
+                if not isinstance(facts, list):
+                    # a unit's rows are a list in every genuine concept: rows written as an object were read as none
+                    # and the concept dropped without a word (round 66), unlike a units map that is not one
+                    seen["rejected"] += not wanted or concept in wanted
+                    continue
                 for fact in facts:
                     read = _read_fact(fact, cik, taxonomy, concept, unit, latest_allowed=latest_allowed)
                     if read in ("other", "foreign", "impossible") and taxonomy == "us-gaap":

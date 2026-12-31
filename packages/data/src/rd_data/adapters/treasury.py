@@ -125,8 +125,9 @@ class TreasuryAdapter(BaseAdapter):
     def _parse(self, request: DataRequest, raw: RawPayload) -> ParseResult:
         year = int(request.params["year"])
         files = [_read_file(body, expected_year=year - k) for k, body in enumerate(raw.bodies)]
-        # a column named twice in any file (the context year's included) is as wrong as one missing from the year's
-        missing_columns = files[0].missing_columns + [c for f in files[1:] for c in f.missing_columns if REPEATED in c]
+        # a column named twice, unknown or out of tenor order in any file (the context year's included) is as wrong as
+        # one missing from the year's
+        missing_columns = files[0].missing_columns + [c for f in files for c in f.header_problems]
         rejected = sum(f.rejected for f in files)
         all_points = sorted((p for f in files for p in f.points), key=lambda p: (p.ts, p.tenor))
         # A curve is read from quotes at about 15:30 New York time: a row for a session that has not reached that
@@ -168,7 +169,7 @@ class TreasuryAdapter(BaseAdapter):
                 "csv_header",
                 passed=not missing_columns,
                 blocking=True,
-                detail=f"missing or repeated column(s) {missing_columns}"
+                detail=f"missing, repeated, unknown or misordered column(s) {missing_columns}"
                 if missing_columns
                 else "expected columns present",
             ),
@@ -250,6 +251,7 @@ class _File:
     points: list[TreasuryYieldPoint] = field(default_factory=list)
     raw_dates: list[datetime] = field(default_factory=list)
     missing_columns: list[str] = field(default_factory=list)
+    header_problems: list[str] = field(default_factory=list)
     rejected: int = 0
 
 
@@ -263,17 +265,28 @@ def _params(year: int) -> dict[str, str | int]:
 def _read_file(body: bytes, *, expected_year: int) -> _File:
     reader = csv.DictReader(io.StringIO(body.decode("utf-8-sig")))
     header = [h.strip() for h in reader.fieldnames or []]
+    # rows are read by the names as checked (round 66: "5 Yr " passed the check stripped and was then read raw, so the
+    # 5Y was missing on every day with no warning)
+    reader.fieldnames = header
     if "Date" not in header:
         # Not the yield-curve CSV at all (e.g. an HTML maintenance page with HTTP 200): an outage, which the pipeline
-        # counts against the circuit breaker; a required tenor column renamed, or any column named twice, is schema
-        # drift (csv_header check); an optional tenor's column renamed drops that tenor (D-039).
+        # counts against the circuit breaker; a required tenor column missing, or any column named twice, unknown or
+        # out of tenor order, is schema drift (csv_header check).
         raise ProviderDown("us_treasury: malformed response (no CSV header with a Date column)", provider="us_treasury")
     # csv.DictReader keeps the last of two columns of one name: a tenor's column headed as its neighbour's served the
     # neighbour's yields under the tenor (round 65: 7 Yr headed "5 Yr" served 5.02 as the 5Y for 4.94); no genuine
     # file names a column twice
     repeated = sorted({h for h in header if header.count(h) > 1})
+    # a column renamed to a name no Treasury file carries (round 66: "5 Yr" as "5 Year" and "7 Yr" as "5 Yr" served the
+    # 7Y as the 5Y without a repeated name), or two exchanged (their order then breaks the files' tenor order)
+    unknown = [h for h in header if h and h != "Date" and h not in COLUMNS]
+    known = [h for h in header if h in COLUMNS]
+    misordered = known != sorted(known, key=list(COLUMNS).index)
     out = _File(
-        missing_columns=[c for c in REQUIRED_COLUMNS if c not in header] + [f"{h} {REPEATED}" for h in repeated]
+        missing_columns=[c for c in REQUIRED_COLUMNS if c not in header],
+        header_problems=[f"{h} {REPEATED}" for h in repeated]
+        + [f"{h} (unknown)" for h in unknown]
+        + (["tenor columns out of order"] if misordered else []),
     )
     rows = list(reader)
     if rows and not _complete_row(rows[-1]):

@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–65 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–66 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -238,6 +238,7 @@ its outcome.
 | Synthetic: a filing accepted at 00:57 UTC on 1 January 2025 was accepted on 31 December 2024 in New York, the year its accession number names (MCD's Form 4 0001567619-24-000427, genuinely): it agrees; a year later does not. | `test_an_acceptance_after_midnight_utc_on_new_years_day_is_in_the_year_before` (`test_hardening.py`) |
 | Synthetic (round 65): the newest filing's EPS set to 0 with its weighted share counts also set to 0, or removed, was served at 10 of 10 filers (AAPL's diluted EPS as 0 for 8.98): the zero check read only its own filing's count. The count is then the latest earlier filing's, else the cover page's: on those, no genuine zero EPS of 123 filers beside $1M or more of income reaches $0.10 a share (the largest $0.092 and $0.097). AMZN's newest 10-K so seeded is held. | `test_a_zero_eps_beside_zeroed_or_removed_share_counts_is_held` (`test_hardening.py`) |
 | Synthetic (round 65): 40% of the current-column facts of the newest filing set to 0 (the first in concept order) were served fresh at AAPL, AMZN and MSFT (74 of AAPL's 82 zeros) while the bound was half: of 6,379 genuine filings of 123 filers with 50 or more current-column facts the largest share of zeros is 0.289, so the bound is 0.35. | `test_a_newest_filing_two_fifths_zeros_is_held` (`test_hardening.py`) |
+| Synthetic (round 66): the newest filing's EPS set to 0 and moved to the unit `pure` was served at 42 of 42 filers (AAPL's diluted EPS as 0 for 8.98): the zero check read only `USD/shares`. All 431 genuine zero EPS of 123 filers are filed in `USD/shares`, and judged in any unit none is held. AMZN's newest 10-K so seeded is held. | `test_a_zero_eps_moved_to_another_unit_is_held` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -293,6 +294,8 @@ its outcome.
 | Synthetic (round 63): a curve made up for Columbus Day 2026 (each tenor midway between 10/09 and 10/13), when the exchanges open but the bond market closes. It was served fresh and cleared the gap warning. Treasury publishes no curve on Columbus Day or Veterans Day (the recorded file has no 10/12 row): such a row is held, and the clean file no longer reports that day as a gap. | `test_a_treasury_curve_on_a_bond_market_holiday_is_held` (`test_hardening.py`) |
 | Columbus Day is the second Monday of October; Veterans Day is 11 November, observed on the Monday when it falls on a Sunday and closing nothing on a Saturday. Good Friday and Labor Day are left to the exchange calendar. | `test_bond_market_holidays_are_columbus_and_veterans_day` (`test_hardening.py`) |
 | Synthetic (round 65): the 7 Yr column headed "5 Yr" served the 7Y yields as the 5Y (5.02 for 4.94 on 2026-10-20) and no 7Y at all, with no check failing: csv.DictReader keeps the last of two columns of one name, and only the required columns' presence was checked. No genuine file names a column twice. | `test_a_treasury_column_headed_as_another_is_schema_drift` (`test_hardening.py`) |
+| Synthetic (round 66): the 5 Yr header written "5 Yr " passed the required-column check, which strips names, and was then read raw: the 5Y (4.94 on 2026-10-20) was missing on every day with no warning. Rows are now read by the names as checked, so the tenor is served whole. | `test_a_treasury_header_padded_with_space_is_read_by_its_name` (`test_hardening.py`) |
+| Synthetic (round 66): the 5 Yr column headed "5 Year" and the 7 Yr headed "5 Yr" served the 7Y as the 5Y (5.02 for 4.94) without a repeated name. A header name no Treasury file carries, or tenor columns out of the files' maturity order (two headers exchanged), is schema drift. | `test_a_treasury_column_renamed_or_exchanged_is_schema_drift` (`test_hardening.py`) |
 
 ### Kraken Futures (bars and derivatives)
 
@@ -329,6 +332,7 @@ its outcome.
 | Synthetic (round 63): one instrument nobody asked for given a contractValueTradePrecision of 3e9 (recorded: -3 to 4). CCXT expands a precision digit by digit while loading markets, before any check of ours: MemoryError after 69 s escaped fetch untyped. A precision past 18 is malformed before CCXT parses it: a typed outage. | `test_a_kraken_precision_past_its_bounds_is_a_typed_outage` (`test_hardening.py`) |
 | Synthetic (rounds 63, 64): PF_XBTUSD's mark given as the string "1e99999999": CCXT raised 10 to its exponent while parsing funding, 430 s of CPU that blocked every other fetch on the event loop; written with an exponent's leading zeros, underscores or a space it passed a pattern for the plain form (round 64: 14 to 71 s). Recorded numeric strings are plain decimals of at most 17 characters: any string that reads as a number in another form, or with more than 40 digits on a side of its point, is malformed. | `test_a_kraken_number_written_past_its_bounds_is_a_typed_outage` (`test_hardening.py`) |
 | The bounds leave every recorded number as it is: a timestamp in ms, a precision of -3, a price as a string. | `test_kraken_numbers_within_their_bounds_pass` (`test_hardening.py`) |
+| Synthetic (round 66): PF_XBTUSD's open interest of 1e15 contracts, or 1e-300, was served fresh. Across the 209 recorded perpetuals that traded, open interest runs 0.0127 to 2,814.5 times the 24h contract volume; 10^4 beyond either end is held. | `test_a_kraken_open_interest_far_outside_its_volume_is_held` (`test_hardening.py`) |
 
 ### EIA weekly inventories
 
@@ -428,6 +432,7 @@ its outcome.
 | (no docstring) market open state per calendar. | `test_market_open_state_per_calendar` (`test_freshness.py`) |
 | (no docstring) malformed json non finite constants and bad utf8 are refused. | `test_malformed_json_non_finite_constants_and_bad_utf8_are_refused` (`test_jsonio.py`) |
 
+| Synthetic (round 66): a concept's unit rows written as an object ({}) were read as no rows and the response served fresh, while a units map that is not one is refused: every genuine concept's rows are a list. | `test_sec_unit_rows_written_as_an_object_are_rejected` (`test_hardening.py`) |
 
 ## Stated limits
 
@@ -513,7 +518,7 @@ These tests assert a warning, not a hold.
 - Net income and its EPS slipped a decimal together where the filing tags no identity closing on net income (COST: no pre-tax income line); rows above that hold them assume one (round 61).
 - A newest filing re-dated more than 8 days ahead: its facts are left out (point_in_time) and the figures before it keep their own freshness, as a filing dated ahead is not yet a filing (round 60).
 - A filings list with no 10-Q or 10-K on its recent page (a foreign filer's 6-Ks and 20-Fs) with its document column shifted: no other form's document carries a rule its row can be checked by (round 58).
-- A zero EPS whose filing's net income and income to common for the period are removed too: other income lines sit at up to $2.66 a share beside genuine zero EPS (D-039, round 65).
+- A zero EPS whose filing's net income and income to common for the period are removed or zeroed too: other income lines sit at up to $2.66 a share beside genuine zero EPS (D-039, round 65).
 - A filing with under 0.35 of its current column set to 0 (genuine filings reach 0.289; D-039, round 65).
 
 ### CFTC
@@ -531,10 +536,10 @@ These tests assert a warning, not a hold.
 - A whole-curve shift under 1.5 points held over several days (flagged as a large move).
 - The newest days relabelled a business day or more later (the empty day is a calendar-gap warning).
 - One tenor shifted under 1.5 points from some day on (flagged as a large move from 0.5).
-- An optional tenor's column renamed to a name the file does not carry drops that tenor (D-039, round 65).
+- A column's values moved under a close neighbour's name with that neighbour's column removed, every header name known and in order (D-039, round 66).
 
 ### Kraken
-- Open interest scale slips, and an open interest of 0.
+- Open interest scale slips within 10^4 of its genuine range against 24h volume, and an open interest of 0.
 - Funding scaled or sign-reversed with its relative figure; 24h volume scaled with its quote volume.
 - The newest close slipped alone within the spike bounds, whole-window scale slips, shifts under ×2.5.
 - Volume slips, zero volumes and flat candles; two to four closes frozen in a row (round 62).
@@ -632,3 +637,4 @@ These tests assert a warning, not a hold.
 | (no docstring) dumps uses the callers default and refuses without one. | `test_dumps_uses_the_callers_default_and_refuses_without_one` (`test_jsonio.py`) |
 | Round 37: the larger-side search walked every subset of a system's terms before skipping all but those whose held side has at most MAX_GROUP_IN_LARGE_SYSTEM terms, so one large system of a real filer ran for hours. A system with more terms than any such split allows is now left at once; no record or relation is read. | `test_the_larger_side_search_stays_bounded_in_a_large_relation_system` (`test_hardening.py`) |
 | Synthetic: a zero EPS beside $5M of income with no weighted share count in its filing is judged on the latest earlier filing's count (1M: $5 a share, held; 1B: $0.005, kept), else on its own cover page's shares. | `test_a_zero_eps_with_no_share_count_of_its_own_is_judged_on_an_earlier_one` (`test_hardening.py`) |
+| Synthetic: open interest 2,000 or 0.02 times the 24h volume (inside the recorded 0.0127 to 2,814.5) passes; a ticker with no volume, or none open, is not judged. | `test_kraken_open_interest_within_its_volume_band_passes` (`test_hardening.py`) |

@@ -490,12 +490,14 @@ class KrakenFuturesAdapter(BaseAdapter):
         )
         funding_off = _funding_off(parsed["tickers"], metrics)
         volume_off = _volume_inconsistent(parsed["tickers"], set(parsed["funding"]))
+        interest_off = _interest_off_volume(parsed["tickers"], set(parsed["funding"]))
         quarantine_idx = sorted(
             out_of_range
             | {i for i, m in enumerate(metrics) if m.symbol in stale_symbols}
             | {i for i, m in enumerate(metrics) if m.symbol in diverged and m.metric in _MARK_DERIVED}
             | {i for i, m in enumerate(metrics) if m.symbol in index_off}
             | {i for i, m in enumerate(metrics) if m.symbol in volume_off and m.metric == "volume_24h"}
+            | {i for i, m in enumerate(metrics) if m.symbol in interest_off and m.metric == "open_interest"}
             | {i for i, m in enumerate(metrics) if m.symbol in funding_off and m.metric == "funding_rate"}
         )
         usable = [m for i, m in enumerate(metrics) if i not in set(quarantine_idx)]
@@ -521,6 +523,11 @@ class KrakenFuturesAdapter(BaseAdapter):
             ),
             _warning(funding_off, "funding rate disagrees with the ticker's relative funding, quarantined", "funding"),
             _warning(volume_off, "24h volume x 24h VWAP differs from the quote volume, quarantined", "volume_vs_quote"),
+            _warning(
+                interest_off,
+                "open interest far outside its range against 24h volume, quarantined",
+                "interest_vs_volume",
+            ),
             _warning(missing, "requested but not returned by the exchange", "missing_symbols"),
         )
         quality = with_schema_rejections(
@@ -588,6 +595,24 @@ _MARK_DERIVED = frozenset({"mark_price", "index_price", "funding_rate"})
 #: quote unit, so its quote volume is its contract volume (both to float precision on every PF_ and PI_ ticker of the
 #: recording). Allowed relative gap before the contract volume is taken to be mis-scaled.
 VOLUME_QUOTE_TOLERANCE = 1e-6
+
+
+#: Open interest over the 24h contract volume of a perpetual that traded: 0.013 to 2,814 across the 205 recorded PF_
+#: perpetuals that traded (D-033); a ratio 10^4 beyond either end is no market's (round 66: PF_XBTUSD's open interest
+#: of 1e15 contracts, or 1e-300, was served fresh). Within the band a slipped open interest is not told (D-039).
+INTEREST_VOLUME_RANGE = (0.013e-4, 2814e4)
+
+
+def _interest_off_volume(tickers: Mapping[str, Any], symbols: set[str]) -> list[str]:
+    """Perpetuals that traded whose open interest sits outside INTEREST_VOLUME_RANGE of their 24h contract volume."""
+    low, high = INTEREST_VOLUME_RANGE
+    out = []
+    for symbol in sorted(symbols):
+        info = tickers[symbol]["info"]
+        interest, volume = as_float(info.get("openInterest")), as_float(info.get("vol24h"))
+        if interest and volume and interest > 0 and volume > 0 and not low <= interest / volume <= high:
+            out.append(symbol)
+    return out
 
 
 def _volume_inconsistent(tickers: Mapping[str, Any], symbols: set[str]) -> list[str]:

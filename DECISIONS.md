@@ -265,8 +265,9 @@ terms allow display but forbid derived data, which the three-tag model could not
   interest, volume and last trade are another contract's in the same response (only untraded expiring futures
   share them on the recording; round 44: a single-contract pair's every price x0.1 or x1.5, and PF_JTOUSD's ticker
   under PF_RENDERUSD's name, were served). Open interest has
-  no such anchor: its ratio to the 24h contract volume ranges from 0.013 to 2,814 across the 205 recorded PF_ perpetuals
-  that traded (209 perpetual tickers traded in all) (to the 24h quote volume, from 5e-6 to 3.6e7), so a slipped open interest is not detected.
+  no close anchor: its ratio to the 24h contract volume ranges from 0.013 to 2,814 across the 205 recorded PF_ perpetuals
+  that traded (209 perpetual tickers traded in all) (to the 24h quote volume, from 5e-6 to 3.6e7), so a slipped open
+  interest is not detected within 10^4 of that range; beyond it the open interest is held (round 66).
 - Bars (every source): a high more than 3× the bar's larger of open and close, or a low under a third of the smaller,
   is a bad print even when every bar shares it (a column keyed in the wrong unit, which the field's own series cannot
   show): the recorded Kraken bars' widest wicks are +3.0% and −4.5%; a genuine flash-crash wick beyond 3× would be
@@ -1282,6 +1283,15 @@ company's very first filing has nothing in the response to be compared with, bey
   7 Yr column is headed "5 Yr" served the 7Y yields as the 5Y (5.02 for 4.94) and no 7Y, as csv.DictReader keeps
   the last of two columns of one name: a column named twice in any file now fails `csv_header` (no genuine file
   repeats a name).
+- *Treasury headers by name; zero EPS in any unit; Kraken open interest's far band (P1 review round 66).* A header
+  padded with a space ("5 Yr ") passed the required-column check, which strips names, and was read raw: the tenor
+  was missing on every day with no warning. Rows are now read by the stripped names; a name no Treasury file
+  carries, or tenor columns out of maturity order, fails `csv_header` (round 66: "5 Yr" as "5 Year" with "7 Yr" as
+  "5 Yr" served the 7Y as the 5Y, 5.02 for 4.94). The zero-EPS check read only `USD/shares`, so EPS set to 0 and
+  moved to `pure` was served at 42 of 42 filers; it now reads any unit (all 431 genuine zero EPS of 123 filers are in
+  `USD/shares`, and none is held in any unit). A Kraken open interest 10^4 beyond its recorded range against 24h
+  volume (0.0127 to 2,814.5 on 209 traded perpetuals) is held. A company-facts unit whose rows are an object, not a
+  list, is a rejected row, as a units map that is not one already was.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1398,7 +1408,8 @@ are on 45 filers' company facts to 2026-12-29.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD tags its shares in millions).
 - A share count relabelled to the unit `pure`, its value kept (round 63): 17 genuine share-count facts of 123 filers
   are filed in `pure`, so the unit alone does not mark a slip; the value served is the filed count.
-- A zero EPS whose filing's net income and income to common for the period are also removed (round 65): no income
+- A zero EPS whose filing's net income and income to common for the period are also removed, or set to 0 (rounds 65
+  and 66; the zeroed income lines are themselves held): no income
   remains to judge it by, and the filing's other income lines are no anchor, as genuine zero EPS of 123 filers sit
   beside profit including noncontrolling interests of $0.30 a share, pre-tax income of $0.56 and comprehensive
   income of $2.66 (8 of 419 genuine zero EPS have no net income or income to common beside them at all).
@@ -1625,11 +1636,12 @@ are on 45 filers' company facts to 2026-12-29.
 - A whole file keyed in another unit (÷10, ×2): no anchor in the file, and the host could not be reached to fetch the
   previous year or calibrate further. The bills ×10 at low rates sit inside the 1.0-point band.
 - Tenor values or headers swapped between tenors whose yields lie close together: of the 2,613 adjacent tenor pairs on
-  the 201 recorded days, 18.1% are within 0.01 of each other and 27.6% within 0.02, and some are equal. A header
-  that names a column as another's (the name then appears twice) is refused (round 65); an optional tenor's column
-  renamed to a name the file does not carry (its 20 Yr as "20 Year") drops that tenor on every day with no warning,
-  as the file's own names are not uniform (the recorded 2026 header carries "1.5 Month" beside "1 Mo" and "4 Mo")
-  and a new genuine column must not refuse the file; the required tenors' columns are checked by name. One tenor frozen for days, or a copy with one
+  the 201 recorded days, 18.1% are within 0.01 of each other and 27.6% within 0.02, and some are equal. Headers are
+  judged by name (rounds 65 and 66): a name repeated, a name no Treasury file carries, or tenor columns out of the
+  files' maturity order (two headers exchanged) is refused, and padding around a name is read through. What remains
+  is a column's values moved under a neighbour's name with no header left wrong (the neighbour's own column removed
+  with its values, every name known and in order): the 7Y's values as the 5Y, a close tenor, as above; the removed
+  tenor is missing on every day, as a tenor not yet published is in an older year's file. One tenor frozen for days, or a copy with one
   tenor nudged: a genuine quiet day (2026-02-03) moved only two tenors, by 0.01.
 - A whole-curve shift under 1.5 points held over several days is flagged as a large move, not held (the largest
   recorded daily move of any tenor is 0.16 point, but policy moves of 0.5 happen in a day). So is one tenor shifted
@@ -1658,8 +1670,10 @@ are on 45 filers' company facts to 2026-12-29.
   MAX_GAP_FRACTION of the expected periods are missing; a hole at the start of a window asked from a date is refused.
 
 *Kraken Futures.*
-- Open interest scale slips: open interest to 24h contract volume ranges from 0.013 to 2,814 across the 205
-  recorded PF_ perpetuals that traded (to quote volume, from 5e-6 to 3.6e7), so nothing anchors it.
+- Open interest scale slips within 10^4 of its genuine range: open interest to 24h contract volume runs from 0.0127
+  to 2,814.5 across the 209 recorded perpetuals that traded (to quote volume, from 5e-6 to 3.6e7), so a slip within
+  that band has no anchor; beyond 10^4 of either end it is held (round 66: 1e15 contracts and 1e-300 were served).
+  An open interest of 0 is genuine (8 recorded tickers).
 - Funding scaled with its relative figure, or 24h volume scaled with its quote volume: the two figures that would
   disagree move together.
 - The newest close slipped alone within the spike bounds (no later candle breaks the open = previous close chain),
