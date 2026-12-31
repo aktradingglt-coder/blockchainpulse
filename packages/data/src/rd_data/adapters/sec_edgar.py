@@ -219,8 +219,8 @@ class SecEdgarAdapter(BaseAdapter):
             try:
                 form, accession, primary = (
                     _text(recent["form"][i]),
-                    _text(recent["accessionNumber"][i]),
-                    _text(recent["primaryDocument"][i], empty=True) or None,
+                    _accession(recent["accessionNumber"][i]),
+                    _document(_text(recent["primaryDocument"][i], empty=True)) or None,
                 )
                 if wanted and form.upper() not in wanted:
                     continue
@@ -520,6 +520,19 @@ def _parse_accepted(text: str) -> datetime | None:
     return ensure_utc(datetime.fromisoformat(text.replace("Z", "+00:00")))
 
 
+#: A primary document's name inside its filing's folder: a file, or a rendering's folder and file (xslF345X03/x.xml),
+#: as all 29,011 genuine rows of 16 filers name it (round 55: "https://evil.example/x.htm" was served inside the
+#: filing's link).
+_DOCUMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)?")
+
+
+def _document(value: str) -> str:
+    """A primary document name, or "" for none; anything that is no file name in the filing's folder is refused."""
+    if value and not _DOCUMENT.fullmatch(value):
+        raise ValueError(f"primary document {value!r} is not a file of the filing")
+    return value
+
+
 def _filing_url(cik: str, accession: str, primary: str | None) -> str:
     folder = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession.replace('-', '')}"
     return f"{folder}/{primary}" if primary else f"{folder}/{accession}-index.htm"
@@ -579,11 +592,17 @@ def _read_fact(
         return "rejected"
 
 
+#: An EDGAR accession number: the filer agent's CIK, the year and a sequence, as every one of 2,622,988 genuine facts
+#: of 123 filers and 28,010 filings-list rows of 15 carries (round 55: "not-an-accession" was served, and filing URLs
+#: built on it).
+_ACCESSION = re.compile(r"\d{10}-\d{2}-\d{6}")
+
+
 def _accession(value: object) -> str:
-    """A fact's accession number, a non-empty string on every genuine fact (round 39: null and 5 were read as the
-    accessions "None" and "5", outside their filing)."""
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"accession {value!r} is not a non-empty string")
+    """A fact's or filing's accession number, in EDGAR's form on every genuine one (round 39: null and 5 were read as
+    the accessions "None" and "5", outside their filing)."""
+    if not isinstance(value, str) or not _ACCESSION.fullmatch(value):
+        raise ValueError(f"accession {value!r} is not an EDGAR accession number")
     return value
 
 
@@ -621,12 +640,17 @@ def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, repor
     report's period ending at least MIN_FILING_LAG before its filing date, an event or ownership report's on or before
     it (round 36: a 10-Q reporting on a date five months after it was filed was served), and any other form's within
     REPORT_AFTER_FILING after it (a proxy statement reports on its meeting date, up to 57 days later on those
-    recorded). Of the 1,001 recorded rows and the 28,010 rows of 15 filers' lists, none fails."""
+    recorded). An original 10-Q or 10-K also reports on a period ending at most MAX_FILING_LAG before it, as its
+    company facts must (round 55: the newest 10-Q's report date moved back 730 days, or the 10-K's 366, was served on
+    15 of 15 lists; the longest genuine lags are 42 and 60 days). Of the 1,001 recorded rows and the 28,010 rows of 15
+    filers' lists, none fails."""
     if accepted is not None and not filed - ACCEPTANCE_BEFORE_FILING <= accepted.date() <= latest:
         return False
     if report is None:
         return True
     base = form.removesuffix("/A")
+    if form in MAX_FILING_LAG and report < filed - MAX_FILING_LAG[form]:
+        return False  # round 55: a 10-Q's report date moved back two years was served
     if base in _PERIODIC_FORMS:
         return report <= filed - MIN_FILING_LAG
     if base in _EVENT_FORMS:

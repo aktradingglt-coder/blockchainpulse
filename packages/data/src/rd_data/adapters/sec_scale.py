@@ -762,6 +762,14 @@ PART_BOUNDS: dict[str, tuple[str, ...]] = {
     "CostsAndExpenses": ("CostOfRevenue", "CostOfGoodsAndServicesSold"),
 }
 PART_BOUND = 2.0
+#: Totals no genuine part ever exceeds: on 123 genuine filers every part of assets, of liabilities and equity, of
+#: current assets and of current liabilities is at most 1.000 of its total (a shell whose only asset is cash; PP&E
+#: reaches 0.992, AFS securities 0.979, goodwill 0.795), where parts of liabilities reach 467 times it and cost of
+#: revenue 1.059 of costs and expenses. A part over TIGHT_PART_BOUND times one of these (1% for rounding) is a slip
+#: (round 55: an asset part x10 landing between 1 and 2 times total assets was served at 25 of 39 filers, MSFT's
+#: goodwill 1,196B for 120B; at 1.1 BA's goodwill at 1.041 times its assets was still served).
+TIGHT_PART_BOUND = 1.01
+_TIGHT_TOTALS = frozenset({"Assets", "LiabilitiesAndStockholdersEquity", "AssetsCurrent", "LiabilitiesCurrent"})
 #: Totals that equal each other in every balance sheet: a slip in one held by a part bound is the other's too.
 _TWIN_TOTALS = ("Assets", "LiabilitiesAndStockholdersEquity")
 #: Instances needed to know a filer's usual level.
@@ -973,7 +981,7 @@ def _scale_errors(
     held |= _split_filings(records)
     held |= _unit_slips(records) | unit_class_slips(records)
     held |= _disguised_cells(records) | sibling_slips(records)
-    held |= _whole_filings(records, transitions)
+    held |= _whole_filings(records, transitions) | _mixed_forms(records)
     held |= _relabelled_periods(records)
     held |= _unpaired_lengths(records)
     held |= _statement_shifts(records, neighbours, held)
@@ -1781,6 +1789,18 @@ def _forms_off_year_end(records: list[FundamentalFact], transitions: frozenset[d
     old year end, the company having moved its fiscal year, is not judged."""
     bad = _off_year_end(records, transitions)
     return {i for i, f in enumerate(records) if f.accession in bad}
+
+
+def _mixed_forms(records: list[FundamentalFact]) -> set[int]:
+    """Every fact of a filing whose facts name more than one form: a filing has one form, and none of 16,596 genuine
+    accessions of 123 filers carries two (round 55: AAPL's 10-K headline lines relabelled 10-Q were served as a
+    10-Q's, and KO's 10-Q half relabelled 10-K served 316 facts as a 10-K's). Which form is true is not known, so the
+    whole filing is held."""
+    forms: dict[str, set[str]] = defaultdict(set)
+    for f in records:
+        forms[f.accession].add(f.form)
+    mixed = {acc for acc, names in forms.items() if len(names) > 1}
+    return {i for i, f in enumerate(records) if f.accession in mixed}
 
 
 def _off_year_end(records: list[FundamentalFact], transitions: frozenset[date]) -> set[str]:
@@ -4102,8 +4122,9 @@ def _all_off_by(neighbours: _Neighbours, records: list[FundamentalFact], group: 
 
 
 def _part_bound_errors(records: list[FundamentalFact], held: set[int], neighbours: _Neighbours) -> set[int]:
-    """A never-negative part more than PART_BOUND times its never-negative total (PART_BOUNDS) in one filing and
-    period: one of the two slipped (a total a decimal off with its twin, assets = liabilities and equity, still equal).
+    """A never-negative part more than PART_BOUND (TIGHT_PART_BOUND for _TIGHT_TOTALS) times its never-negative total
+    (PART_BOUNDS) in one filing and period: one of the two slipped (a total a decimal off with its twin, assets =
+    liabilities and equity, still equal).
     The one history clearly blames is held, else both; a held total takes the twin it equals with it."""
     index: dict[tuple[str, date | None, date], dict[str, int]] = {}
     for i, f in enumerate(records):
@@ -4115,9 +4136,10 @@ def _part_bound_errors(records: list[FundamentalFact], held: set[int], neighbour
             t = terms.get(total)
             if t is None or t in held or records[t].value <= 0:
                 continue
+            bound = TIGHT_PART_BOUND if total in _TIGHT_TOTALS else PART_BOUND
             for part in parts:
                 q = terms.get(part)
-                if q is None or q in held or records[q].value <= PART_BOUND * records[t].value:
+                if q is None or q in held or records[q].value <= bound * records[t].value:
                     continue
                 blamed = _ratio_blame(neighbours, records, [t, q])
                 out |= blamed

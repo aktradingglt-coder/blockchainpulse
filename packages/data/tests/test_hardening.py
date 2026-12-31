@@ -7331,3 +7331,111 @@ def test_a_lone_current_cell_keyed_ten_times_under_a_tag_never_used_is_held(line
     moved = {i for i, r in enumerate(records) if r.concept == new_tag}
     assert (held >= moved) == (factor != 1.0)
     assert held <= moved
+
+
+# --- review round 55 (P1) ---
+
+
+@pytest.mark.parametrize("factor", [1.0, 10.0])
+@pytest.mark.parametrize("part", ["Goodwill", "PropertyPlantAndEquipmentNet"])
+def test_an_asset_part_keyed_ten_times_to_above_total_assets_is_held(part: str, factor: float) -> None:
+    """Synthetic: seven 10-Ks report total assets and one asset part (15% of them), each with last year's figures;
+    the newest keys the part x10, to 1.5 times its total assets (round 55: such a part was served at 25 of 39 filers,
+    MSFT's goodwill 1,196B for 120B beside assets of 779B, as only a part over twice its total was held). No asset
+    part of 123 genuine filers exceeds total assets. At x1 nothing is held."""
+    assets = {y: 100e9 * 1.04 ** (y - 2018) for y in range(2018, 2026)}  # synthetic
+    records: list[FundamentalFact] = []
+    for year in range(2019, 2026):
+        cells = [("Assets", -y, assets[y]) for y in (year - 1, year)]
+        cells += [(part, -y, 0.15 * assets[y] * (factor if (year, y) == (2025, 2025) else 1)) for y in (year - 1, year)]
+        records += _filing(cells, accession=f"k{year}", filed=date(year + 1, 2, 1))
+    held, _ = sec_scale.scale_errors(records)
+    seeded = {
+        i for i, r in enumerate(records) if r.accession == "k2025" and r.concept == part and r.period_end.year == 2025
+    }
+    assert (seeded <= held) == (factor != 1.0)
+    assert not any(records[i].concept == "Assets" for i in held)
+    assert held <= seeded
+
+
+def _report_moved_back(days: int, form: str) -> Mutator:
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        i = recent["form"].index(form)
+        recent["reportDate"][i] = (date.fromisoformat(recent["reportDate"][i]) - timedelta(days=days)).isoformat()
+
+    return _json_edit(edit)
+
+
+@pytest.mark.parametrize(("form", "days"), [("10-Q", 730), ("10-K", 366)])
+async def test_a_periodic_filing_reporting_on_a_period_years_before_it_is_refused(form: str, days: int) -> None:
+    """Synthetic: AAPL's newest 10-Q given a report date two years earlier, or its newest 10-K one year earlier: each
+    was served (round 55: on 15 of 15 lists, CAT's 10-Q of 2026-11-04 reporting on 2024-09-30). An original 10-Q or
+    10-K reports on a period ending at most 200 or 150 days before it, as its company facts must; the longest genuine
+    lags of 29,011 rows are 42 and 60 days."""
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _report_moved_back(days, form)})
+
+
+def test_a_filing_whose_facts_name_two_forms_is_held_whole() -> None:
+    """Synthetic: the newest 10-K's headline lines relabelled 10-Q, the rest left a 10-K's (round 55: AAPL's FY2026
+    diluted EPS of 8.98 and 8 other headline facts were served as a 10-Q's; KO's 10-Q half relabelled served 316
+    facts as a 10-K's). None of 16,596 genuine accessions of 123 filers carries two forms, and which is true is not
+    known, so every fact of the filing is held; a filing of one form is not."""
+
+    def rows(year: int, scale: float) -> list[tuple[str, int, float]]:  # synthetic figures
+        return [
+            ("Revenues", year, 90e9 * scale),
+            ("NetIncomeLoss", year, 20e9 * scale),
+            ("Assets", -year, 300e9 * scale),
+        ]
+
+    earlier = _filing(rows(2024, 0.9), accession="k2024", filed=date(2025, 2, 1))
+    newest = _filing(rows(2025, 1.0), accession="k2025", filed=date(2026, 2, 1))
+    assert not sec_scale.scale_errors([*earlier, *newest])[0]
+    object.__setattr__(newest[0], "form", "10-Q")
+    records = [*earlier, *newest]
+    held, _ = sec_scale.scale_errors(records)
+    assert held == {i for i, r in enumerate(records) if r.accession == "k2025"}
+
+
+def _accession_replaced(kind: str, value: str) -> Mutator:
+    def edit(data: Any) -> None:
+        if kind == "filings":
+            data["filings"]["recent"]["accessionNumber"][0] = value
+            return
+        for concepts in data["facts"].values():
+            for body in concepts.values():
+                for facts in body["units"].values():
+                    for f in facts:
+                        if f["accn"] == NEWEST_10Q:
+                            f["accn"] = value
+
+    return _json_edit(edit)
+
+
+@pytest.mark.parametrize("value", ["not-an-accession", "0001018724-26-00002X", "1018724-26-000026"])
+@pytest.mark.parametrize("kind", ["facts", "filings"])
+async def test_a_malformed_accession_is_refused(kind: str, value: str) -> None:
+    """Synthetic: the newest filing's accession number given another shape, in company facts (AMZN's newest 10-Q) or
+    the filings list (AAPL's newest row): served, and filing links built on it (round 55: KO served 633 facts under
+    "not-an-accession"). Every one of 2,622,988 genuine facts of 123 filers and 28,010 filings-list rows of 15 is
+    ten digits, two and six."""
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS if kind == "filings" else RequestKind.COMPANY_FACTS)
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _accession_replaced(kind, value)})
+
+
+@pytest.mark.parametrize("document", ["https://evil.example/x.htm", "../../other/x.htm", "a b.htm"])
+async def test_a_primary_document_that_is_no_file_of_its_filing_is_refused(document: str) -> None:
+    """Synthetic: AAPL's newest row's primary document given as another site's address, a path out of its folder, or
+    a name with a space: it was placed in the filing's link (round 55, minor). Every genuine primary document of
+    29,011 rows names a file, or a rendering's folder and file, in the filing's folder."""
+
+    def edit(data: Any) -> None:
+        data["filings"]["recent"]["primaryDocument"][0] = document
+
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})

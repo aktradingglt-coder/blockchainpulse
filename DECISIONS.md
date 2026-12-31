@@ -610,7 +610,13 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
    59% of clean inventory and 41% of payables sit below 0.2 of their totals), and rule 11a judges those. History blames one, else both are held; a held total takes the
    twin it equals (assets, liabilities and equity) with it, as no identity sees two totals slipped together where
    neither has parts tagged that close. Whichever check holds one twin, the other, equal to it and more than 10^0.5
-   from its own history, is held too.
+   from its own history, is held too. Round 55: an asset part x10 landing between 1 and 2 times total assets was
+   served at 25 of 39 filers (MSFT's goodwill 1,196B for 120B beside assets of 779B). No genuine part of total
+   assets, of liabilities and equity, of current assets or of current liabilities exceeds its total on 123 filers
+   (a shell whose only asset is cash reaches 1.000; PP&E 0.992, securities 0.979, goodwill 0.795), so a part of one
+   of these totals over 1.01 times it is held (at 1.1 BA's goodwill x10, 1.041 times its assets, was still served);
+   the other totals keep the bound of 2 (cost of revenue reaches 1.059 of costs and expenses). The 45 calibration
+   filers hold 1,478 -> 1,478 facts.
 7. *Impossible size.* A currency fact is held when it exceeds a multiple of the company's total assets. Total assets
    is the median of the 4 nearest period ends, from other filings, held facts left out. The multiples were measured on
    the 15 filers below with the bound itself switched off:
@@ -872,6 +878,10 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     its 10-Qs and 10-Ks or more (round 51: one stray cover fact under form 10-KT switched the check off and the
     relabelled filing was served whole at 13 of 13 filers; the 3 genuine transition reports of 123 filers carry 0.76
     to 2.5 times their filer's median).
+    Round 55: part of a filing relabelled to the other form was served under it (AAPL's 10-K headline lines as a
+    10-Q's, FY2026 diluted EPS of 8.98 among them; KO's 10-Q half relabelled, 316 facts as a 10-K's). A filing has one
+    form, and none of 16,596 genuine accessions of 123 filers carries two; which is true is not known, so a filing
+    whose facts name two forms is held whole.
 11w. *Balance-sheet totals keyed by a power of ten across their whole history* (round 51). Total assets and total
     liabilities and equity x10 in every filing agree with each other and with their own history, and the identity
     liabilities and equity = liabilities + equity, broken in every filing, read as the filer's convention (served
@@ -950,7 +960,9 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     /10 each served). Of 3,059 genuine filings of 45 filers, one pair shares day, form and period (CVX's 10-Q and
     10-Q/A of 2022-05-04, equal on all 141 lines) and none is held. A fact's accession and form must be non-empty
     strings, as on all 1.38 million genuine facts (an accession of null or 5 made a filing of its own; a null form
-    was dropped unreported).
+    was dropped unreported), and since round 55 an accession is EDGAR's ten digits, two and six, as on all 2,622,988
+    genuine facts of 123 filers and 28,010 filings-list rows of 15 ("not-an-accession" was served, 633 facts at KO,
+    with filing links built on it); a fact or row with any other is refused as malformed.
 11e. *Periods relabelled* (round 36). A 10-Q currency flow whose period is neither a quarter (80–100 days), a
     trailing year nor a year to date (from a fiscal-year start the filer's 10-Ks show, or one or two years on) is held
     when it is not, within 1%, a longer period of the filer ending that day less that period's earlier part (KO's
@@ -1123,7 +1135,9 @@ company's very first filing has nothing in the response to be compared with, bey
   Eastern on the next business day, and 1,014 of 28,010 genuine rows were accepted 21:00 to 24:00 UTC the day before
   their date, so a list or company facts fetched that evening was refused whole as dated in the future; a response
   is now dated no later than today), or accepted after retrieval, or with a report date more than 400 days after
-  it, fails the schema (round 35: acceptance in 2031; none of the 1,001 recorded rows fails). A company fact valued true, or past a
+  it, or an original 10-Q or 10-K with a report date more than 200 or 150 days before it, as its company facts are
+  bounded (round 55: the newest 10-Q's report date moved back two years was served on 15 of 15 lists; the longest
+  genuine lags of 29,011 rows are 42 and 60 days), fails the schema (round 35: acceptance in 2031; none of the 1,001 recorded rows fails). A company fact valued true, or past a
   float's range, fails the schema instead of being served as 1.0 or escaping as an overflow. Not detected: a filing
   date moved within those bounds; the filings index carries the true date and is not yet cross-checked against
   company facts.
@@ -1145,7 +1159,10 @@ company's very first filing has nothing in the response to be compared with, bey
   10-Q/A, 8-K as an 8-K/A and Form 4 as a 4/A; KO's 10-Q/A as a 10-Q; COST's 8-K/A as an 8-K). An original is never
   described "/A" (none of 28,482 genuine rows), an amendment is never described by its original's bare name ("10-K",
   "FORM 4": 7,026 originals are, no amendment of 529), and every one of 35 genuine 10-K/A, 10-Q/A and 8-K/A rows
-  names "/A" or "AMENDMENT"; a row breaking any of these is refused. The 29,011 genuine rows all pass.
+  names "/A" or "AMENDMENT"; a row breaking any of these is refused. The 29,011 genuine rows all pass. Round 55: a
+  primary document given as another site's address ("https://evil.example/x.htm") was placed in the filing's link; a
+  primary document must name a file, or a rendering's folder and file, in the filing's folder (letters, digits,
+  dots, hyphens and underscores, at most one slash), as all 29,011 genuine rows do.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1223,8 +1240,18 @@ are on 45 filers' company facts to 2026-12-29.
   long-term debt is also served where the filer's genuine ratio moved 10^0.4 (AAPL inventory) or the filing tags no
   total liabilities (AMZN). The balance sheet's shares outstanding ×10 alone is served (round 48: AAPL 145.3B for
   14.5B): it lies within 10^0.25 of the cover count on 3,497 of 3,560 genuine filings, but 19 filings at 14 filers
-  (AAPL, C and ORCL among them) are 10^0.75 or more off, so the cover count does not anchor it; NVDA's inventory ×10 lands above total assets, but PART_BOUND 2.0 is set by genuine
-  parts reaching 0.84 of their totals.
+  (AAPL, C and ORCL among them) are 10^0.75 or more off, so the cover count does not anchor it. A part keyed x10 that
+  stays under its total, or under twice a total of liabilities or costs, is not bounded by it (D-036 6b; round 55).
+  The class is wider than these lines: of the round-55 seed script's x10 seeds on the current cells of 19 lines at 12
+  filers, comparatives kept, 92 of 166 were served on 13 lines (served/seeded: receivables 5/11, accrued
+  liabilities 6/6, accumulated depreciation 3/5, depreciation and amortization 7/8, employee liabilities 7/7,
+  goodwill 7/10, intangibles 6/6, current liabilities 2/12, lease right-of-use assets 10/10, other noncurrent assets
+  11/12 and liabilities 11/11, PP&E 5/7, retained earnings 2/12, share-based compensation 10/11; current assets,
+  cost of revenue, gross profit and operating income were all held). The comparative the filing prints does not
+  anchor such a line: on 25,274 genuine current-against-year-earlier pairs of those 14 lines at 123 filers, 371 move
+  10^0.75 or more (share-based compensation 127 of 5,386, goodwill 36 of 1,647, retained earnings 40 of 1,858), so a
+  bound tight enough to catch x10 holds genuine figures. Current assets over total assets, where filers' own tags
+  report it so (CVX, AT&T and CIK 1744489), is held as above.
 - Non-decimal factors on some lines (×2, ×1.25, assets ×1.5 against liabilities and equity) are flagged by the
   identity checks where they break one, not held: genuine restatements and acquisitions move lines by such factors.
   A whole original filing keyed so breaks no identity and is held by 11q only when its comparatives disagree with
