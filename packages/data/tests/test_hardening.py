@@ -7541,8 +7541,8 @@ def _report_at(form: str, shift: int, *, to: str | None = None) -> Mutator:
     def edit(data: Any) -> None:
         recent = data["filings"]["recent"]
         i = recent["form"].index(form)
-        if to:
-            recent["form"][i] = to
+        if to:  # relabelled whole, core type included, so only the report date is judged
+            recent["form"][i] = recent["core_type"][i] = to
         recent["reportDate"][i] = (date.fromisoformat(recent["filingDate"][i]) + timedelta(days=shift)).isoformat()
 
     return _json_edit(edit)
