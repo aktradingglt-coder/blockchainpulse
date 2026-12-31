@@ -143,7 +143,7 @@ def _facts() -> dict[str, Any]:
                                 "start": "2026-01-01",
                                 "end": "2026-03-31",
                                 "val": 100,
-                                "accn": "a1",
+                                "accn": "0001018724-26-000001",
                                 "fy": 2026,
                                 "fp": "Q1",
                                 "form": "10-Q",
@@ -153,20 +153,32 @@ def _facts() -> dict[str, Any]:
                                 "start": "2026-04-01",
                                 "end": "2026-06-30",
                                 "val": 120,
-                                "accn": "a2",
+                                "accn": "0001018724-26-000002",
                                 "fy": 2026,
                                 "fp": "Q2",
                                 "form": "10-Q",
                                 "filed": "2026-08-01",
                             },
-                            {"end": "2026-06-30", "val": 1, "accn": "a3", "form": "8-K", "filed": "2026-08-02"},
+                            {
+                                "end": "2026-06-30",
+                                "val": 1,
+                                "accn": "0001018724-26-000003",
+                                "form": "8-K",
+                                "filed": "2026-08-02",
+                            },
                         ]
                     }
                 },
                 "Assets": {
                     "units": {
                         "USD": [
-                            {"end": "2026-06-30", "val": "bad", "accn": "a2", "form": "10-Q", "filed": "2026-08-01"}
+                            {
+                                "end": "2026-06-30",
+                                "val": "bad",
+                                "accn": "0001018724-26-000002",
+                                "form": "10-Q",
+                                "filed": "2026-08-01",
+                            }
                         ]
                     }
                 },
@@ -199,7 +211,7 @@ async def test_sec_facts_are_point_in_time_and_validated(ctx_factory: Any) -> No
 
 async def test_sec_filings_and_tickers(ctx_factory: Any) -> None:
     recent = {  # EDGAR lists the newest filing first
-        "accessionNumber": ["0001-26-000002", "0001-26-000001"],
+        "accessionNumber": ["0000320193-26-000002", "0000320193-26-000001"],  # EDGAR: ten digits, two, six
         "filingDate": ["2026-10-15", "2026-10-01"],
         "reportDate": ["", "2026-08-31"],  # synthetic: a period ending a month before filing, as on every recorded 10-Q
         "acceptanceDateTime": ["", "2026-10-01T20:01:02.000Z"],
@@ -213,7 +225,7 @@ async def test_sec_filings_and_tickers(ctx_factory: Any) -> None:
     resp = await SecEdgarAdapter(ctx).fetch(DataRequest(kind=RequestKind.FILINGS, params={"cik": "320193"}))
     filings = of_type(resp.records, Filing)
     assert [f.form for f in filings] == ["10-Q", "8-K"]
-    assert filings[0].url == "https://www.sec.gov/Archives/edgar/data/320193/000126000001/q.htm"
+    assert filings[0].url == "https://www.sec.gov/Archives/edgar/data/320193/000032019326000001/q.htm"
     assert str(rec.requests[0].url) == "https://data.sec.gov/submissions/CIK0000320193.json"
     ctx, _ = ctx_factory(_json({"cik": "320193", "name": "A", "filings": {"recent": recent}}), **UA)
     with pytest.raises(NotFound, match="10-K"):  # no 10-K among the recent filings: reported, never invented
