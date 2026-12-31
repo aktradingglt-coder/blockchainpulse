@@ -8005,7 +8005,6 @@ async def test_a_kraken_precision_past_its_bounds_is_a_typed_outage(kind: Reques
         "1e 10000000",
         "1E+000099999",
         " 1e99999999",
-        "nan",
     ],
 )
 async def test_a_kraken_number_written_past_its_bounds_is_a_typed_outage(value: str) -> None:

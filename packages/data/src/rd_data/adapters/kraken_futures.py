@@ -138,18 +138,8 @@ _PLAIN_DECIMAL = re.compile(rf"-?[0-9]{{1,{MAX_DIGITS}}}(?:\.[0-9]{{1,{MAX_DIGIT
 
 #: The characters a number can be written with, in any script's digits: CCXT splits a string at its "e" and reads each
 #: part with int(), which takes spaces, underscores and signs (round 64: "1e 10000000" is no float but cost 14.5 s).
+#: A string with no digit ("NaN", "Infinity") costs CCXT nothing and is that ticker's rejected row, not an outage.
 _NUMBER_CHARACTERS = re.compile(r"[\d\s._+eE-]*\d[\d\s._+eE-]*")
-
-
-def _reads_as_number(text: str) -> bool:
-    """Whether a string could be read as a number by Python's float() (nan, inf) or by CCXT's split at "e"."""
-    if _NUMBER_CHARACTERS.fullmatch(text):
-        return True
-    try:
-        float(text)
-    except ValueError:
-        return False
-    return True
 
 
 def _unbounded_number(body: object) -> str | None:
@@ -170,7 +160,7 @@ def _unbounded_number(body: object) -> str | None:
         elif isinstance(value, float):
             if "recision" in key and not abs(value) <= MAX_PRECISION:
                 return f"{key} past its bounds"
-        elif isinstance(value, str) and _reads_as_number(value):
+        elif isinstance(value, str) and _NUMBER_CHARACTERS.fullmatch(value):
             if not _PLAIN_DECIMAL.fullmatch(value):
                 return f"{key or 'a number'} written past its bounds"
             if "recision" in key and abs(float(value)) > MAX_PRECISION:

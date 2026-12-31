@@ -1261,8 +1261,8 @@ company's very first filing has nothing in the response to be compared with, bey
   any check of ours: one instrument's precision of 3e9 raised an untyped `MemoryError` after 69 s, and a mark of
   "1e99999999" took 430 s of CPU, blocking every other fetch. The 4 recorded bodies hold integers up to 1.8e12
   (timestamps in ms), precisions from -3 to 4 and numeric strings of at most 17 characters in plain decimal form: a
-  body with an integer past 2^53, a precision past 18, or a string that reads as a number (to Python's float(), or
-  to CCXT, which splits at "e" and reads each part with int()) in any other form or with more than 40 digits on a
+  body with an integer past 2^53, a precision past 18, or a string of a number's characters with a digit (CCXT
+  splits at "e" and reads each part with int(), which takes spaces, underscores and signs) in any other form or with more than 40 digits on a
   side of its point is malformed before CCXT parses it (a typed `ProviderDown`, in 0.3 s). Round 64 found round 63's
   pattern for the plain form passed exponents written with leading zeros, underscores or a space (14 to 71 s of
   CPU) and a precision written with underscores (MemoryError after 103 s); the form is now judged on every string
