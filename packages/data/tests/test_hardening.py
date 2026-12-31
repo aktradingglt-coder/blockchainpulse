@@ -5596,8 +5596,9 @@ def test_an_amendment_does_not_make_old_figures_current() -> None:
 @pytest.mark.parametrize(("concept", "unit"), [("NetIncomeLoss", "EUR"), ("Revenues", "shares")])
 def test_a_fact_relabelled_out_of_the_reporting_currency_is_held(concept: str, unit: str) -> None:
     """Net income relabelled EUR, or revenue relabelled shares, in every period of the newest filing of a filer that
-    reported them in USD in every earlier filing: held. A euro line beside its dollar total in the same filing is not.
-    (The current cell relabelled alone, its comparatives left in USD, is held by _relabelled_cells.)"""
+    reported them in USD in every earlier filing: held. A euro line beside its dollar total in the same filing is left
+    to unit_class_slips, which holds a money headline's copy in another unit (round 56). (The current cell relabelled
+    alone, its comparatives left in USD, is held by _relabelled_cells.)"""
     years = (2022, 2023, 2024)
     rows = [("Revenues", y, 10e9 + y) for y in years] + [("NetIncomeLoss", y, 1e9 + y) for y in years]
     records = [f for y in years for f in _filing([r for r in rows if r[1] == y], accession=str(y))]
@@ -7143,9 +7144,9 @@ async def test_a_filing_accepted_across_a_holiday_break_is_served(days: int, ser
 async def test_a_filing_accepted_this_evening_and_dated_ahead_is_served(ahead: int, served: bool) -> None:
     """Synthetic: the newest row of the recorded filings list accepted at 22:10 UTC and dated the next business day
     (or 6 days on, across a holiday break), fetched at 22:30 UTC. EDGAR dates an acceptance after 17:30 Eastern on
-    the next business day: 1,014 of 28,010 genuine rows of 15 filers were accepted between 21:00 and 24:00 UTC the
-    day before their date, and the whole list was refused as dated in the future until midnight. The response is
-    dated no later than today; a filing dated more than 8 days ahead is still refused."""
+    the next business day: 1,014 of 28,010 genuine rows of 15 filers were accepted between 21:00 and 24:00 UTC 1 to 6
+    days before their date (846 the day before), and the whole list was refused as dated in the future until
+    midnight. The response is dated no later than today; a filing dated more than 8 days ahead is still refused."""
     request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
     day = date(2026, 10, 20)
 
@@ -7463,3 +7464,52 @@ async def test_a_periodic_or_current_report_accepted_days_after_its_date_is_refu
             await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
     else:
         await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+
+
+# --- review round 56 (P1) ---
+
+
+@pytest.mark.parametrize(
+    ("unit", "factor"), [("EUR", 10.0), ("EUR", 1.0), ("GBP", 1000.0), ("USD/shares", 10.0), ("pure", 1.0)]
+)
+async def test_a_headline_copied_into_another_unit_beside_its_dollar_figure_is_held(unit: str, factor: float) -> None:
+    """Synthetic: AMZN's newest 10-Q revenue and net income current cells copied into another unit, the dollar cells
+    left in place: the copies were served fresh beside them (round 56: HD's revenue as EUR 1,330B beside 133B, AAPL's
+    net income as GBP 132,175B, KO's revenue as 'USD/shares'). Of 302,749 genuine money-headline cells of 123 filers
+    only 5, PEP's current debt in euros and Canadian dollars, carry a second unit. The copies are held, the dollar
+    figures served."""
+    concepts = ("RevenueFromContractWithCustomerExcludingAssessedTax", "NetIncomeLoss")
+
+    def edit(data: Any) -> None:
+        for concept in concepts:
+            units = data["facts"]["us-gaap"][concept]["units"]
+            copies = [
+                dict(f, val=f["val"] * factor)
+                for f in units["USD"]
+                if f["accn"] == NEWEST_10Q and f["end"] == "2026-06-30"
+            ]
+            assert copies
+            units.setdefault(unit, []).extend(copies)
+
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+    resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+    current = [
+        f
+        for f in resp.records
+        if isinstance(f, FundamentalFact)
+        and f.concept in concepts
+        and f.accession == NEWEST_10Q
+        and f.period_end == date(2026, 6, 30)
+    ]
+    assert current
+    assert all(f.unit == "USD" for f in current)
+
+
+def test_long_term_debt_in_another_currency_beside_its_dollar_total_is_not_held() -> None:
+    """PEP reports current debt in euros and Canadian dollars beside its dollar total (the only genuine money-headline
+    cells of 123 filers in two units): a detail, not held. The same euro figure with no dollar total beside it is."""
+    records = _filing([("LongTermDebtCurrent", -2025, 5e9), ("Assets", -2025, 100e9)], accession="k")  # synthetic
+    euro = _filing([("LongTermDebtCurrent", -2025, 1e9)], accession="k", unit="EUR")
+    assert not sec_scale.unit_class_slips([*records, *euro])
+    alone = [r for r in records if r.concept != "LongTermDebtCurrent"]
+    assert sec_scale.unit_class_slips([*alone, *euro]) == {len(alone)}

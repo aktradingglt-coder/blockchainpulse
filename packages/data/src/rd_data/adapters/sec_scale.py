@@ -2362,15 +2362,22 @@ _MONEY_HEADLINES = frozenset(
 )
 
 
+#: Money headlines a filer also reports in other currencies, beside the reporting-currency total (PEP's current debt).
+_DEBT_IN_CURRENCIES = frozenset({"LongTermDebt", "LongTermDebtNoncurrent", "LongTermDebtCurrent"})
+
+
 def unit_class_slips(records: list[FundamentalFact]) -> set[int]:
     """A fact in a unit its concept never carries: a share count in a currency, EPS in a currency or in shares, or a
     money headline in anything but its filing's reporting currency (its current column's most common unit, else the
-    company's most common currency) with no fact of that currency beside it for the same period (PEP's current debt
-    in euros and Canadian dollars is a detail of its dollar total). A line relabelled across its whole history leaves
-    no earlier filing in the old unit for _unit_slips to compare with (round 49: AAPL's net income as EUR or as
-    shares, its total assets as shares, its weighted shares as USD were served). Of 2.53 million genuine facts of 123
-    filers none is held: EPS is in a currency per share or, at 10 filers' 2009-2010 filings, 'pure'; no share count
-    carries a currency, and every money headline is in its filing's reporting currency or beside it."""
+    company's most common currency). Only long-term debt is reported in another currency beside its total, and then
+    only with a fact of the reporting currency for the same period (PEP's current debt in euros and Canadian dollars
+    is a detail of its dollar total: the only 5 of 302,749 genuine money-headline cells of 123 filers in two units;
+    round 56: HD's revenue copied in euros beside its dollar figure, AAPL's net income in pounds, KO's revenue as
+    'USD/shares' were served). A line relabelled across its whole history leaves no earlier filing in the old unit
+    for _unit_slips to compare with (round 49: AAPL's net income as EUR or as shares, its total assets as shares, its
+    weighted shares as USD were served). Of 2.53 million genuine facts of 123 filers none is held: EPS is in a
+    currency per share or, at 10 filers' 2009-2010 filings, 'pure'; no share count carries a currency, and every money
+    headline is in its filing's reporting currency, long-term debt also beside it."""
     columns = current_columns(records)
     reporting = {acc: Counter(records[i].unit for i in idx).most_common(1)[0][0] for acc, idx in columns.items()}
     currencies = Counter(f.unit for f in records if _is_currency(f.unit))
@@ -2387,15 +2394,9 @@ def unit_class_slips(records: list[FundamentalFact]) -> set[int]:
         elif f.concept in ("EarningsPerShareBasic", "EarningsPerShareDiluted"):
             wrong = _is_currency(f.unit) or f.unit == "shares"
         elif f.concept in _MONEY_HEADLINES:
-            wrong = (
-                f.unit != reporting.get(f.accession, usual)
-                and (
-                    f.accession,
-                    f.concept,
-                    f.period_start,
-                    f.period_end,
-                )
-                not in in_reporting
+            wrong = f.unit != reporting.get(f.accession, usual) and (
+                f.concept not in _DEBT_IN_CURRENCIES
+                or (f.accession, f.concept, f.period_start, f.period_end) not in in_reporting
             )
         else:
             continue

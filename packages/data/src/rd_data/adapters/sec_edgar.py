@@ -620,8 +620,9 @@ MAX_FILING_LAG = {"10-Q": timedelta(days=200), "10-K": timedelta(days=150)}
 #: list refused at 5 days). Later acceptances are genuine for some forms (no-action letters accepted up to 113 days
 #: after their date on the recorded list), so only a future one is refused. A filing is therefore dated up to this
 #: far after the day it is published: the filings list and company facts admit it, and a response is dated no later
-#: than today (round 52: 1,014 of the 28,010 rows were accepted between 21:00 and 24:00 UTC the day before their date,
-#: and a list or company facts fetched in that window was refused whole as dated in the future).
+#: than today (round 52: 1,014 of the 28,010 rows were accepted between 21:00 and 24:00 UTC 1 to 6 days before their
+#: date, 846 the day before, and a list or company facts fetched in that window was refused whole as dated in the
+#: future).
 ACCEPTANCE_BEFORE_FILING = timedelta(days=8)
 #: Latest acceptance after its filing date for a 10-K, 10-Q or 8-K (amendments included): on the 1,873 genuine rows of
 #: 16 filers it is the next day at most, an evening acceptance on the UTC clock; later ones are other forms (no-action

@@ -738,6 +738,14 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     diluted shares and EPS served as USD). Of 73 genuine unit moves none takes shares or a per-share figure into a
     currency; PEP's acquisition share price (ZAR per share, then ZAR) and 3M's businesses acquired (a count, then
     USD) are not such concepts and are served.
+    A money headline (revenue, cost, gross and operating income, net income and its
+    kin, tax, the cash-flow totals, the headline balances, long-term debt) in any unit but its filing's reporting
+    currency is held, whatever stands beside it (round 56: the newest filing's current revenue, net income, assets
+    or operating cash flow copied into EUR, GBP, JPY, 'usd', 'USD/shares' or 'pure', at any factor, beside the
+    dollar figure, was served fresh at HD, AAPL and KO). Of 302,749 genuine money-headline cells (one concept, period
+    and filing) of 123 filers, 5 carry a second unit, all PEP's current debt in euros and Canadian dollars beside its
+    dollar total; long-term debt in another currency is therefore served when its reporting-currency total stands
+    beside it. The dollar figure is served, the copy held.
 11h. *Lengths unpaired* (round 38). A headline flow of a filing's current column (revenue, cost of revenue, gross
     profit, operating and net income, every `NetCashProvidedByUsedIn*` total) is held when its length has no
     comparative of that length a year earlier in the same filing while a comparative's length has no current figure
@@ -1132,8 +1140,8 @@ company's very first filing has nothing in the response to be compared with, bey
   days on 3,037 filings; amendments are not bounded). In the filings list, a row accepted more than 8 days (a holiday
   break: round 51, a Citigroup 424B2 accepted 6 days before its date across Christmas refused its whole list at 5)
   before its filing date or dated more than 8 days after today (round 52: EDGAR dates an acceptance after 17:30
-  Eastern on the next business day, and 1,014 of 28,010 genuine rows were accepted 21:00 to 24:00 UTC the day before
-  their date, so a list or company facts fetched that evening was refused whole as dated in the future; a response
+  Eastern on the next business day, and 1,014 of 28,010 genuine rows were accepted 21:00 to 24:00 UTC 1 to 6 days
+  before their date, 846 the day before, so a list or company facts fetched that evening was refused whole as dated in the future; a response
   is now dated no later than today), or accepted after retrieval, or with a report date more than 400 days after
   it, or an original 10-Q or 10-K with a report date more than 200 or 150 days before it, as its company facts are
   bounded (round 55: the newest 10-Q's report date moved back two years was served on 15 of 15 lists; the longest
@@ -1336,9 +1344,11 @@ are on 45 filers' company facts to 2026-12-29.
   missing from their current column differ from the earlier filing by up to 1.69x (HAS's revenue, NKE's operating
   cash flow 1.16x), and a quarter's figures usually differ from the quarter before's by less. The line's current
   cell is missing from the response, which shows the column without it.
-- A comparative cell (not the current period) relabelled alone into another currency: 28 genuine concept-filing
-  pairs carry a period only in another currency beside reporting-currency periods (debt face amounts, 3M's asbestos
-  liability), so only the current period end is judged (D-036 11d). A comparative is a prior period's figure as this
+- A comparative cell (not the current period) of a line that is no money headline, relabelled alone into another
+  currency: 28 genuine concept-filing pairs carry a period only in another currency beside reporting-currency
+  periods (debt face amounts, 3M's asbestos liability), so for such lines only a current-period cell with no
+  reporting-currency figure for its period is judged (D-036 11d); a money headline in another unit is held at any
+  period, beside its reporting-currency figure or not, long-term debt beside its total excepted (round 56). A comparative is a prior period's figure as this
   filing restates it; the prior filing's own figure is served beside it.
 - Foreign issuers' 20-F and 40-F filings (IFRS or US-GAAP) are not served (D-040): their facts are left out and a
   filer with nothing else is refused as not found, naming the forms. Their concepts, annual cadence and filing
