@@ -4847,6 +4847,9 @@ async def test_sec_filing_dates_that_cannot_be_a_filings_are_never_served(seed: 
         return  # the filing left out, what remains is too old to serve
     assert not any(isinstance(f, FundamentalFact) and f.accession == newest for f in resp.records)
     assert any("point_in_time" in w for w in resp.quality.warnings)
+    # what remains is older figures, superseded by the filing left out (round 60)
+    assert resp.freshness is not None
+    assert resp.freshness.status is not Freshness.FRESH
 
 
 def _share_facts(cover: Sequence[float], average: Sequence[float]) -> list[FundamentalFact]:
@@ -7784,3 +7787,32 @@ async def test_a_row_relabelled_outside_its_form_is_held(form: str, to: str, col
     row, and none of 60,517 rows of a form that never carries XBRL (ARS, NT 10-Q or 10-K, 10-K405, 10QSB, 10KSB,
     Forms 3, 4, 5 and 144) is flagged as XBRL: held."""
     await _assert_filing_row_held(_relabel_row(form, to, **columns))
+
+
+# --- review round 60 (P1) ---
+
+
+@pytest.mark.parametrize("seed", ["one_fact_a_day_later", "dated_two_days_after_its_period"])
+async def test_a_newest_filing_left_out_as_misdated_turns_the_figures_stale(seed: str) -> None:
+    """Synthetic (round 60): one fact of COST's newest 10-Q dated a day later than the rest, or the whole 10-Q dated
+    two days after its period end, left the filing out as misdated, and the 10-K before it was served fresh. AMZN's
+    newest 10-K so misdated is left out, and it supersedes the figures shown: stale a week after it, with a note."""
+
+    def edit(data: dict[str, Any]) -> None:
+        facts = _each_fact(data, NEWEST_10K)
+        if seed == "one_fact_a_day_later":
+            facts[0]["filed"] = "2026-02-07"
+        else:
+            for f in facts:
+                f["filed"] = "2026-01-02"
+
+    resp = await _replay(
+        SecEdgarAdapter,
+        _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+        {0: _json_edit(edit)},
+        now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+    )
+    assert not [f for f in resp.records if getattr(f, "accession", None) == NEWEST_10K]
+    assert resp.freshness is not None
+    assert resp.freshness.status is Freshness.STALE
+    assert any("left out for dates that cannot be a filing's" in n for n in resp.notes)

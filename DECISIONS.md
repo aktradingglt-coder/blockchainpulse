@@ -1225,6 +1225,14 @@ company's very first filing has nothing in the response to be compared with, bey
   filers' company facts holds one: their 8-Ks, proxies, registrations, 20-Fs and 6-Ks with us-gaap facts report
   earlier periods or were filed earlier); and a fact whose form is not upper-case ASCII without outer space fails
   the schema, as none of 2,622,988 genuine facts is.
+- *A newest filing left out as misdated (P1 review round 60).* A filing whose facts disagree on its filing date, or
+  dated less than 7 days after its own period end, is left out whole (round 30), but what remained was dated by the
+  filing before it: one fact of COST's newest 10-Q dated a day later, or the whole 10-Q dated two days after its
+  period end, served the 10-K's figures fresh (JPM, BAC, WFC and BRK likewise at a May clock). A filing left out
+  for dates that cannot be a filing's (misdated, or a fact filed before its period ended), not dated more than 8
+  days ahead, filed after every filing served and reporting a later us-gaap period now supersedes the figures as
+  a filing in a form not served does (round 59): they are stale a week after it, with a note. On the 45-filer
+  baseline and the 78 others, no response's freshness changes.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1384,7 +1392,8 @@ are on 45 filers' company facts to 2026-12-29.
   forward more than 450 days past the previous 10-K's year end is not judged by the year-end touch of 11p (a move of
   about a year, which touches a year end again, is judged by the year-back share of 11p); for a newest filing,
   whose lag is kept, the filing date then lies after retrieval, and facts filed more than 8 days after today are
-  left out (point_in_time); one re-dated up to 8 days ahead is admitted, as an evening acceptance is, and dates the
+  left out (point_in_time) without superseding the figures before them, which keep their own freshness (round 60:
+  COST's newest 10-Q dated 2027-01-20 left the 10-K served fresh; a filing dated ahead is not yet a filing); one re-dated up to 8 days ahead is admitted, as an evening acceptance is, and dates the
   response today (round 53: AAPL's newest filing re-dated to the clock plus 8 days was served fresh). The company
   facts carry no acceptance time to tell the two apart; the filings list does, and holds a row accepted after
   retrieval. A filing re-dated with fewer than 20 current cells that have a year-earlier value, or with its
@@ -1456,7 +1465,7 @@ are on 45 filers' company facts to 2026-12-29.
 - An amendment described with no marker: since round 57 the description is read only on 10-Qs and 10-Ks, and only
   where it names another periodic form, an 8-K, "/A" on an original, or an amendment's bare original ("10-K",
   "FORM 10-Q"); a 10-Q or 10-K relabelled as its amendment with a description naming no form ("QUARTERLY REPORT",
-  or none: 261 genuine 10-Qs and 10-Ks carry none) is served as one, as is any other form relabelled as its own
+  or none: 244 genuine 10-Qs and 10-Ks carry none, 261 with their amendments) is served as one, as is any other form relabelled as its own
   amendment or original (the D-039 line on round 57's amendment markers).
 - The complete fix, each filing's calculation linkbase checked against its parent sums, belongs to the phase that
   puts fundamentals into reports.
@@ -1511,7 +1520,7 @@ are on 45 filers' company facts to 2026-12-29.
   8-K/A, an 8-K/A as an 8-K), a filing relabelled with its core type rewritten to match, and a 10-Q relabelled 10-K
   (or back) whose description names no form: genuine rows of 122 filers break every marker rule on those forms (46
   8-K/As described "8-K", an 8-K described "8-K/A ITEM 5.02", 4/As described "FORM 4", "/A" inside
-  "MERGER/ACQUISITION"), and 261 genuine 10-Qs and 10-Ks carry no description, so the description is read only
+  "MERGER/ACQUISITION"), and 244 genuine 10-Qs and 10-Ks (261 with their amendments) carry no description, so the description is read only
   where it names another form or "/A" on a periodic report (D-036 round 57). Since round 59 a row without XBRL
   carries its form in its core type (a Form 4 relabelled 4/A keeps "4"), and is held; an XBRL filing's core type is
   "XBRL" and says nothing of its form.

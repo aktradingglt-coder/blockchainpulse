@@ -330,10 +330,13 @@ class SecEdgarAdapter(BaseAdapter):
         latest_allowed = (today := self.ctx.clock.now().date()) + ACCEPTANCE_BEFORE_FILING
         concepts_param = request.params.get("concepts")
         wanted = {c.strip() for c in str(concepts_param).split(",")} if concepts_param else None
-        records, seen, unread = _read_facts(data, cik, wanted, latest_allowed)
+        records, seen, withheld = _read_facts(data, cik, wanted, latest_allowed)
         rejected, impossible, foreign = seen["rejected"], seen["impossible"], bool(seen["foreign"])
-        records, misdated = _without_misdated_filings(records)
-        impossible += misdated
+        records, removed = _without_misdated_filings(records)
+        impossible += len(removed)
+        for f in removed:
+            if f.taxonomy == "us-gaap":
+                withheld.setdefault(f.accession, []).append((f.filed, f.period_end, f.form, "dates"))
         if not records and not rejected:
             if foreign:
                 raise NotFound(
@@ -424,7 +427,7 @@ class SecEdgarAdapter(BaseAdapter):
         superseded_at = None
         held_later = sorted({filed_on[acc] for acc in superseded if as_of is not None and filed_on[acc] > as_of})
         unread_later, unread_notes = (
-            _unread_newer_filing(unread, records, latest_allowed) if as_of is not None else ([], [])
+            _withheld_newer_filing(withheld, records, latest_allowed) if as_of is not None else ([], [])
         )
         if (later := sorted({*held_later, *unread_later})) and as_of is not None:
             superseded_at = datetime.combine(later[0], datetime.min.time(), tzinfo=UTC)
@@ -580,14 +583,19 @@ def _filing_url(cik: str, accession: str, primary: str | None) -> str:
 MIN_FILING_LAG = timedelta(days=7)
 
 
+#: A us-gaap fact left out, as (filed, period end, form, why): "form" (a form not served) or "dates" (dates that
+#: cannot be a filing's).
+_Withheld = tuple[date, date, str, str]
+
+
 def _read_facts(
     data: Mapping[str, Any], cik: str, wanted: set[str] | None, latest_allowed: date
-) -> tuple[list[FundamentalFact], Counter[str], dict[str, list[Mapping[str, Any]]]]:
+) -> tuple[list[FundamentalFact], Counter[str], dict[str, list[_Withheld]]]:
     """Every company-facts row read: the facts served, a count of the rows that are not (by why), and the us-gaap
-    rows of filings in a form not served, by accession."""
+    rows left out for their form, or for dates that cannot be a filing's though not dated ahead, by accession."""
     records: list[FundamentalFact] = []
     seen: Counter[str] = Counter()
-    unread: dict[str, list[Mapping[str, Any]]] = {}
+    withheld: dict[str, list[_Withheld]] = {}
     for taxonomy, concepts in (data.get("facts") or {}).items():
         for concept, body in concepts.items():
             units = body.get("units") if isinstance(body, dict) else None
@@ -599,40 +607,45 @@ def _read_facts(
             for unit, facts in units.items():
                 for fact in facts:
                     read = _read_fact(fact, cik, taxonomy, concept, unit, latest_allowed=latest_allowed)
-                    if read in ("other", "foreign") and taxonomy == "us-gaap":
-                        unread.setdefault(str(fact.get("accn")), []).append(fact)
+                    if read in ("other", "foreign", "impossible") and taxonomy == "us-gaap":
+                        filed, end = _date_or_none([fact.get("filed")], 0), _date_or_none([fact.get("end")], 0)
+                        if filed and end and filed <= latest_allowed:
+                            why = "dates" if read == "impossible" else "form"
+                            withheld.setdefault(str(fact.get("accn")), []).append((filed, end, str(fact["form"]), why))
                     if isinstance(read, FundamentalFact):
                         records.append(read)
                     elif read != "rejected" or not wanted or concept in wanted:
                         # a malformed row outside the requested concepts is not counted against the response
                         seen[read] += 1
-    return records, seen, unread
+    return records, seen, withheld
 
 
-def _unread_newer_filing(
-    unread: Mapping[str, list[Mapping[str, Any]]], records: list[FundamentalFact], latest_allowed: date
+def _withheld_newer_filing(
+    withheld: Mapping[str, list[_Withheld]], records: list[FundamentalFact], latest_allowed: date
 ) -> tuple[list[date], list[str]]:
-    """The filing date and a note for the newest filing in a form not served that was filed after every 10-K and
-    10-Q and reports a us-gaap period ending after all of theirs: it supersedes the figures served. None of 123
-    filers' company facts holds one (8-Ks, proxies, registrations and 20-Fs with us-gaap facts report earlier periods
-    or were filed earlier); round 59: COST's newest 10-Q relabelled "10Q" or "8-K" was dropped, and the older
-    figures served fresh."""
+    """The filing date and a note for the first filing left out (in a form not served, or with dates that cannot be a
+    filing's, but not dated ahead) that was filed after every filing served and reports a us-gaap period ending after
+    all of theirs: it supersedes the figures served. None of 123 filers' company facts holds one (8-Ks, proxies,
+    registrations and 20-Fs with us-gaap facts report earlier periods or were filed earlier); round 59: COST's newest
+    10-Q relabelled "10Q" or "8-K" was dropped, and the older figures served fresh; round 60: the same when one of
+    its facts was dated a day later, which leaves the whole filing out as misdated."""
     ends = [f.period_end for f in records if f.taxonomy == "us-gaap"]
     if not records or not ends:
         return [], []
     last_filed, last_end = max(f.filed for f in records), max(ends)
-    found: list[tuple[date, str]] = []
-    for facts in unread.values():
-        filed = _date_or_none([facts[0].get("filed")], 0)
-        reported = [e for f in facts if (e := _date_or_none([f.get("end")], 0)) is not None]
-        if filed and reported and last_filed < filed <= latest_allowed and max(reported) > last_end:
-            found.append((filed, str(facts[0].get("form"))))
+    found: list[tuple[date, str, str]] = []
+    for facts in withheld.values():
+        filed = min(f[0] for f in facts)
+        why = "dates" if any(f[3] == "dates" for f in facts) else "form"
+        if last_filed < filed <= latest_allowed and max(f[1] for f in facts) > last_end:
+            found.append((filed, facts[0][2], why))
     if not found:
         return [], []
-    filed, form = min(found)  # the first such filing supersedes the figures
+    filed, form, why = min(found)  # the first such filing supersedes the figures
+    left_out = "in a form not served" if why == "form" else "left out for dates that cannot be a filing's"
     return [filed], [
-        f"The {form} filing of {filed.isoformat()} reports later us-gaap periods than any 10-K or 10-Q, in a form not"
-        " served: the figures shown are judged stale a week after it."
+        f"The {form} filing of {filed.isoformat()} reports later us-gaap periods than any filing shown, {left_out}:"
+        " the figures shown are judged stale a week after it."
     ]
 
 
@@ -922,11 +935,12 @@ def _letters(text: str) -> str:
     return "".join(c for c in text.upper() if c.isalnum())
 
 
-def _without_misdated_filings(records: list[FundamentalFact]) -> tuple[list[FundamentalFact], int]:
-    """The facts left once misdated filings (see _misdated_filings) are taken out, and how many were taken out."""
+def _without_misdated_filings(
+    records: list[FundamentalFact],
+) -> tuple[list[FundamentalFact], list[FundamentalFact]]:
+    """The facts left once misdated filings (see _misdated_filings) are taken out, and the facts taken out."""
     undated = _misdated_filings(records)
-    kept = [f for f in records if f.accession not in undated]
-    return kept, len(records) - len(kept)
+    return [f for f in records if f.accession not in undated], [f for f in records if f.accession in undated]
 
 
 def _misdated_filings(records: list[FundamentalFact]) -> set[str]:

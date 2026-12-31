@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–59 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–60 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -231,6 +231,7 @@ its outcome.
 | Synthetic (round 59): a 10-Q relabelled "10Q", "10 -Q", "S-8" or "NT 10-Q", or a 10-K "10-K405" or "ARS", with its report date moved back three years, was served at 121 of 121 lists, and a Form 4 relabelled 4/A at 26 of 26. On 122 filers' lists no row outside the 10-Q and 10-K family has a description naming either (0 of 149,478), the core type is the form itself or XBRL, LETTER, REDACTED EXHIBIT, ORDER or an exhibit's code on every row, and none of 60,517 rows of a form that never carries XBRL (ARS, NT 10-Q or 10-K, 10-K405, 10QSB, 10KSB, Forms 3, 4, 5 and 144) is flagged as XBRL: held. | `test_a_row_relabelled_outside_its_form_is_held` (`test_hardening.py`) |
 | Synthetic (round 59): COST's newest 10-Q given the form "10Q", "8-K" or "20-F" was left out as another form's, and the older figures were served fresh with no word. No filing of 123 filers' company facts in a form not served is filed after every 10-K and 10-Q and reports a later us-gaap period: AMZN's newest 10-K so relabelled leaves its figures out, and the response is stale a week after it, with a note naming it. | `test_a_newest_filing_relabelled_as_a_form_not_served_turns_the_figures_stale` (`test_hardening.py`) |
 | Synthetic (round 59): a filing's forms written "10-q" were dropped as another form's. All 2,622,988 facts of 123 filers name their form as EDGAR writes it, upper-case ASCII without outer space: such a fact fails the schema. | `test_a_fact_form_written_otherwise_than_edgar_writes_it_is_refused` (`test_hardening.py`) |
+| Synthetic (round 60): one fact of COST's newest 10-Q dated a day later than the rest, or the whole 10-Q dated two days after its period end, left the filing out as misdated, and the 10-K before it was served fresh. AMZN's newest 10-K so misdated is left out, and it supersedes the figures shown: stale a week after it, with a note. | `test_a_newest_filing_left_out_as_misdated_turns_the_figures_stale` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -494,6 +495,7 @@ These tests assert a warning, not a hold.
 - A filings-list report date moved within its form's genuine range: an 8-K's event moved back up to 450 days (genuine 8-Ks reach 371), a Form 4's by any amount, a proxy statement's meeting up to 120 days ahead, a form with no bound moved back, a 10-Q's or 10-K's moved between the periods of the filings around it (round 57).
 - An XBRL filing that is no 10-Q or 10-K relabelled as its own amendment or original (its core type is "XBRL"), a filing relabelled with its core type rewritten to match, and a 10-Q relabelled 10-K (or back) whose description names no form: genuine rows of 122 filers break every marker rule on those forms (rounds 57, 59).
 - A 10-Q relabelled 10-QT, or a 10-K relabelled 10-KT, with its dates and description kept: a transition report carries XBRL and reports on a period as its base form does (round 59).
+- A newest filing re-dated more than 8 days ahead: its facts are left out (point_in_time) and the figures before it keep their own freshness, as a filing dated ahead is not yet a filing (round 60).
 - A filings list with no 10-Q or 10-K on its recent page (a foreign filer's 6-Ks and 20-Fs) with its document column shifted: no other form's document carries a rule its row can be checked by (round 58).
 
 ### CFTC
