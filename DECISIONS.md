@@ -1187,11 +1187,27 @@ company's very first filing has nothing in the response to be compared with, bey
   the longest genuine lags (371, 505, 1,469, 2,441, 889, 773, 195, 569, 55, 523, 57 and 123). Original 10-Qs and
   10-Ks report on periods in their filing order, both forms together, on all 4,421 of the 122 lists; a later-filed
   one reporting on a period no later than an earlier one's is held with it (round 55's and 57's newest 10-Q moved
-  back 150 or 730 days and 10-K 120 or 366 days). The reviewer's seeds on the 122 lists: an 8-K moved back 730 days,
+  back 150 or 730 days and 10-K 120 or 366 days, where an earlier periodic row is listed: at 6 of 120 lists the 10-K
+  is the oldest periodic row of the recent page and is served, D-039). The reviewer's seeds on the 122 lists: an 8-K moved back 730 days,
   a Form 3 ten years, an 11-K five, a 13F-HR two years back or 120 and 365 days ahead and the 10-Q moved 150 days
   back are held wherever the form is listed; a DEF 14A moved 365 days ahead at 115 of 116; the 10-K moved 120 days
   back at 114 of 120 (stated limits: D-039). An unparseable CFTC spreading figure now fails the schema with its row,
   as long and short do (it was served as missing).
+- *Filings checks before the forms filter, forms as written, dated documents (P1 review round 58).* A `forms`
+  filter dropped rows before the checks ran, so the out-of-order check saw only the forms asked for (the first 10-Q
+  of a year moved between the previous 10-Q's period and the 10-K's was held unfiltered and served with forms=10-Q,
+  at 10 of 10 lists) and a shifted document column was served to forms=8-K or forms=4 (121 and 120 of 122): every
+  check now runs on the whole list and the filter applies after, as company facts' concepts filter does. A form
+  written otherwise than EDGAR writes it ("10-q", "10-Q ", a full-width digit) escaped the periodic checks, which
+  compare exactly, while the filter upper-cased it (a 10-Q relabelled "10-q" with its report date moved back three
+  years served at 121 of 121): all 149,478 genuine forms are upper-case ASCII without outer space, and any other row
+  is held. A shifted document column was served unfiltered where no periodic row borrowed a document named for a
+  listed form (TechTarget's 10-Qs given a 425's and an NT 10-Q's documents, SunocoCorp's a ticker-dated 8-K's): a
+  periodic document named for a 425 or an NT 10-Q or 10-K is another form's (none of 4,586 genuine), and one named
+  for its ticker and a date (aapl-20260627.htm) carries its report date (all 1,967 genuine; the 25 dated otherwise,
+  such as fhb-20200508x10q.htm, are not read). One periodic row failing the document rule is held (a moved report
+  date or a relabelled row); two or more refuse the list as shifted: a shift either way leaves at least 3 on each of
+  the 121 lists with periodic rows (242 of 242 shifts refused), no genuine list has one.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1420,10 +1436,11 @@ are on 45 filers' company facts to 2026-12-29.
   consistent row is a filing as far as the list can tell. The documents it links to name the true form. An
   accession's first ten digits are whoever submitted the filing: a filing agent's CIK on 24,289 of 29,011 genuine
   rows, the filer's own on 4,722, so a row whose prefix is replaced by another well-formed CIK is served (round 55).
-- An amendment described with no marker: a row listed as an amendment must not be described as its bare original
-  ("FORM 4") and, for a 10-K, 10-Q or 8-K, must name "/A" or "AMENDMENT"; amendments of other forms are often
-  described otherwise ("PRIMARY DOCUMENT", or nothing: 241 of 529 genuine amendments of 16 filers), so a Form 3, 4 or
-  schedule relabelled as its amendment with such a description is served as one (round 54).
+- An amendment described with no marker: since round 57 the description is read only on 10-Qs and 10-Ks, and only
+  where it names another periodic form, an 8-K, "/A" on an original, or an amendment's bare original ("10-K",
+  "FORM 10-Q"); a 10-Q or 10-K relabelled as its amendment with a description naming no form ("QUARTERLY REPORT",
+  or none: 261 genuine 10-Qs and 10-Ks carry none) is served as one, as is any other form relabelled as its own
+  amendment or original (the D-039 line on round 57's amendment markers).
 - The complete fix, each filing's calculation linkbase checked against its parent sums, belongs to the phase that
   puts fundamentals into reports.
 
@@ -1479,6 +1496,9 @@ are on 45 filers' company facts to 2026-12-29.
   8-K described "8-K/A ITEM 5.02", 4/As described "FORM 4", "/A" inside "MERGER/ACQUISITION"), and 261 genuine
   10-Qs and 10-Ks carry no description, so the description is read only where it names another form or "/A" on a
   periodic report (D-036 round 57).
+- A filings list with no 10-Q or 10-K on its recent page (a foreign filer's 6-Ks and 20-Fs: Tuya, 1 of 122) with its
+  document column shifted: no other form's document carries a rule its own row can be checked by (8-K documents
+  dated otherwise than their event, 42 of 4,111 ticker-dated genuine ones), so the shift is served (round 58).
 - Net income's sign flipped in the newest filing where the filer tags no income-to-common line: the EPS check
   skips a period whose EPS and income disagree in sign, as 64 of 20,944 genuine periods do (mostly with preferred
   dividends), so COST's newest quarter was served at -2,514M beside EPS +5.66 (round 51; the flip is caught at 40

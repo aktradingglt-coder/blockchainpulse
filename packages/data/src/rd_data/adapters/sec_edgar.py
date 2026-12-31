@@ -223,8 +223,6 @@ class SecEdgarAdapter(BaseAdapter):
                     _accession(recent["accessionNumber"][i]),
                     _document(_text(recent["primaryDocument"][i], empty=True)) or None,
                 )
-                if wanted and form.upper() not in wanted:
-                    continue
                 accepted_raw = str(recent.get("acceptanceDateTime", [""] * n)[i] or "")
                 report_raw = str(recent.get("reportDate", [""] * n)[i] or "")
                 accepted = _parse_accepted(accepted_raw)
@@ -232,7 +230,9 @@ class SecEdgarAdapter(BaseAdapter):
                 description = str(recent.get("primaryDocDescription", [""] * n)[i] or "")
                 items = str(recent.get("items", [""] * n)[i] or "")
                 if not (
-                    _filing_dates_agree(form, filed, accepted, report, today + timedelta(days=1))
+                    form == form.strip().upper()  # every one of 149,478 genuine forms (round 58: "10-q" passed)
+                    and form.isascii()
+                    and _filing_dates_agree(form, filed, accepted, report, today + timedelta(days=1))
                     and _form_agrees(form, report, description, items, primary or "")
                 ):
                     held.add(len(records))  # dates or a form no filing of that row can carry: held, the rest served
@@ -251,37 +251,47 @@ class SecEdgarAdapter(BaseAdapter):
                 )
             except (KeyError, IndexError, ValueError):
                 rejected += 1
-        if not records and not rejected:
-            raise NotFound(
-                f"sec: no filings for CIK {cik}" + (f" with forms {sorted(wanted)}" if wanted else ""),
-                provider=self.name,
-            )
         order = sorted(range(len(records)), key=lambda k: (records[k].filed, records[k].accession))
         position = {k: place for place, k in enumerate(order)}
         held = {position[k] for k in held}
         records = [records[k] for k in order]
         held |= _out_of_order_reports(records, held)
-        served = [f for k, f in enumerate(records) if k not in held]
-        # A periodic report given another filing's document never occurs on 122 genuine lists: the document column is
-        # shifted, which a row cannot show where the borrowed document is date-named (half of all 8-Ks' are).
+        # A periodic report given another filing's document never occurs on 122 genuine lists. One such row is held (its
+        # report date moved, or the row relabelled); two or more mean the document column is shifted, which leaves at
+        # least 3 misplaced on each of the 121 lists with periodic rows, shifted either way, while the rest of the
+        # shifted rows show nothing wrong (half of all 8-Ks' documents are date-named). Judged on the whole list before
+        # any forms filter (round 58: forms=8-K served a shifted list).
         misplaced = sum(
-            f.form.removesuffix("/A") in _PERIODIC_FORMS and not _periodic_document((f.primary_document or "").lower())
+            f.form.removesuffix("/A") in _PERIODIC_FORMS
+            and not _periodic_document((f.primary_document or "").lower(), f.report_date)
             for f in records
         )
+        duplicates = check_duplicates([f.accession for f in records])
+        if wanted:  # the filter applies after every check, as company facts' concepts filter does
+            keep = [k for k, f in enumerate(records) if f.form.strip().upper() in wanted]
+            renumber = {k: place for place, k in enumerate(keep)}
+            held = {renumber[k] for k in held if k in renumber}
+            records = [records[k] for k in keep]
+        if not records and not rejected:
+            raise NotFound(
+                f"sec: no filings for CIK {cik}" + (f" with forms {sorted(wanted)}" if wanted else ""),
+                provider=self.name,
+            )
+        served = [f for k, f in enumerate(records) if k not in held]
         quality = with_schema_rejections(
             DataQualityReport(
                 f"sec:filings:{cik}",
                 (
                     subject,
                     check_provider_order(raw_dates, descending=True),  # EDGAR lists the newest filing first
-                    check_duplicates([f.accession for f in records]),
+                    duplicates,
                     CheckResult(
                         "primary_documents",
-                        passed=not misplaced,
+                        passed=misplaced < 2,
                         blocking=True,
                         detail=f"{misplaced} 10-Q or 10-K row(s) pointing at another filing's document: the document"
                         " column is out of place"
-                        if misplaced
+                        if misplaced >= 2
                         else "ok",
                     ),
                     CheckResult(
@@ -778,11 +788,17 @@ def _transition_days(data: Mapping[str, Any]) -> frozenset[date]:
 
 
 #: A primary document named for another form (an 8-K's d65802d8k.htm or AAPL's a8-kq320166252016.htm, a prospectus's
-#: form424b2.htm): 6,922 of the 13,216 8-K documents of 122 filers' lists are named so and none of their 4,586 10-Q
-#: and 10-K documents ("8k" after a digit is a year).
+#: form424b2.htm, a merger communication's d865888d425.htm, a late notice's itt_nt-10q1-25.htm): 6,922 of the 13,216
+#: 8-K documents of 122 filers' lists are named so and none of their 4,586 10-Q and 10-K documents ("8k" after a
+#: digit is a year).
 _OTHER_FORM_DOCUMENT = re.compile(
-    r"(?<![0-9])(?:8-k|8k(?![a-z])|424b|def ?14a|13[dg](?![a-z])|fwp|11-?k(?![a-z])|20-?f(?![a-z])|40-?f(?![a-z]))"
+    r"(?<![0-9])(?:8-k|8k(?![a-z])|424b|def ?14a|13[dg](?![a-z])|fwp|11-?k(?![a-z])|20-?f(?![a-z])|40-?f(?![a-z])"
+    r"|425(?![0-9])|nt[-_ ]?10)"
 )
+#: An inline-XBRL document named for its ticker and a date (aapl-20260627.htm): the date is the report date on all
+#: 1,967 10-Q and 10-K documents of 122 filers' lists named so (round 58: a shifted column gave SunocoCorp's 10-Q
+#: its 8-K's sunc-20261103.htm).
+_DATED_DOCUMENT = re.compile(r"^[a-z][a-z0-9]*-((?:19|20)\d{6})\.htm$")
 
 
 def _form_agrees(form: str, report: date | None, description: str, items: str, document: str = "") -> bool:
@@ -808,17 +824,20 @@ def _form_agrees(form: str, report: date | None, description: str, items: str, d
         or (form != base and letters in {_letters(base), "FORM" + _letters(base)})  # an original relabelled amendment
         or ("10Q" if base == "10-K" else "10K") in letters
         or "8K" in letters
-        or not _periodic_document(page)
+        or not _periodic_document(page, report)
     )
 
 
-def _periodic_document(page: str) -> bool:
-    """A 10-Q's or 10-K's primary document is a web page or text file (or not named), no xsl rendering and not named
-    for another form: all 4,586 of 122 filers' lists are (htm 4,529, none 49, txt 8)."""
+def _periodic_document(page: str, report: date | None) -> bool:
+    """A 10-Q's or 10-K's primary document is a web page or text file (or not named), no xsl rendering, not named
+    for another form, and dated for its report date if named for a ticker and a date: all 4,586 of 122 filers' lists
+    are (htm 4,529, none 49, txt 8)."""
+    dated = _DATED_DOCUMENT.match(page)
     return not (
         page.startswith("xsl")
         or bool(_OTHER_FORM_DOCUMENT.search(page))
         or (bool(page) and not page.endswith((".htm", ".html", ".txt")))
+        or (dated is not None and (report is None or dated.group(1) != report.strftime("%Y%m%d")))
     )
 
 

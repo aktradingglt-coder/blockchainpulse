@@ -6457,27 +6457,15 @@ def _relabel_filing(form: str, to: str, *, drop_report: bool = False) -> Mutator
 
 
 @pytest.mark.parametrize(
-    ("form", "to", "refused"),
-    [
-        ("144", "10-K", True),
-        ("424B2", "10-Q", True),
-        ("8-K", "10-Q", True),
-        ("4", "8-K", False),
-        ("10-Q", "10-K", False),
-    ],
+    ("form", "to"), [("144", "10-K"), ("424B2", "10-Q"), ("8-K", "10-Q"), ("4", "8-K"), ("10-Q", "10-K")]
 )
-async def test_a_filings_row_relabelled_another_form_is_refused(form: str, to: str, refused: bool) -> None:
+async def test_a_filings_row_relabelled_another_form_is_refused(form: str, to: str) -> None:
     """Synthetic: one row of AAPL's filings list given another form (a Form 144 as a 10-K, an 8-K as a 10-Q, a Form 4
     as an 8-K, the newest 10-Q as a 10-K): each was served. A 10-Q or 10-K row reports on a period, its document is
     no rendering and not named for another form and its description names neither the other periodic form nor an
-    8-K, and an 8-K lists its items, on every one of the 4,586 periodic and 13,216 8-K rows of 122 filers: held. A
-    periodic row whose document is a rendering or named for another form (the 144's, 424B2's and 8-K's here) refuses
-    the list, as a shifted document column does."""
-    if refused:
-        with pytest.raises(DataQualityError, match="primary_documents"):
-            await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.FILINGS), {0: _relabel_filing(form, to)})
-    else:
-        await _assert_filing_row_held(_relabel_filing(form, to))
+    8-K, and an 8-K lists its items, on every one of the 4,586 periodic and 13,216 8-K rows of 122 filers: held. One
+    periodic row given another form's document is held; two or more refuse the list, as a shifted column does."""
+    await _assert_filing_row_held(_relabel_filing(form, to))
 
 
 async def test_a_periodic_filing_with_no_report_date_is_refused() -> None:
@@ -7130,16 +7118,22 @@ async def test_a_filings_list_with_its_documents_shifted_a_row_is_refused() -> N
     other filings' documents (a Form 4 rendering, an 8-K, a prospectus) and were served. A 10-Q's or 10-K's primary
     document is a web page or text file not named for another form: all 4,586 of 122 filers' lists are. Half of all
     8-Ks' documents are date-named as 10-Qs' are, so a 10-Q given one shows nothing wrong in its row (round 57: 40 of
-    AAPL's periodic rows were served once a failing row held instead of refusing): a periodic row given another
-    form's document refuses the list."""
+    AAPL's periodic rows were served once a failing row held instead of refusing): two or more periodic rows given
+    another form's document, or a ticker-dated document not dated for their report date, refuse the list. Shifted
+    either way, whole or filtered to the forms that borrow the documents (round 58: forms=8-K served AAPL's 8-K
+    0000320193-26-000024 with a Form 4 rendering)."""
     request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    for shift in (1, -1):
+        for forms in (None, "8-K", "4", "10-Q"):
 
-    def edit(data: dict[str, Any]) -> None:
-        docs = data["filings"]["recent"]["primaryDocument"]
-        data["filings"]["recent"]["primaryDocument"] = docs[1:] + docs[:1]
+            def edit(data: dict[str, Any], shift: int = shift) -> None:
+                docs = data["filings"]["recent"]["primaryDocument"]
+                data["filings"]["recent"]["primaryDocument"] = docs[shift:] + docs[:shift]
 
-    with pytest.raises(DataQualityError, match="primary_documents"):
-        await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+            with pytest.raises(DataQualityError, match="primary_documents"):
+                await _replay(
+                    SecEdgarAdapter, request, {0: _json_edit(edit)}, params={"forms": forms} if forms else None
+                )
 
 
 @pytest.mark.parametrize(("days", "served"), [(6, True), (9, False)])
@@ -7638,3 +7632,75 @@ async def test_a_cot_spreading_figure_that_is_no_number_refuses_its_row() -> Non
 
     with pytest.raises(DataQualityError, match="schema"):
         await _replay(CftcAdapter, request, {0: edit})
+
+
+# --- review round 58 (P1) ---
+
+
+async def test_a_forms_filter_does_not_bypass_the_filings_checks() -> None:
+    """Synthetic (round 58): the newest 10-Q's report date moved between the previous 10-Q's period and the 10-K's,
+    asked for with forms=10-Q: the out-of-order check saw only 10-Qs and served it (MSFT's 10-Q of 2026-10-28 served
+    reporting 2026-04-30, at 10 of 10 lists). The checks run on the whole list before the filter, as company facts'
+    concepts filter does: held, and every served row is a 10-Q."""
+
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        rows = sorted(
+            (recent["filingDate"][i], recent["accessionNumber"][i], i)
+            for i, f in enumerate(recent["form"])
+            if f in ("10-Q", "10-K")
+        )
+        forms = [recent["form"][i] for _, _, i in rows]
+        # the newest first-quarter 10-Q, the 10-K before it and the third-quarter 10-Q before that
+        k = max(k for k in range(2, len(rows)) if forms[k - 2 : k + 1] == ["10-Q", "10-K", "10-Q"])
+        third, annual, first = (rows[k - j][2] for j in (2, 1, 0))
+        between = date.fromisoformat(recent["reportDate"][third]) + timedelta(days=30)
+        assert between < date.fromisoformat(recent["reportDate"][annual])
+        recent["reportDate"][first] = between.isoformat()
+        recent["primaryDocument"][first] = "a10-q.htm"  # a document carrying no date
+
+    request, only = _plan(SecEdgarAdapter, RequestKind.FILINGS), {"forms": "10-Q"}
+    clean = {_filing_key(f) for f in (await _replay(SecEdgarAdapter, request, params=only)).records}
+    resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)}, params=only)
+    assert resp.quarantined
+    assert {f.form for f in resp.records} == {"10-Q"}
+    assert {_filing_key(f) for f in resp.records} <= clean
+
+
+@pytest.mark.parametrize("label", ["10-q", "10-Q ", " 10-Q", "\uff110-Q"])
+async def test_a_form_written_otherwise_than_edgar_writes_it_is_held(label: str) -> None:
+    """Synthetic (round 58): the newest 10-Q relabelled "10-q" with its report date moved back three years escaped
+    every periodic check, compared exactly, and a forms=10-Q filter served it, compared upper-cased (121 of 121
+    lists). All 149,478 genuine forms of 122 filers are upper-case ASCII with no outer space: any other is held."""
+
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        i = recent["form"].index("10-Q")
+        recent["form"][i] = label
+        recent["reportDate"][i] = (date.fromisoformat(recent["reportDate"][i]) - timedelta(days=1095)).isoformat()
+
+    await _assert_filing_row_held(_json_edit(edit))
+    request, only = _plan(SecEdgarAdapter, RequestKind.FILINGS), {"forms": "10-Q"}
+    clean = {_filing_key(f) for f in (await _replay(SecEdgarAdapter, request, params=only)).records}
+    resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)}, params=only)
+    assert resp.records
+    assert {_filing_key(f) for f in resp.records} <= clean
+
+
+@pytest.mark.parametrize(
+    ("page", "report", "agrees"),
+    [
+        ("aapl-20260627.htm", date(2026, 6, 27), True),
+        ("sunc-20261103.htm", date(2026, 9, 30), False),  # SunocoCorp's 8-K document on its 10-Q (round 58)
+        ("d865888d425.htm", date(2026, 9, 30), False),  # a Form 425 document (TechTarget, round 58)
+        ("itt_nt-10q1-25.htm", date(2025, 12, 31), False),  # a late notice's document
+        ("fhb-20200508x10q.htm", date(2020, 3, 31), True),  # named for its filing date, not ticker-date alone
+        ("cal20190722_10q.htm", date(2019, 8, 3), True),
+    ],
+)
+def test_a_periodic_document_named_for_a_date_carries_its_report_date(page: str, report: date, agrees: bool) -> None:
+    """Round 58: a shifted document column served TechTarget's and SunocoCorp's lists, whose 10-Qs borrowed a 425's,
+    an NT 10-Q's and a ticker-dated 8-K's documents. A 10-Q or 10-K document named for its ticker and a date carries
+    its report date on all 1,967 such of 122 filers (documents dated otherwise, 25 genuine, are not read), and none
+    of 4,586 is named for a 425 or an NT 10-Q or 10-K."""
+    assert sec_edgar._periodic_document(page, report) is agrees
