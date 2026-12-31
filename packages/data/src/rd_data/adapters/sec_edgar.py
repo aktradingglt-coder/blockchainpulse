@@ -263,10 +263,18 @@ class SecEdgarAdapter(BaseAdapter):
         # least 3 misplaced on each of the 121 lists with periodic rows, shifted either way, while the rest of the
         # shifted rows show nothing wrong (half of all 8-Ks' documents are date-named). Judged on the whole list before
         # any forms filter (round 58: forms=8-K served a shifted list).
-        misplaced = sum(
-            f.form.removesuffix("/A") in _PERIODIC_FORMS
-            and not _periodic_document((f.primary_document or "").lower(), f.report_date)
-            for f in records
+        # An accession number carries the year EDGAR accepted it in: the acceptance year, in New York, matches it on
+        # 149,478 of 149,478 genuine rows of 122 lists (6 accepted after midnight UTC on 1 January, before it in New
+        # York). The date columns shifted a row (round 62: each filing given its neighbour's dates on 122 of 122 lists)
+        # break it wherever the list crosses a year, at 121 of the 122 lists shifted either way: the whole list's dates
+        # are then out of place, and it is refused. A list whose filings all fall in one year shows nothing (D-039).
+        misplaced, misdated = (
+            sum(
+                f.form.removesuffix("/A") in _PERIODIC_FORMS
+                and not _periodic_document((f.primary_document or "").lower(), f.report_date)
+                for f in records
+            ),
+            sum(not _accepted_in_accession_year(f.accession, f.accepted_at) for f in records),
         )
         duplicates = check_duplicates([f.accession for f in records])
         if wanted:  # the filter applies after every check, as company facts' concepts filter does
@@ -294,6 +302,15 @@ class SecEdgarAdapter(BaseAdapter):
                         detail=f"{misplaced} 10-Q or 10-K row(s) pointing at another filing's document: the document"
                         " column is out of place"
                         if misplaced >= 2
+                        else "ok",
+                    ),
+                    CheckResult(
+                        "acceptance_years",
+                        passed=misdated == 0,
+                        blocking=True,
+                        detail=f"{misdated} filing(s) accepted in another year than their accession number's: the"
+                        " date columns are out of place"
+                        if misdated
                         else "ok",
                     ),
                     CheckResult(
@@ -550,6 +567,18 @@ def _fact_start(fact: Mapping[str, Any]) -> date | None:
     if not isinstance(start, str) or not start:
         raise ValueError("malformed period start")
     return date.fromisoformat(start)
+
+
+#: EDGAR's own clock: New York, at standard time around 1 January, when the accession year turns.
+_EDGAR_NEW_YEAR_OFFSET = timedelta(hours=5)
+
+
+def _accepted_in_accession_year(accession: str, accepted: datetime | None) -> bool:
+    """Whether a filing was accepted, in New York, in the year its accession number names (yy of 0000320193-24-...);
+    with no acceptance time there is nothing to check."""
+    if accepted is None:
+        return True
+    return (accepted - _EDGAR_NEW_YEAR_OFFSET).year % 100 == int(accession.split("-")[1])
 
 
 def _parse_accepted(text: str) -> datetime | None:

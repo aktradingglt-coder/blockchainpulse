@@ -1244,6 +1244,14 @@ company's very first filing has nothing in the response to be compared with, bey
   earlier instances agree within 10^1 on a level that far off too is judged against them (clean-data effect: ledger
   row 65). Net income and its EPS slipped together at COST, whose filing tags no
   pre-tax income line, stay a stated limit (D-039).
+- *A combined COT report as futures only; filings-list dates shifted a row (P1 review round 62).* A COT row's id is
+  its report date, market code and report kind, F or C, on 360 of 360 recorded rows; the futures-and-options
+  combined window relabelled futures only was served fresh with 16% to 45% more open interest, and an id that is not
+  exactly date, code and kind now makes the row malformed. An accession number names the year EDGAR accepted it
+  in: the acceptance year in New York matches it on 149,478 of 149,478 genuine rows of 122 lists (6 accepted after
+  midnight UTC on 1 January, still 31 December there). The filing and acceptance dates shifted a row together were
+  served on 122 of 122 lists; any row accepted outside its accession's year now refuses the list, which refuses 121
+  of the 122 shifted either way, and all 122 genuine lists are served with nothing held.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1497,6 +1505,9 @@ are on 45 filers' company facts to 2026-12-29.
   exchanged in every column of all 60 weeks of the crude cassette were served, 172,680 long for 171,973), a column
   mapping slip with no relation in the source to break; exchanged in the newest week alone, the week is held as a
   large move against the weeks before.
+- A combined report relabelled futures only with every row's id rewritten to the futures-only kind too (round 62):
+  the id is then exactly what a futures-only row's would be, and the positions and open interest carry no mark of
+  the options they include.
 - A dataset without `change_in_*` columns: the printed-change check has nothing to compare. A row with no `id`
   has no id to check its report date by; a date moved together with its id is a coherent rewrite (above).
 - A market's name changed coherently on every row with its code, commodity code and commodity name kept. Rows of
@@ -1527,6 +1538,9 @@ are on 45 filers' company facts to 2026-12-29.
   matches the filing year at 28,006 of 28,010 genuine rows, and no other column of the list carries the accession,
   so the shift is served; the company facts carry each filing's own accession and are not cross-checked against
   the list (D-039's filing-date line).
+- The filings list's date columns shifted a row within one accession year (round 62): a list whose filings all fall
+  in one year (1 of 122 genuine lists, a new filer's 35 filings) or a shift of rows inside one year shows nothing,
+  as every other date relation (order, acceptance before filing, report before filing) moves with the rows.
 - A filings-list report date moved within its form's genuine range (round 57): an 8-K's event moved back up to 450
   days (genuine 8-Ks report up to 371 days back; the reviewer's 8-K moved back 60 or 365 days is served on 120 of
   121 lists), a Form 4's by any amount (genuine lags reach 6,210 days), a proxy statement's meeting moved up to 120
@@ -1607,6 +1621,9 @@ are on 45 filers' company facts to 2026-12-29.
   disagree move together.
 - The newest close slipped alone within the spike bounds (no later candle breaks the open = previous close chain),
   whole-window scale slips, and shifts under ×2.5.
+- Two to four consecutive closes frozen at the previous close with the opens chained and ranges widened (round 62):
+  a run of 5 or more is held or refused, and the one recorded series (60 daily candles, none repeating its previous
+  close) is too little to calibrate a shorter bound on.
 - Volume slips (×50 on the newest bars, every volume ×1000), zero volumes and flat candles: the one recorded series
   (60 daily PF_XBTUSD candles) ranges from 0.27 to 2.8 times its median volume with no zero or flat candle, too
   little to calibrate a bound on.

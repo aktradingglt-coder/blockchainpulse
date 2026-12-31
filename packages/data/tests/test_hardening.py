@@ -6006,7 +6006,7 @@ async def test_a_cot_window_dated_back_a_week_fails_its_row_ids() -> None:
 
     with pytest.raises(DataQualityError, match="schema"):
         await _replay(CftcAdapter, request, {0: back})
-    row = {"id": "261013067651F", "cftc_contract_market_code": "067651"}
+    row = {"id": "261013067651F", "cftc_contract_market_code": "067651", "futonly_or_combined": "FutOnly"}
     cftc._id_matches(row, "2026-10-13")
     with pytest.raises(ValueError, match="does not name"):
         cftc._id_matches(row, "2026-10-06")
@@ -7895,3 +7895,65 @@ def test_a_ratio_is_judged_against_the_filers_recent_level_after_a_unit_change()
     assert recent[19] == -6.0  # its eight nearest earlier instances all at -6
     assert recent[10] is None  # four at 0, four at -6
     assert recent[5] == 0.0
+
+
+# --- review round 62 (P1) ---
+
+
+async def test_a_combined_cot_report_relabelled_futures_only_fails_its_row_ids() -> None:
+    """Synthetic (round 62): the futures-and-options combined window served for a futures-only request, every row's
+    report kind relabelled FutOnly. It was served fresh with 16% to 45% more open interest than the futures-only
+    report. Each id ends in its report kind, F or C (360 of 360 recorded rows), so the rows are malformed."""
+    request = _plan(CftcAdapter, RequestKind.COT, report_type="legacy", futures_only=None)
+    dataset = cftc.DATASETS[("legacy", False)]
+    recorded = [json.loads(p.read_text()) for p in sorted((CASSETTES / "cftc").glob("*.json"))]
+    combined = next(
+        i["response"]["body"]
+        for c in recorded
+        for i in c["interactions"]
+        if i["request"]["url"].endswith(f"/{dataset}.json") and "13874A" in i["request"]["params"]["$where"]
+    )
+
+    def relabel(_body: str) -> str:
+        rows = json.loads(combined)
+        for r in rows:
+            r["futonly_or_combined"] = "FutOnly"
+        return json.dumps(rows)
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(CftcAdapter, request, {0: relabel})
+    row = {"id": "261013067651C", "cftc_contract_market_code": "067651", "futonly_or_combined": "FutOnly"}
+    with pytest.raises(ValueError, match="report kind"):
+        cftc._id_matches(row, "2026-10-13")
+    cftc._id_matches({**row, "futonly_or_combined": "Combined"}, "2026-10-13")
+
+
+async def test_a_filings_list_with_its_dates_shifted_a_row_is_refused() -> None:
+    """Synthetic (round 62): the recorded filings list's filing and acceptance dates moved one row together, each
+    filing given its neighbour's dates: served on 122 of 122 lists. An accession number names the year EDGAR accepted
+    it in (New York time: 149,478 of 149,478 genuine rows), so a list shifted across a year boundary is refused,
+    shifted either way or filtered to one form; a list whose filings all fall in one year is a stated limit."""
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    for shift in (1, -1):
+        for forms in (None, "10-Q", "8-K"):
+
+            def edit(data: dict[str, Any], shift: int = shift) -> None:
+                recent = data["filings"]["recent"]
+                for column in ("filingDate", "acceptanceDateTime"):
+                    values = recent[column]
+                    recent[column] = values[shift:] + values[:shift]
+
+            with pytest.raises(DataQualityError, match="acceptance_years"):
+                await _replay(
+                    SecEdgarAdapter, request, {0: _json_edit(edit)}, params={"forms": forms} if forms else None
+                )
+
+
+def test_an_acceptance_after_midnight_utc_on_new_years_day_is_in_the_year_before() -> None:
+    """Synthetic: a filing accepted at 00:57 UTC on 1 January 2025 was accepted on 31 December 2024 in New York, the
+    year its accession number names (MCD's Form 4 0001567619-24-000427, genuinely): it agrees; a year later does not."""
+    accepted = datetime(2025, 1, 1, 0, 57, tzinfo=UTC)
+    assert sec_edgar._accepted_in_accession_year("0001567619-24-000427", accepted)
+    assert not sec_edgar._accepted_in_accession_year("0001567619-25-000427", accepted)
+    assert not sec_edgar._accepted_in_accession_year("0001567619-24-000427", accepted + timedelta(days=1))
+    assert sec_edgar._accepted_in_accession_year("0001567619-24-000427", None)

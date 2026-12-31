@@ -257,16 +257,19 @@ def _report_day(text: str) -> date:
 
 
 def _id_matches(row: Mapping[str, Any], report_date: str) -> None:
-    """A row's Socrata id begins with its report date (YYMMDD) and market code (261013067651F: 2026-10-13, 067651) on
-    360 of 360 recorded rows. A report date moved alone (round 38: every week of a 45-week window dated a week early
-    was served fresh, each week labelled as the one before) no longer matches it. A row with no id has nothing to
-    check."""
+    """A row's Socrata id is its report date (YYMMDD), market code and report kind, F for futures only and C for
+    futures and options combined (261013067651F: 2026-10-13, 067651, futures only), on 360 of 360 recorded rows. A
+    report date moved alone (round 38: every week of a 45-week window dated a week early was served fresh, each week
+    labelled as the one before) no longer matches it, nor a combined report relabelled futures only (round 62: served
+    fresh with 16% to 45% more open interest). A row with no id has nothing to check."""
     rid = row.get("id")
     if rid is None:
         return
-    expected = report_date[2:4] + report_date[5:7] + report_date[8:10] + str(row.get("cftc_contract_market_code"))
-    if not isinstance(rid, str) or not rid.startswith(expected):
-        raise ValueError(f"row id {rid!r} does not name report date {report_date} and its market code")
+    kind = {"FutOnly": "F", "Combined": "C"}.get(str(row.get("futonly_or_combined")), "?")
+    code = str(row.get("cftc_contract_market_code"))
+    expected = report_date[2:4] + report_date[5:7] + report_date[8:10] + code + kind
+    if not isinstance(rid, str) or rid != expected:
+        raise ValueError(f"row id {rid!r} does not name report date {report_date}, its market code and report kind")
 
 
 class CftcAdapter(BaseAdapter):

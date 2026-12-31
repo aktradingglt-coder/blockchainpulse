@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–61 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–62 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -234,6 +234,8 @@ its outcome.
 | Synthetic (round 60): one fact of COST's newest 10-Q dated a day later than the rest, or the whole 10-Q dated two days after its period end, left the filing out as misdated, and the 10-K before it was served fresh. AMZN's newest 10-K so misdated is left out, and it supersedes the figures shown: stale a week after it, with a note. | `test_a_newest_filing_left_out_as_misdated_turns_the_figures_stale` (`test_hardening.py`) |
 | Synthetic (round 61): the newest filing's diluted and basic EPS set to 0 were served at 42 of 42 filers, as a 0 has no logarithm for the ratio checks. Of 431 genuine zero EPS facts of 123 filers, none sits beside income of $1M or more that its weighted shares put at $0.10 or more a share: AMZN's newest 10-K's EPS so zeroed is held. | `test_a_zero_eps_beside_its_filings_income_is_held` (`test_hardening.py`) |
 | Synthetic (round 61): MCD counts its weighted shares in millions in recent filings, 10^6 from the rest of its history, so the EPS ratio's whole-history level could not judge them and both EPS x10 were served. An instance whose recent instances also sit beyond 10^2.5 from that level is judged against them; one near the whole history's level, or with no such recent move, is judged as before. | `test_a_ratio_is_judged_against_the_filers_recent_level_after_a_unit_change` (`test_hardening.py`) |
+| Synthetic (round 62): the recorded filings list's filing and acceptance dates moved one row together, each filing given its neighbour's dates: served on 122 of 122 lists. An accession number names the year EDGAR accepted it in (New York time: 149,478 of 149,478 genuine rows), so a list shifted across a year boundary is refused, shifted either way or filtered to one form; a list whose filings all fall in one year is a stated limit. | `test_a_filings_list_with_its_dates_shifted_a_row_is_refused` (`test_hardening.py`) |
+| Synthetic: a filing accepted at 00:57 UTC on 1 January 2025 was accepted on 31 December 2024 in New York, the year its accession number names (MCD's Form 4 0001567619-24-000427, genuinely): it agrees; a year later does not. | `test_an_acceptance_after_midnight_utc_on_new_years_day_is_in_the_year_before` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -259,6 +261,7 @@ its outcome.
 | (no docstring) cftc rejects bad params before any request. | `test_cftc_rejects_bad_params_before_any_request` (`test_adapters_unit.py`) |
 | Synthetic: every row's report date moved back 7 days (a Tuesday still), the rows' ids left as they were. The window was served fresh with each week labelled as the one before; each id names its true report date and market code (360 of 360 recorded rows), so the rows are malformed. | `test_a_cot_window_dated_back_a_week_fails_its_row_ids` (`test_hardening.py`) |
 | Synthetic (round 57): the newest week's managed-money spreading given as text: long and short refuse such a row, the spreading figure was served as missing. It fails the schema now. | `test_a_cot_spreading_figure_that_is_no_number_refuses_its_row` (`test_hardening.py`) |
+| Synthetic (round 62): the futures-and-options combined window served for a futures-only request, every row's report kind relabelled FutOnly. It was served fresh with 16% to 45% more open interest than the futures-only report. Each id ends in its report kind, F or C (360 of 360 recorded rows), so the rows are malformed. | `test_a_combined_cot_report_relabelled_futures_only_fails_its_row_ids` (`test_hardening.py`) |
 
 ### Treasury yield curve
 
@@ -493,6 +496,7 @@ These tests assert a warning, not a hold.
 - A newest 10-K at a genuine change of fiscal year: held as off its year end until a later 10-K shows the move.
 - Total assets and its twin keyed ×10 across their whole history where the tagged balance-sheet lines close neither total and no total liabilities is tagged (WMT, NKE, T, DIS: 4 of 43).
 - The filings list's accession column shifted a row: the neighbour's accession carries the same year at 28,006 of 28,010 genuine rows and nothing else in the list anchors it.
+- The filings list's date columns shifted a row within one accession year: no other date relation breaks (round 62).
 - Net income's sign flipped in the newest filing where EPS disagrees in sign and no income-to-common line is tagged (COST; 64 of 20,944 genuine periods disagree).
 - A filings-list report date moved within its form's genuine range: an 8-K's event moved back up to 450 days (genuine 8-Ks reach 371), a Form 4's by any amount, a proxy statement's meeting up to 120 days ahead, a form with no bound moved back, a 10-Q's or 10-K's moved between the periods of the filings around it (round 57).
 - An XBRL filing that is no 10-Q or 10-K relabelled as its own amendment or original (its core type is "XBRL"), a filing relabelled with its core type rewritten to match, and a 10-Q relabelled 10-K (or back) whose description names no form: genuine rows of 122 filers break every marker rule on those forms (rounds 57, 59).
@@ -502,6 +506,7 @@ These tests assert a warning, not a hold.
 - A filings list with no 10-Q or 10-K on its recent page (a foreign filer's 6-Ks and 20-Fs) with its document column shifted: no other form's document carries a rule its row can be checked by (round 58).
 
 ### CFTC
+- A combined report relabelled futures only with each row's id rewritten to the futures-only kind too (round 62).
 - Every week, or the newest week alone, swapped coherently, a week scaled coherently by a factor the open-interest bounds accept, or positions
   and open interest scaled together across the whole window.
 - Two categories exchanged coherently in every column across the whole window (round 57: managed money and other reportables); exchanged in the newest week alone, the week is held.
@@ -520,7 +525,7 @@ These tests assert a warning, not a hold.
 - Open interest scale slips, and an open interest of 0.
 - Funding scaled or sign-reversed with its relative figure; 24h volume scaled with its quote volume.
 - The newest close slipped alone within the spike bounds, whole-window scale slips, shifts under ×2.5.
-- Volume slips, zero volumes and flat candles.
+- Volume slips, zero volumes and flat candles; two to four closes frozen in a row (round 62).
 - A mark slip of 3% or less, or an index slip of 0.3% or less.
 - A ticker with both its symbol and pair taken from another contract on the same pair.
 - A whole ticker rescaled by a power of ten on a pair with no other contract (202 of 207 PF_ pairs).
