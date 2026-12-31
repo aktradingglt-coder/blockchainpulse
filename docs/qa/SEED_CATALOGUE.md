@@ -223,6 +223,7 @@ its outcome.
 | Synthetic: the newest 10-K's headline lines relabelled 10-Q, the rest left a 10-K's (round 55: AAPL's FY2026 diluted EPS of 8.98 and 8 other headline facts were served as a 10-Q's; KO's 10-Q half relabelled served 316 facts as a 10-K's). None of 16,596 genuine accessions of 123 filers carries two forms, and which is true is not known, so every fact of the filing is held; a filing of one form is not. | `test_a_filing_whose_facts_name_two_forms_is_held_whole` (`test_hardening.py`) |
 | Synthetic: the newest filing's accession number given another shape, in company facts (AMZN's newest 10-Q) or the filings list (AAPL's newest row): served, and filing links built on it (round 55: KO served 633 facts under "not-an-accession"). Every one of 2,622,988 genuine facts of 123 filers and 28,010 filings-list rows of 15 is ten digits, two and six. | `test_a_malformed_accession_is_refused` (`test_hardening.py`) |
 | Synthetic: AAPL's newest row's primary document given as another site's address, a path out of its folder, or a name with a space: it was placed in the filing's link (round 55, minor). Every genuine primary document of 29,011 rows names a file, or a rendering's folder and file, in the filing's folder. | `test_a_primary_document_that_is_no_file_of_its_filing_is_refused` (`test_hardening.py`) |
+| Synthetic: AAPL's newest 10-Q, or 8-K, accepted 3 days after its filing date: served (round 55). A 10-K, 10-Q or 8-K is accepted on its filing date or, an evening acceptance on the UTC clock, the next day, on all 1,873 such genuine rows of 16 filers; only other forms are accepted later (no-action letters up to 113 days). A day later is served. | `test_a_periodic_or_current_report_accepted_days_after_its_date_is_refused` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -426,7 +427,13 @@ These tests assert a warning, not a hold.
 - Filers outside the 45 calibrated: genuine facts of a newest filing may be held (193 at 21 of 78 others); older filings' share figures at small filers whose share counts jumped (294 at 8, D-036 11r).
 - A single line slipped by a power of ten with no relation and no stable ratio to anchor it: dividends per share,
   income tax, equity, capex where the genuine ratio rises fast, inventory or long-term debt where the filer's
-  genuine ratio moved or no total liabilities is tagged, and the balance sheet's shares outstanding. (Operating cash flow is tied by the change in cash and held.)
+  genuine ratio moved or no total liabilities is tagged, the balance sheet's shares outstanding, and, with the
+  filing's comparatives kept, the current cell of a part that stays under its total or of a line in no relation
+  (round 55's sweep of 19 lines at 12 filers: 81 of 166 served on 13 lines, among them receivables, accrued and
+  employee liabilities, accumulated depreciation, depreciation and amortization, goodwill, intangibles, current
+  liabilities, lease right-of-use assets, other noncurrent assets and liabilities, PP&E, retained earnings and
+  share-based compensation; D-039). (Operating cash flow is tied by the change in cash and held; an asset part
+  over total assets, or a current part over its current total, is held.)
 - Non-decimal factors on some lines or on a current column alone (×2, ×1.25, assets ×1.5 against liabilities and equity), and two lines of one filing
   exchanging values: flagged where an identity breaks, not held; a swap inside one sum breaks nothing.
 - A copy or carry-forward of fewer than 10 lines of a part, or of under half of them (60% against the previous
@@ -454,6 +461,8 @@ These tests assert a warning, not a hold.
 - Fiscal-year, fiscal-period and XBRL frame labels served as reported; amendments not bounded by the filing window (they never
   date a response); the filings list carries no freshness.
 - A filings-list row rewritten whole as another filing (form, report date, description and items together), and rows removed.
+- A filings-list accession whose ten-digit prefix is replaced by another well-formed CIK (a filing agent's CIK is the
+  prefix on 24,289 of 29,011 genuine rows).
 - A Form 3, 4 or schedule relabelled as its amendment when described other than by its bare form name; 241 of 529 genuine amendments carry no marker.
 - A lone figure under a never-used sibling tag moved under 3.16 times, or with no earlier period of its sign within 400 days (BA's cash flow after a negative year); long-term debt tags are not judged as siblings.
 - A newest line keyed x10 under its own tag with its comparatives removed, when no other check sees it (9 of 160 seeds: PG, SBUX, COST, DIS revenue; UNH, HAS, AT&T, CSCO, MMM cash flow).

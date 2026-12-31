@@ -7439,3 +7439,27 @@ async def test_a_primary_document_that_is_no_file_of_its_filing_is_refused(docum
     request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
     with pytest.raises(DataQualityError, match="schema"):
         await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+
+
+@pytest.mark.parametrize(("form", "days", "refused"), [("10-Q", 3, True), ("8-K", 3, True), ("10-Q", 1, False)])
+async def test_a_periodic_or_current_report_accepted_days_after_its_date_is_refused(
+    form: str, days: int, refused: bool
+) -> None:
+    """Synthetic: AAPL's newest 10-Q, or 8-K, accepted 3 days after its filing date: served (round 55). A 10-K, 10-Q
+    or 8-K is accepted on its filing date or, an evening acceptance on the UTC clock, the next day, on all 1,873 such
+    genuine rows of 16 filers; only other forms are accepted later (no-action letters up to 113 days). A day later is
+    served."""
+
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        i = recent["form"].index(form)
+        recent["acceptanceDateTime"][i] = (
+            f"{date.fromisoformat(recent['filingDate'][i]) + timedelta(days=days)}T15:00:00.000Z"
+        )
+
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    if refused:
+        with pytest.raises(DataQualityError, match="schema"):
+            await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+    else:
+        await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})

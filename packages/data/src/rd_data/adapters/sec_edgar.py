@@ -623,6 +623,12 @@ MAX_FILING_LAG = {"10-Q": timedelta(days=200), "10-K": timedelta(days=150)}
 #: than today (round 52: 1,014 of the 28,010 rows were accepted between 21:00 and 24:00 UTC the day before their date,
 #: and a list or company facts fetched in that window was refused whole as dated in the future).
 ACCEPTANCE_BEFORE_FILING = timedelta(days=8)
+#: Latest acceptance after its filing date for a 10-K, 10-Q or 8-K (amendments included): on the 1,873 genuine rows of
+#: 16 filers it is the next day at most, an evening acceptance on the UTC clock; later ones are other forms (no-action
+#: letters up to 113 days, notices of effectiveness and a proxy filing 3 days, a Form 3 5 days). Round 55: the newest
+#: 10-Q's acceptance moved 3 days after its filing date was served.
+ACCEPTANCE_AFTER_FILING = timedelta(days=1)
+_LATE_ACCEPTANCE_BOUNDED = frozenset({"10-K", "10-Q", "8-K"})
 #: A report date can follow its filing: a proxy statement's is the meeting it calls (up to 57 days on the recording).
 REPORT_AFTER_FILING = timedelta(days=400)
 
@@ -642,13 +648,17 @@ def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, repor
     REPORT_AFTER_FILING after it (a proxy statement reports on its meeting date, up to 57 days later on those
     recorded). An original 10-Q or 10-K also reports on a period ending at most MAX_FILING_LAG before it, as its
     company facts must (round 55: the newest 10-Q's report date moved back 730 days, or the 10-K's 366, was served on
-    15 of 15 lists; the longest genuine lags are 42 and 60 days). Of the 1,001 recorded rows and the 28,010 rows of 15
-    filers' lists, none fails."""
-    if accepted is not None and not filed - ACCEPTANCE_BEFORE_FILING <= accepted.date() <= latest:
-        return False
+    15 of 15 lists; the longest genuine lags are 42 and 60 days), and a 10-K, 10-Q or 8-K is accepted at most
+    ACCEPTANCE_AFTER_FILING after its date (round 55: a 10-Q accepted 3 days later was served). Of the 1,001 recorded
+    rows and the 28,010 rows of 15 filers' lists, none fails."""
+    base = form.removesuffix("/A")
+    if accepted is not None and not (
+        filed - ACCEPTANCE_BEFORE_FILING <= accepted.date() <= latest
+        and (base not in _LATE_ACCEPTANCE_BOUNDED or accepted.date() <= filed + ACCEPTANCE_AFTER_FILING)
+    ):
+        return False  # round 55: a 10-Q accepted 3 days after its filing date was served
     if report is None:
         return True
-    base = form.removesuffix("/A")
     if form in MAX_FILING_LAG and report < filed - MAX_FILING_LAG[form]:
         return False  # round 55: a 10-Q's report date moved back two years was served
     if base in _PERIODIC_FORMS:

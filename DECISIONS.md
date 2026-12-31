@@ -1162,7 +1162,11 @@ company's very first filing has nothing in the response to be compared with, bey
   names "/A" or "AMENDMENT"; a row breaking any of these is refused. The 29,011 genuine rows all pass. Round 55: a
   primary document given as another site's address ("https://evil.example/x.htm") was placed in the filing's link; a
   primary document must name a file, or a rendering's folder and file, in the filing's folder (letters, digits,
-  dots, hyphens and underscores, at most one slash), as all 29,011 genuine rows do.
+  dots, hyphens and underscores, at most one slash), as all 29,011 genuine rows do. A 10-K, 10-Q or 8-K accepted more
+  than a day after its filing date is refused too (round 55: a 10-Q accepted 3 days later was served): all 1,873
+  such genuine rows are accepted on their date or, in the evening on the UTC clock, the next day; later acceptances
+  belong to other forms (no-action letters up to 113 days, notices of effectiveness and a proxy filing 3 days, a
+  Form 3 5 days), which keep the bound of today.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1243,15 +1247,15 @@ are on 45 filers' company facts to 2026-12-29.
   (AAPL, C and ORCL among them) are 10^0.75 or more off, so the cover count does not anchor it. A part keyed x10 that
   stays under its total, or under twice a total of liabilities or costs, is not bounded by it (D-036 6b; round 55).
   The class is wider than these lines: of the round-55 seed script's x10 seeds on the current cells of 19 lines at 12
-  filers, comparatives kept, 92 of 166 were served on 13 lines (served/seeded: receivables 5/11, accrued
-  liabilities 6/6, accumulated depreciation 3/5, depreciation and amortization 7/8, employee liabilities 7/7,
-  goodwill 7/10, intangibles 6/6, current liabilities 2/12, lease right-of-use assets 10/10, other noncurrent assets
-  11/12 and liabilities 11/11, PP&E 5/7, retained earnings 2/12, share-based compensation 10/11; current assets,
-  cost of revenue, gross profit and operating income were all held). The comparative the filing prints does not
+  filers, comparatives kept, 92 of 166 were served on round 55's code and 81 are on the 1.01 part bound, on 13 lines
+  (served/seeded: receivables 1/11, accrued liabilities 6/6, accumulated depreciation 3/5, depreciation and
+  amortization 7/8, employee liabilities 7/7, goodwill 4/10, intangibles 5/6, current liabilities 2/12, lease
+  right-of-use assets 10/10, other noncurrent assets 11/12 and liabilities 11/11, PP&E 2/7, retained earnings 2/12,
+  share-based compensation 10/11; current assets, cost of revenue, gross profit and operating income all held). The comparative the filing prints does not
   anchor such a line: on 25,274 genuine current-against-year-earlier pairs of those 14 lines at 123 filers, 371 move
   10^0.75 or more (share-based compensation 127 of 5,386, goodwill 36 of 1,647, retained earnings 40 of 1,858), so a
-  bound tight enough to catch x10 holds genuine figures. Current assets over total assets, where filers' own tags
-  report it so (CVX, AT&T and CIK 1744489), is held as above.
+  bound tight enough to catch x10 holds genuine figures. Current assets x10 landing between 1 and 2 times total
+  assets (CVX, AT&T, ORCL and CIK 1744489) is held by the part bound since round 55.
 - Non-decimal factors on some lines (×2, ×1.25, assets ×1.5 against liabilities and equity) are flagged by the
   identity checks where they break one, not held: genuine restatements and acquisitions move lines by such factors.
   A whole original filing keyed so breaks no identity and is held by 11q only when its comparatives disagree with
@@ -1386,7 +1390,9 @@ are on 45 filers' company facts to 2026-12-29.
   own freshness; a list missing its newest months is not labelled stale.
 - A filings-list row rewritten whole as another filing (form, report date, primary-document description and items
   together, with dates that fit the new form), and rows removed: the list carries no count or checksum, and a
-  consistent row is a filing as far as the list can tell. The documents it links to name the true form.
+  consistent row is a filing as far as the list can tell. The documents it links to name the true form. An
+  accession's first ten digits are whoever submitted the filing: a filing agent's CIK on 24,289 of 29,011 genuine
+  rows, the filer's own on 4,722, so a row whose prefix is replaced by another well-formed CIK is served (round 55).
 - An amendment described with no marker: a row listed as an amendment must not be described as its bare original
   ("FORM 4") and, for a 10-K, 10-Q or 8-K, must name "/A" or "AMENDMENT"; amendments of other forms are often
   described otherwise ("PRIMARY DOCUMENT", or nothing: 241 of 529 genuine amendments of 16 filers), so a Form 3, 4 or
