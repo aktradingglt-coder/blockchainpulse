@@ -357,7 +357,7 @@ terms allow display but forbid derived data, which the three-tag model could not
   the same for weeks. A Treasury row dated a Saturday or a Sunday is refused (never published), and one dated a
   weekday exchange holiday other than Good Friday (Labor Day, Thanksgiving) is held, not refused, as the bond market
   opens on Good Friday and on some unscheduled exchange closures (round 30: a weekend row made a blocked response
-  look merely stale). A Kraken contract's index must sit within 1% of the median index of the pair's other
+  look merely stale). A Kraken contract's index must sit within 0.3% of the median index of the pair's other
   contracts (they agree within 0.03% on the recording), so a whole ticker scaled together (its mark, index, quotes
   and funding consistent with each other) is held.
 - Corporate actions: an unexplained split-ratio jump blocks the series only when split dates come from a
@@ -1260,9 +1260,13 @@ company's very first filing has nothing in the response to be compared with, bey
   digit by digit while loading markets and raises 10 to a numeric string's exponent while parsing funding, before
   any check of ours: one instrument's precision of 3e9 raised an untyped `MemoryError` after 69 s, and a mark of
   "1e99999999" took 430 s of CPU, blocking every other fetch. The 4 recorded bodies hold integers up to 1.8e12
-  (timestamps in ms), precisions from -3 to 4 and numeric strings of at most 17 characters with no exponent: a body
-  with an integer past 2^53, a precision past 18, or a numeric string longer than 64 characters or with an exponent
-  past 30 is malformed before CCXT parses it (a typed `ProviderDown`, in 0.3 s). Treasury publishes no curve on
+  (timestamps in ms), precisions from -3 to 4 and numeric strings of at most 17 characters in plain decimal form: a
+  body with an integer past 2^53, a precision past 18, or a string that reads as a number (to Python's float(), or
+  to CCXT, which splits at "e" and reads each part with int()) in any other form or with more than 40 digits on a
+  side of its point is malformed before CCXT parses it (a typed `ProviderDown`, in 0.3 s). Round 64 found round 63's
+  pattern for the plain form passed exponents written with leading zeros, underscores or a space (14 to 71 s of
+  CPU) and a precision written with underscores (MemoryError after 103 s); the form is now judged on every string
+  that could be read as a number. Treasury publishes no curve on
   Columbus Day or Veterans Day, when the exchanges open (the recorded 2026 file has no 10/12 row): a curve made up
   for 10/12 was served fresh and cleared the gap warning; rows on those days are now held as exchange-holiday rows
   are, and the gap check no longer expects them.

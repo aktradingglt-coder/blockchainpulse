@@ -123,15 +123,33 @@ class _RoutedKrakenFutures(ccxt_async.krakenfutures):  # type: ignore[misc]  # c
 
 
 #: A number Kraken can send, as the recorded bodies send them (4 bodies, 229 tickers and 300 numeric strings): an
-#: integer up to 1.8e12 (a timestamp in ms), a precision from -3 to 4, a numeric string of at most 17 characters with
-#: no exponent. CCXT expands a precision digit by digit and a numeric string's exponent into a power of 10 (round 63:
-#: a precision of 3e9 raised MemoryError after 69 s; a mark of "1e99999999" took 430 s of CPU, blocking the event
-#: loop), so a body past these bounds, by a wide margin, is malformed before CCXT parses it.
+#: integer up to 1.8e12 (a timestamp in ms), a precision from -3 to 4, a numeric string of at most 17 characters in
+#: plain decimal form (digits, at most one point, a leading minus; no exponent). CCXT expands a precision digit by digit
+#: and a numeric string's exponent into a power of 10 (round 63: a precision of 3e9 raised MemoryError after 69 s; a
+#: mark of "1e99999999" took 430 s of CPU, blocking the event loop), so a body past these bounds, by a wide margin, is
+#: malformed before CCXT parses it. Any string Python reads as a number counts, however written (round 64: underscores,
+#: an exponent's leading zeros and spaces passed a pattern for the plain form and reached CCXT, which reads them all):
+#: it must be in the plain form, within MAX_DIGITS digits on either side of its point.
 MAX_INTEGER = 2**53
 MAX_PRECISION = 18
-MAX_NUMERIC_STRING = 64
-_NUMERIC_STRING = re.compile(r"\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE]([+-]?\d+))?\s*")
-MAX_STRING_EXPONENT = 30
+MAX_DIGITS = 40
+_PLAIN_DECIMAL = re.compile(rf"-?[0-9]{{1,{MAX_DIGITS}}}(?:\.[0-9]{{1,{MAX_DIGITS}}})?", re.ASCII)
+
+
+#: The characters a number can be written with, in any script's digits: CCXT splits a string at its "e" and reads each
+#: part with int(), which takes spaces, underscores and signs (round 64: "1e 10000000" is no float but cost 14.5 s).
+_NUMBER_CHARACTERS = re.compile(r"[\d\s._+eE-]*\d[\d\s._+eE-]*")
+
+
+def _reads_as_number(text: str) -> bool:
+    """Whether a string could be read as a number by Python's float() (nan, inf) or by CCXT's split at "e"."""
+    if _NUMBER_CHARACTERS.fullmatch(text):
+        return True
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
 
 
 def _unbounded_number(body: object) -> str | None:
@@ -152,9 +170,8 @@ def _unbounded_number(body: object) -> str | None:
         elif isinstance(value, float):
             if "recision" in key and not abs(value) <= MAX_PRECISION:
                 return f"{key} past its bounds"
-        elif isinstance(value, str) and (match := _NUMERIC_STRING.fullmatch(value[: MAX_NUMERIC_STRING + 1])):
-            exponent = match.group(1)
-            if len(value) > MAX_NUMERIC_STRING or (exponent and abs(int(exponent[:6])) > MAX_STRING_EXPONENT):
+        elif isinstance(value, str) and _reads_as_number(value):
+            if not _PLAIN_DECIMAL.fullmatch(value):
                 return f"{key or 'a number'} written past its bounds"
             if "recision" in key and abs(float(value)) > MAX_PRECISION:
                 return f"{key} past its bounds"

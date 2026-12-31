@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–63 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–64 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -324,7 +324,7 @@ its outcome.
 | Synthetic: PF_JTOUSD's ticker copied under PF_RENDERUSD's symbol and pair (both on 0.0001 ticks): JTO's mark, open interest and funding were served as RENDER's. No two recorded tickers with open interest share their figures, so every figure of the copy is held. | `test_another_contracts_ticker_copied_under_a_single_contract_pairs_name_is_held` (`test_hardening.py`) |
 | Synthetic: PF_XBTUSD's index, its mark and index, or every price set to 0: a zero index was served beside a live mark (the mark-index gap is judged only on a positive index). None of the 229 recorded tickers has a price at or below zero, so every figure of the ticker is held. | `test_a_kraken_ticker_with_a_zero_price_is_held_whole` (`test_hardening.py`) |
 | Synthetic (round 63): one instrument nobody asked for given a contractValueTradePrecision of 3e9 (recorded: -3 to 4). CCXT expands a precision digit by digit while loading markets, before any check of ours: MemoryError after 69 s escaped fetch untyped. A precision past 18 is malformed before CCXT parses it: a typed outage. | `test_a_kraken_precision_past_its_bounds_is_a_typed_outage` (`test_hardening.py`) |
-| Synthetic (round 63): PF_XBTUSD's mark given as the string "1e99999999": CCXT raised 10 to its exponent while parsing funding, 430 s of CPU that blocked every other fetch on the event loop. Recorded numeric strings have at most 17 characters and no exponent: one with an exponent past 30, or longer than 64 characters, is malformed. | `test_a_kraken_number_written_past_its_bounds_is_a_typed_outage` (`test_hardening.py`) |
+| Synthetic (rounds 63, 64): PF_XBTUSD's mark given as the string "1e99999999": CCXT raised 10 to its exponent while parsing funding, 430 s of CPU that blocked every other fetch on the event loop; written with an exponent's leading zeros, underscores or a space it passed a pattern for the plain form (round 64: 14 to 71 s). Recorded numeric strings are plain decimals of at most 17 characters: any string that reads as a number in another form, or with more than 40 digits on a side of its point, is malformed. | `test_a_kraken_number_written_past_its_bounds_is_a_typed_outage` (`test_hardening.py`) |
 | The bounds leave every recorded number as it is: a timestamp in ms, a precision of -3, a price as a string. | `test_kraken_numbers_within_their_bounds_pass` (`test_hardening.py`) |
 
 ### EIA weekly inventories

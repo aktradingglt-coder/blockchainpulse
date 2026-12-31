@@ -7984,12 +7984,36 @@ async def test_a_kraken_precision_past_its_bounds_is_a_typed_outage(kind: Reques
     with pytest.raises(ProviderDown, match="past its bounds"):
         await _replay(KrakenFuturesAdapter, request, dict.fromkeys(range(len(cassette.interactions)), edit))
 
+    def written(body: str) -> str:  # round 64: the same precision as a string with underscores, which int() reads
+        data = json.loads(body)
+        if "instruments" in data:
+            data["instruments"][-1]["contractValueTradePrecision"] = "3_000_000_000"
+        return json.dumps(data)
 
-@pytest.mark.parametrize("value", ["1e99999999", "1e-9999999", "9" * 65])
+    with pytest.raises(ProviderDown, match="past its bounds"):
+        await _replay(KrakenFuturesAdapter, request, dict.fromkeys(range(len(cassette.interactions)), written))
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "1e99999999",
+        "1e-9999999",
+        "9" * 65,
+        "1e0000030000000",
+        "1e10_000_000",
+        "1e 10000000",
+        "1E+000099999",
+        " 1e99999999",
+        "nan",
+    ],
+)
 async def test_a_kraken_number_written_past_its_bounds_is_a_typed_outage(value: str) -> None:
-    """Synthetic (round 63): PF_XBTUSD's mark given as the string "1e99999999": CCXT raised 10 to its exponent while
-    parsing funding, 430 s of CPU that blocked every other fetch on the event loop. Recorded numeric strings have at
-    most 17 characters and no exponent: one with an exponent past 30, or longer than 64 characters, is malformed."""
+    """Synthetic (rounds 63, 64): PF_XBTUSD's mark given as the string "1e99999999": CCXT raised 10 to its exponent
+    while parsing funding, 430 s of CPU that blocked every other fetch on the event loop; written with an exponent's
+    leading zeros, underscores or a space it passed a pattern for the plain form (round 64: 14 to 71 s). Recorded
+    numeric strings are plain decimals of at most 17 characters: any string that reads as a number in another form,
+    or with more than 40 digits on a side of its point, is malformed."""
 
     def seed(t: dict[str, Any]) -> None:
         t["markPrice"] = value
@@ -8000,7 +8024,11 @@ async def test_a_kraken_number_written_past_its_bounds_is_a_typed_outage(value: 
 
 def test_kraken_numbers_within_their_bounds_pass() -> None:
     """The bounds leave every recorded number as it is: a timestamp in ms, a precision of -3, a price as a string."""
-    body = {"serverTime": 1785369600000, "instruments": [{"contractValueTradePrecision": -3}], "x": ["64000.5", "1e-5"]}
+    body = {
+        "serverTime": 1785369600000,
+        "instruments": [{"contractValueTradePrecision": -3}],
+        "x": ["64000.5", "-0.0012", "PF_XBTUSD", "2026-10-21T09:37:40.471Z", "perpetual", "-", ""],
+    }
     assert kraken_futures._unbounded_number(body) is None
     assert kraken_futures._unbounded_number({"a": [[[2**60]]]}) is not None
     assert kraken_futures._unbounded_number({"tickPrecision": 19.0}) is not None

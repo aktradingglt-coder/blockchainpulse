@@ -392,7 +392,7 @@ class SecEdgarAdapter(BaseAdapter):
                 "scale_consistency",
                 passed=not held,
                 blocking=False,
-                detail=f"{len(held)} fact(s) with a likely scale error (x1000) quarantined" if held else "ok",
+                detail=f"{len(held)} fact(s) with a likely scale or sign error quarantined" if held else "ok",
                 indices=tuple(sorted(held)),
             ),
             CheckResult(
