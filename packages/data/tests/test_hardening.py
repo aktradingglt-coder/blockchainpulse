@@ -5469,18 +5469,32 @@ async def test_a_kraken_index_slipped_alone_past_its_pairs_spread_is_held() -> N
     assert "index_price" not in shown
 
 
+def _filing_key(f: Any) -> tuple[Any, ...]:
+    return (f.accession, f.form, f.filed, f.accepted_at, f.report_date, f.primary_document)
+
+
+async def _assert_filing_row_held(mutate: Mutator, *, at_most: int = 12) -> None:
+    """AAPL's recorded filings list with `mutate` applied: the list is served, rows are held (at most `at_most`, the
+    seeded row and those it contradicts), and nothing is served that the genuine list does not hold as it is."""
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    clean = {_filing_key(f) for f in (await _replay(SecEdgarAdapter, request)).records}
+    resp = await _replay(SecEdgarAdapter, request, {0: mutate})
+    assert 0 < len(resp.quarantined) <= at_most
+    assert resp.records
+    assert {_filing_key(f) for f in resp.records} <= clean
+    assert any(c.name == "filing_rows" and not c.passed and not c.blocking for c in resp.quality.checks)
+
+
 async def test_a_filings_list_row_accepted_in_the_future_is_rejected() -> None:
     """The newest filing's acceptance time moved to 2031, or its report date to 2030: no filing of 2026 carries them
-    (none of the 1,001 recorded rows fails), so the row fails the schema and the list is refused, as for any row that
-    cannot be a filing."""
-    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    (none of the 149,478 rows of 122 filers' lists does), so the row is held and the rest of the list served (round
+    57: a row failing its checks had refused the list whole, which the checks did to 41 genuine lists of 122)."""
     for field, value in (("acceptanceDateTime", "2031-01-01T12:00:00.000Z"), ("reportDate", "2030-12-31")):
 
         def edit(data: dict[str, Any], field: str = field, value: str = value) -> None:
             data["filings"]["recent"][field][0] = value
 
-        with pytest.raises(DataQualityError, match="schema"):
-            await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+        await _assert_filing_row_held(_json_edit(edit))
 
 
 @pytest.mark.parametrize("val", [True, 10**400])
@@ -5565,18 +5579,16 @@ async def test_a_cot_spreading_position_off_its_printed_share_or_change_is_not_s
 
 @pytest.mark.parametrize("form", ["10-Q", "8-K"])
 async def test_a_filings_list_report_date_after_its_filing_is_rejected(form: str) -> None:
-    """A 10-Q reporting on a period that ends after it was filed, or an 8-K on an event after it (on the recorded list
-    10-Q and 10-K periods end 32 to 37 days before filing and no 8-K reports a later date): the row fails the
-    schema. A proxy statement may report a later meeting date and keeps the wide bound."""
-    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    """A 10-Q reporting on a period that ends after it was filed, or an 8-K on an event after it: held. Of 76,003
+    genuine rows of 122 filers with a report date, only proxy and information statements and a redemption notice (874
+    rows) report after filing."""
 
     def edit(data: dict[str, Any]) -> None:
         recent = data["filings"]["recent"]
         k = recent["form"].index(form)
         recent["reportDate"][k] = (date.fromisoformat(recent["filingDate"][k]) + timedelta(days=30)).isoformat()
 
-    with pytest.raises(DataQualityError, match="schema"):
-        await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+    await _assert_filing_row_held(_json_edit(edit))
 
 
 def test_an_amendment_does_not_make_old_figures_current() -> None:
@@ -6445,22 +6457,33 @@ def _relabel_filing(form: str, to: str, *, drop_report: bool = False) -> Mutator
 
 
 @pytest.mark.parametrize(
-    ("form", "to"), [("144", "10-K"), ("424B2", "10-Q"), ("8-K", "10-Q"), ("4", "8-K"), ("10-Q", "10-K")]
+    ("form", "to", "refused"),
+    [
+        ("144", "10-K", True),
+        ("424B2", "10-Q", True),
+        ("8-K", "10-Q", True),
+        ("4", "8-K", False),
+        ("10-Q", "10-K", False),
+    ],
 )
-async def test_a_filings_row_relabelled_another_form_is_refused(form: str, to: str) -> None:
+async def test_a_filings_row_relabelled_another_form_is_refused(form: str, to: str, refused: bool) -> None:
     """Synthetic: one row of AAPL's filings list given another form (a Form 144 as a 10-K, an 8-K as a 10-Q, a Form 4
-    as an 8-K, the newest 10-Q as a 10-K): each was served. A 10-Q or 10-K row reports on a period and its document
-    is described as its form, and an 8-K lists its items, on every one of 29,011 genuine rows of 16 filers."""
-    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
-    with pytest.raises(DataQualityError, match="schema"):
-        await _replay(SecEdgarAdapter, request, {0: _relabel_filing(form, to)})
+    as an 8-K, the newest 10-Q as a 10-K): each was served. A 10-Q or 10-K row reports on a period, its document is
+    no rendering and not named for another form and its description names neither the other periodic form nor an
+    8-K, and an 8-K lists its items, on every one of the 4,586 periodic and 13,216 8-K rows of 122 filers: held. A
+    periodic row whose document is a rendering or named for another form (the 144's, 424B2's and 8-K's here) refuses
+    the list, as a shifted document column does."""
+    if refused:
+        with pytest.raises(DataQualityError, match="primary_documents"):
+            await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.FILINGS), {0: _relabel_filing(form, to)})
+    else:
+        await _assert_filing_row_held(_relabel_filing(form, to))
 
 
 async def test_a_periodic_filing_with_no_report_date_is_refused() -> None:
-    """Synthetic: the newest 10-Q's report date removed: a periodic row with no report date passed every date check."""
-    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
-    with pytest.raises(DataQualityError, match="schema"):
-        await _replay(SecEdgarAdapter, request, {0: _relabel_filing("10-Q", "10-Q", drop_report=True)})
+    """Synthetic: the newest 10-Q's report date removed: a periodic row with no report date passed every date check.
+    Held."""
+    await _assert_filing_row_held(_relabel_filing("10-Q", "10-Q", drop_report=True))
 
 
 @pytest.mark.parametrize(
@@ -7105,24 +7128,25 @@ async def test_a_stub_filing_does_not_make_a_stale_company_fresh() -> None:
 async def test_a_filings_list_with_its_documents_shifted_a_row_is_refused() -> None:
     """Synthetic: the recorded filings list's primary-document column moved one row: 10-Qs and 10-Ks pointed at
     other filings' documents (a Form 4 rendering, an 8-K, a prospectus) and were served. A 10-Q's or 10-K's primary
-    document is an .htm page not named for another form: all 414 of the 15 recorded lists' are, and 14,771 of their
-    other filings' documents are named for their form."""
+    document is a web page or text file not named for another form: all 4,586 of 122 filers' lists are. Half of all
+    8-Ks' documents are date-named as 10-Qs' are, so a 10-Q given one shows nothing wrong in its row (round 57: 40 of
+    AAPL's periodic rows were served once a failing row held instead of refusing): a periodic row given another
+    form's document refuses the list."""
     request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
 
     def edit(data: dict[str, Any]) -> None:
         docs = data["filings"]["recent"]["primaryDocument"]
         data["filings"]["recent"]["primaryDocument"] = docs[1:] + docs[:1]
 
-    with pytest.raises(DataQualityError, match="schema"):
+    with pytest.raises(DataQualityError, match="primary_documents"):
         await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
 
 
 @pytest.mark.parametrize(("days", "served"), [(6, True), (9, False)])
 async def test_a_filing_accepted_across_a_holiday_break_is_served(days: int, served: bool) -> None:
     """The newest filing accepted 6 days before its filing date, as a Citigroup 424B2 genuinely was across Christmas
-    2025 (its whole list of 13,975 rows was refused at a 5-day bound): served. 9 days before, no filing of 28,010
-    genuine rows of 15 filers: the row fails the schema and the list is refused."""
-    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    2025 (its whole list of 13,975 rows was refused at a 5-day bound): served. 9 days before, as no filing of 149,478
+    genuine rows of 122 filers but the SEC's own orders and notices on applications is: held."""
 
     def edit(data: dict[str, Any]) -> None:
         recent = data["filings"]["recent"]
@@ -7130,11 +7154,11 @@ async def test_a_filing_accepted_across_a_holiday_break_is_served(days: int, ser
         recent["acceptanceDateTime"][0] = f"{accepted.isoformat()}T23:21:00.000Z"
 
     if served:
-        resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+        resp = await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.FILINGS), {0: _json_edit(edit)})
         assert resp.records
+        assert not resp.quarantined
     else:
-        with pytest.raises(DataQualityError, match="schema"):
-            await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+        await _assert_filing_row_held(_json_edit(edit))
 
 
 # --- review round 52 (P1) ---
@@ -7274,33 +7298,35 @@ def test_a_newest_revenue_keyed_ten_times_under_a_tag_never_used_is_held(factor:
 # --- review round 54 (P1) ---
 
 
-@pytest.mark.parametrize(("form", "to"), [("10-K", "10-K/A"), ("10-Q", "10-Q/A"), ("8-K", "8-K/A"), ("8-K/A", "8-K")])
+@pytest.mark.parametrize(("form", "to"), [("10-K", "10-K/A"), ("10-Q", "10-Q/A")])
 async def test_a_filings_row_relabelled_as_its_own_amendment_or_original_is_refused(form: str, to: str) -> None:
-    """Synthetic: AAPL's newest 10-K listed as a 10-K/A, a 10-Q as a 10-Q/A, an 8-K as an 8-K/A, or an 8-K/A
-    described as one listed as an 8-K: each was served, as the form check read the form
-    without its "/A" (round 54). Of 27,510 genuine rows that are no amendment none is described "/A", and every
-    10-Q/A, 10-K/A and 8-K/A of 35 is described "/A" or "AMENDMENT"."""
-    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
-    with pytest.raises(DataQualityError, match="schema"):
-        await _replay(SecEdgarAdapter, request, {0: _relabel_filing(form, to)})
+    """Synthetic: AAPL's newest 10-K listed as a 10-K/A, or a 10-Q as a 10-Q/A: each was served, as the form check
+    read the form without its "/A" (round 54). No genuine 10-Q/A or 10-K/A of 122 filers is described by its
+    original's bare name ("10-K", "FORM 10-Q"): held. An 8-K relabelled 8-K/A, or an 8-K/A described as one relabelled
+    8-K, is a stated limit (test_an_amendment_marker_is_read_on_periodic_reports_only)."""
+    await _assert_filing_row_held(_relabel_filing(form, to))
 
 
 @pytest.mark.parametrize(
     ("form", "description", "agrees"),
     [
-        ("4/A", "FORM 4", False),  # a Form 4 relabelled as its amendment
-        ("4/A", "FORM 4/A", True),
-        ("4/A", "PRIMARY DOCUMENT", True),  # 23 genuine 4/A rows carry no marker
-        ("4", "FORM 4/A", False),  # an amendment relabelled as its original
-        ("4", "FORM 4", True),
-        ("SC 13G/A", "SEC SCHEDULE 13G", True),  # a genuine description naming the schedule, not the form
+        ("10-K/A", "10-K", False),  # a 10-K relabelled as its amendment
+        ("10-K/A", "", True),  # 10 genuine 10-K/A rows carry no description
+        ("10-Q", "10-Q/A", False),  # an amendment relabelled as its original
+        ("10-Q", "", True),  # 192 genuine 10-Q rows carry no description
+        ("8-K/A", "8-K", True),  # 46 genuine 8-K/A rows are described "8-K" or not marked
+        ("8-K", "8-K/A ITEM 5.02", True),  # a genuine 8-K described so
+        ("4/A", "FORM 4", True),  # a genuine 4/A described so
+        ("PRE 14A", "NOT RELATED TO A MERGER/ACQUISITION", True),  # "/A" inside a genuine description
     ],
 )
-def test_an_amendment_marker_is_judged_on_every_form(form: str, description: str, agrees: bool) -> None:
-    """Amendments of forms other than 10-K, 10-Q and 8-K are often described with no marker, but none of 529 genuine
-    amendments of 16 filers is described by its original form's bare name ("FORM 4"), as 7,026 originals are, and
-    no original is described "/A" (round 54: AAPL's newest Form 4 served as a 4/A)."""
-    assert sec_edgar._form_agrees(form, None, description, "", "doc.xml") is agrees
+def test_an_amendment_marker_is_read_on_periodic_reports_only(form: str, description: str, agrees: bool) -> None:
+    """Round 54 judged the amendment marker on every form; on 122 filers' lists genuine rows of 8-K, 8-K/A, 4/A, SC
+    13G, 425, SD/A, S-4/A, DEFA14C and PRE 14A broke it (round 57), so it is read on 10-Qs and 10-Ks only, where none
+    of 4,586 genuine rows does. An 8-K or Form 4 relabelled as its amendment or original is a stated limit (D-039)."""
+    report = date(2026, 6, 30) if form.removesuffix("/A") in ("10-K", "10-Q") else None
+    items = "5.02" if form.startswith("8-K") else ""
+    assert sec_edgar._form_agrees(form, report, description, items, "doc.htm") is agrees
 
 
 @pytest.mark.parametrize("factor", [1.0, 10.0, 0.1])
@@ -7368,15 +7394,13 @@ def _report_moved_back(days: int, form: str) -> Mutator:
     return _json_edit(edit)
 
 
-@pytest.mark.parametrize(("form", "days"), [("10-Q", 730), ("10-K", 366)])
+@pytest.mark.parametrize(("form", "days"), [("10-Q", 730), ("10-K", 366), ("10-Q", 150), ("10-K", 120)])
 async def test_a_periodic_filing_reporting_on_a_period_years_before_it_is_refused(form: str, days: int) -> None:
-    """Synthetic: AAPL's newest 10-Q given a report date two years earlier, or its newest 10-K one year earlier: each
-    was served (round 55: on 15 of 15 lists, CAT's 10-Q of 2026-11-04 reporting on 2024-09-30). An original 10-Q or
-    10-K reports on a period ending at most 200 or 150 days before it, as its company facts must; the longest genuine
-    lags of 29,011 rows are 42 and 60 days."""
-    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
-    with pytest.raises(DataQualityError, match="schema"):
-        await _replay(SecEdgarAdapter, request, {0: _report_moved_back(days, form)})
+    """Synthetic: AAPL's newest 10-Q given a report date two years (or 150 days) earlier, or its newest 10-K one year
+    (or 120 days) earlier: each was served (round 55: on 15 of 15 lists; round 57: 150 and 120 days within every
+    bound). Original 10-Qs and 10-Ks report on periods in their filing order: none of 4,421 of 122 filers does
+    otherwise. The moved row and the earlier ones it contradicts are held."""
+    await _assert_filing_row_held(_report_moved_back(days, form))
 
 
 def test_a_filing_whose_facts_name_two_forms_is_held_whole() -> None:
@@ -7442,13 +7466,13 @@ async def test_a_primary_document_that_is_no_file_of_its_filing_is_refused(docum
         await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
 
 
-@pytest.mark.parametrize(("form", "days", "refused"), [("10-Q", 3, True), ("8-K", 3, True), ("10-Q", 1, False)])
+@pytest.mark.parametrize(("form", "days", "held"), [("10-Q", 3, True), ("8-K", 3, True), ("10-Q", 2, False)])
 async def test_a_periodic_or_current_report_accepted_days_after_its_date_is_refused(
-    form: str, days: int, refused: bool
+    form: str, days: int, held: bool
 ) -> None:
     """Synthetic: AAPL's newest 10-Q, or 8-K, accepted 3 days after its filing date: served (round 55). A 10-K, 10-Q
-    or 8-K is accepted on its filing date or, an evening acceptance on the UTC clock, the next day, on all 1,873 such
-    genuine rows of 16 filers; only other forms are accepted later (no-action letters up to 113 days). A day later is
+    or 8-K is accepted at most 2 days after its filing date on all 17,802 such genuine rows of 122 filers (a
+    TRIO-TECH 10-K at 23:14 Eastern the next day); only other forms are accepted later: held. 2 days later is
     served."""
 
     def edit(data: Any) -> None:
@@ -7458,12 +7482,11 @@ async def test_a_periodic_or_current_report_accepted_days_after_its_date_is_refu
             f"{date.fromisoformat(recent['filingDate'][i]) + timedelta(days=days)}T15:00:00.000Z"
         )
 
-    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
-    if refused:
-        with pytest.raises(DataQualityError, match="schema"):
-            await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+    if held:
+        await _assert_filing_row_held(_json_edit(edit))
     else:
-        await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+        resp = await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.FILINGS), {0: _json_edit(edit)})
+        assert not resp.quarantined
 
 
 # --- review round 56 (P1) ---
@@ -7513,3 +7536,105 @@ def test_long_term_debt_in_another_currency_beside_its_dollar_total_is_not_held(
     assert not sec_scale.unit_class_slips([*records, *euro])
     alone = [r for r in records if r.concept != "LongTermDebtCurrent"]
     assert sec_scale.unit_class_slips([*alone, *euro]) == {len(alone)}
+
+
+# --- review round 57 (P1) ---
+
+
+def _report_at(form: str, shift: int, *, to: str | None = None) -> Mutator:
+    """The newest row of `form` on AAPL's recorded list (relabelled `to`) reporting `shift` days from its filing."""
+
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        i = recent["form"].index(form)
+        if to:
+            recent["form"][i] = to
+        recent["reportDate"][i] = (date.fromisoformat(recent["filingDate"][i]) + timedelta(days=shift)).isoformat()
+
+    return _json_edit(edit)
+
+
+@pytest.mark.parametrize(
+    ("form", "to", "shift", "held"),
+    [
+        ("8-K", None, -730, True),
+        ("8-K", None, -60, False),  # within the 371 days genuine 8-Ks reach: a stated limit
+        ("3", None, -3650, True),
+        ("3", None, -400, False),
+        ("3", "13F-HR", 120, True),
+        ("3", "13F-HR", -730, True),
+        ("3", "13F-HR", -40, False),
+        ("3", "11-K", -1825, True),
+        ("3", "11-K", -180, False),
+        ("DEF 14A", None, 365, True),
+        ("DEF 14A", None, 60, False),
+        ("4", None, 30, True),
+    ],
+)
+async def test_a_report_date_outside_its_forms_genuine_range_is_held(
+    form: str, to: str | None, shift: int, held: bool
+) -> None:
+    """Synthetic (round 57): a 13F-HR reporting 120 days after its filing, an 8-K's event moved back two years, a Form
+    3's ten years, an 11-K's five and a 13F-HR's two were served. Of 76,003 genuine rows of 122 filers with a report
+    date only proxy and information statements and a redemption notice report after filing (at most 86 days), and the
+    longest genuine lags are 371 days for an 8-K, 1,469 for a Form 3, 195 for an 11-K and 55 for a 13F-HR: rows past
+    REPORT_AFTER_FILING or their form's REPORT_LAG_BOUND are held, those within their genuine range served."""
+    mutate = _report_at(form, shift, to=to)
+    if held:
+        await _assert_filing_row_held(mutate)
+    else:
+        resp = await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.FILINGS), {0: mutate})
+        assert not resp.quarantined
+
+
+async def test_genuine_filings_rows_of_small_and_old_filers_are_served() -> None:
+    """Rows shaped as genuine rows of the 122 filers' lists that round 57 found refusing their whole lists (41 of 122):
+    a 10-Q with no description and a document form10-q.htm (192 such), a 10-Q described "QUARTERLY REPORT", a 10-K
+    filed as text (a69915e10-k.txt), an 8-K/A described "8-K" (Ford, Gap, UNH), a 10-Q reporting on its filing date
+    (First Northern Community Bancorp) and an SEC order on an application accepted months before its date (Logan
+    Ridge's APP ORDR). Every row is served and none is held."""
+
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        quarters = [i for i, f in enumerate(recent["form"]) if f == "10-Q"]
+        recent["primaryDocDescription"][quarters[0]] = ""
+        recent["primaryDocument"][quarters[0]] = "form10-q.htm"
+        recent["primaryDocDescription"][quarters[1]] = "QUARTERLY REPORT"
+        recent["reportDate"][quarters[-1]] = recent["filingDate"][quarters[-1]]
+        annual = recent["form"].index("10-K")
+        recent["primaryDocument"][annual] = "a69915e10-k.txt"
+        recent["primaryDocDescription"][recent["form"].index("8-K/A")] = "8-K"
+        order = recent["form"].index("UPLOAD")
+        recent["form"][order] = "APP ORDR"
+        accepted = date.fromisoformat(recent["filingDate"][order]) - timedelta(days=197)
+        recent["acceptanceDateTime"][order] = f"{accepted.isoformat()}T18:04:00.000Z"
+
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    clean = await _replay(SecEdgarAdapter, request)
+    resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+    assert not resp.quarantined
+    assert len(resp.records) == len(clean.records)
+
+
+@pytest.mark.parametrize(("form", "lag", "agrees"), [("10-Q", 544, True), ("10-K", 452, True), ("10-Q", 701, False)])
+def test_a_late_filers_catch_up_report_is_served(form: str, lag: int, agrees: bool) -> None:
+    """Lodging Fund REIT III filed its 10-Q for September 2022 on 2024-03-27, 544 days later, and its 10-K for 2022
+    452 days later (round 55's bound of 200 and 150 days refused its list, and six more, whole). A 10-Q or 10-K
+    original reports at most LIST_MAX_REPORT_LAG before its filing."""
+    filed = date(2024, 3, 27)
+    assert sec_edgar._filing_dates_agree(form, filed, None, filed - timedelta(days=lag), date(2026, 12, 31)) is agrees
+
+
+async def test_a_cot_spreading_figure_that_is_no_number_refuses_its_row() -> None:
+    """Synthetic (round 57): the newest week's managed-money spreading given as text: long and short refuse such a row,
+    the spreading figure was served as missing. It fails the schema now."""
+    request = _plan(CftcAdapter, RequestKind.COT, report_type="disaggregated", futures_only=None)
+
+    def edit(body: str) -> str:
+        rows = json.loads(body)
+        field = next(f for f in ("m_money_positions_spread", "m_money_positions_spread_all") if f in rows[0])
+        rows[0][field] = "n/a"
+        return json.dumps(rows)
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(CftcAdapter, request, {0: edit})

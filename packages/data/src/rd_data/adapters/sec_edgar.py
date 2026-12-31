@@ -262,6 +262,12 @@ class SecEdgarAdapter(BaseAdapter):
         records = [records[k] for k in order]
         held |= _out_of_order_reports(records, held)
         served = [f for k, f in enumerate(records) if k not in held]
+        # A periodic report given another filing's document never occurs on 122 genuine lists: the document column is
+        # shifted, which a row cannot show where the borrowed document is date-named (half of all 8-Ks' are).
+        misplaced = sum(
+            f.form.removesuffix("/A") in _PERIODIC_FORMS and not _periodic_document((f.primary_document or "").lower())
+            for f in records
+        )
         quality = with_schema_rejections(
             DataQualityReport(
                 f"sec:filings:{cik}",
@@ -269,6 +275,15 @@ class SecEdgarAdapter(BaseAdapter):
                     subject,
                     check_provider_order(raw_dates, descending=True),  # EDGAR lists the newest filing first
                     check_duplicates([f.accession for f in records]),
+                    CheckResult(
+                        "primary_documents",
+                        passed=not misplaced,
+                        blocking=True,
+                        detail=f"{misplaced} 10-Q or 10-K row(s) pointing at another filing's document: the document"
+                        " column is out of place"
+                        if misplaced
+                        else "ok",
+                    ),
                     CheckResult(
                         "filing_rows",
                         passed=not held,
@@ -762,9 +777,12 @@ def _transition_days(data: Mapping[str, Any]) -> frozenset[date]:
     return frozenset(day for acc, day in days.items() if count[acc, currency] >= TRANSITION_SHARE * median)
 
 
-#: A primary document named for another form (an 8-K's d65802d8k.htm, a prospectus's form424b2.htm): 14,771 of the 15
-#: recorded lists' other filings are named so and none of their 414 10-Qs and 10-Ks ("8k" after a digit is a year).
-_OTHER_FORM_DOCUMENT = re.compile(r"(?<![0-9])(?:8-?k|424b|def ?14a|13[dg]|fwp|11-?k|20-?f|40-?f)(?![a-z])")
+#: A primary document named for another form (an 8-K's d65802d8k.htm or AAPL's a8-kq320166252016.htm, a prospectus's
+#: form424b2.htm): 6,922 of the 13,216 8-K documents of 122 filers' lists are named so and none of their 4,586 10-Q
+#: and 10-K documents ("8k" after a digit is a year).
+_OTHER_FORM_DOCUMENT = re.compile(
+    r"(?<![0-9])(?:8-k|8k(?![a-z])|424b|def ?14a|13[dg](?![a-z])|fwp|11-?k(?![a-z])|20-?f(?![a-z])|40-?f(?![a-z]))"
+)
 
 
 def _form_agrees(form: str, report: date | None, description: str, items: str, document: str = "") -> bool:
@@ -790,7 +808,15 @@ def _form_agrees(form: str, report: date | None, description: str, items: str, d
         or (form != base and letters in {_letters(base), "FORM" + _letters(base)})  # an original relabelled amendment
         or ("10Q" if base == "10-K" else "10K") in letters
         or "8K" in letters
-        or page.startswith("xsl")
+        or not _periodic_document(page)
+    )
+
+
+def _periodic_document(page: str) -> bool:
+    """A 10-Q's or 10-K's primary document is a web page or text file (or not named), no xsl rendering and not named
+    for another form: all 4,586 of 122 filers' lists are (htm 4,529, none 49, txt 8)."""
+    return not (
+        page.startswith("xsl")
         or bool(_OTHER_FORM_DOCUMENT.search(page))
         or (bool(page) and not page.endswith((".htm", ".html", ".txt")))
     )

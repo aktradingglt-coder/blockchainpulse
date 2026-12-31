@@ -1141,40 +1141,57 @@ company's very first filing has nothing in the response to be compared with, bey
   break: round 51, a Citigroup 424B2 accepted 6 days before its date across Christmas refused its whole list at 5)
   before its filing date or dated more than 8 days after today (round 52: EDGAR dates an acceptance after 17:30
   Eastern on the next business day, and 1,014 of 28,010 genuine rows were accepted 21:00 to 24:00 UTC 1 to 6 days
-  before their date, 846 the day before, so a list or company facts fetched that evening was refused whole as dated in the future; a response
-  is now dated no later than today), or accepted after retrieval, or with a report date more than 400 days after
-  it, or an original 10-Q or 10-K with a report date more than 200 or 150 days before it, as its company facts are
-  bounded (round 55: the newest 10-Q's report date moved back two years was served on 15 of 15 lists; the longest
-  genuine lags of 29,011 rows are 42 and 60 days), fails the schema (round 35: acceptance in 2031; none of the 1,001 recorded rows fails). A company fact valued true, or past a
-  float's range, fails the schema instead of being served as 1.0 or escaping as an overflow. Not detected: a filing
-  date moved within those bounds; the filings index carries the true date and is not yet cross-checked against
+  before their date, 846 the day before, so a list or company facts fetched that evening was refused whole as dated
+  in the future; a response is now dated no later than today), or accepted after retrieval (round 35: acceptance in
+  2031), is held (round 57, below). A company fact valued true, or past a float's range, fails the schema instead of
+  being served as 1.0 or escaping as an overflow. Not detected: a filing date moved within those bounds; the filings
+  index carries the true date and is not yet cross-checked against
   company facts.
 - *Amendments (P1 review round 36).* A response is dated by the original filings whose figures it shows; an
   amendment dates it only when nothing else is shown (a stale filer's last 10-Q relabelled 10-Q/A and re-dated was
-  served fresh). In the filings list, a 10-Q or 10-K must report on a period ending at least 7 days before its
-  filing, and an 8-K, 3, 4 or 5 on a date no later than it (the recorded 10-Q and 10-K periods end 32 to 37 days
-  before; no event or ownership report is later); other forms keep the 400-day bound (a proxy statement reports on
-  its meeting, up to 57 days after). A row must also bear out its form (round 44: a Form 144 relabelled 10-K, a
-  424B2 or an 8-K relabelled 10-Q, a Form 4 relabelled 8-K and a 10-Q relabelled 10-K were served, and a 10-Q or 10-K
-  with no report date passed): a 10-Q or 10-K carries a report date and a primary-document description naming its
-  form, and an 8-K lists its items. Of 29,011 genuine rows of 16 filers every one of 458 10-Q and 10-K rows and of
-  1,415 8-Ks does. Round 51: the primary-document column shifted a row gave 10-Qs and 10-Ks other filings' documents
-  (a Form 4 rendering xslF345X03/..., an 8-K, a prospectus) and was served; a 10-Q's or 10-K's primary document is an
-  .htm page, no xsl rendering and not named for another form (8-K, 424B, DEF 14A, 13D/G, FWP, 11-K, 20-F, 40-F).
-  All 414 of the 15 recorded lists' 10-Qs and 10-Ks are, and 14,771 of their other filings' documents are named for
-  their form, so the shift is refused at all 15. The accession column shifted the same way is a stated limit (D-039).
-  Round 54: a row relabelled as its own amendment or original was served (AAPL's newest 10-K as a 10-K/A, 10-Q as a
-  10-Q/A, 8-K as an 8-K/A and Form 4 as a 4/A; KO's 10-Q/A as a 10-Q; COST's 8-K/A as an 8-K). An original is never
-  described "/A" (none of 28,482 genuine rows), an amendment is never described by its original's bare name ("10-K",
-  "FORM 4": 7,026 originals are, no amendment of 529), and every one of 35 genuine 10-K/A, 10-Q/A and 8-K/A rows
-  names "/A" or "AMENDMENT"; a row breaking any of these is refused. The 29,011 genuine rows all pass. Round 55: a
+  served fresh). In the filings list, a report date after the filing date (round 36: a 10-Q reporting five months
+  after it was filed) is held, save a proxy or information statement's or a redemption notice's (below). A row must
+  also bear out its form (round 44: a Form 144 relabelled 10-K, a 424B2 or an 8-K relabelled 10-Q, a Form 4
+  relabelled 8-K and a 10-Q relabelled 10-K were served, and a 10-Q or 10-K with no report date passed): a 10-Q or
+  10-K carries a report date and a description naming neither the other periodic form nor an 8-K, and an 8-K lists
+  its items. Round 51: the primary-document column shifted a row gave 10-Qs and 10-Ks other filings' documents (a
+  Form 4 rendering xslF345X03/..., an 8-K, a prospectus) and was served; a 10-Q's or 10-K's primary document is a
+  web page or text file (or not named), no xsl rendering and not named for another form (8-K, 424B, DEF 14A, 13D/G,
+  FWP, 11-K, 20-F, 40-F), as all 4,586 of 122 filers' lists are, and one that is not refuses the list: half of all
+  8-Ks' documents are date-named as 10-Qs' are, so the rows given those show nothing wrong. The accession column
+  shifted the same way is a stated limit (D-039). Round 54: a row relabelled as its own amendment or original was
+  served (AAPL's newest 10-K as a 10-K/A, KO's 10-Q/A as a 10-Q); a 10-Q's or 10-K's description names "/A" only on
+  an amendment and an amendment's is never its original's bare name ("10-K", "FORM 10-Q"), on all 4,586. Round 55: a
   primary document given as another site's address ("https://evil.example/x.htm") was placed in the filing's link; a
   primary document must name a file, or a rendering's folder and file, in the filing's folder (letters, digits,
-  dots, hyphens and underscores, at most one slash), as all 29,011 genuine rows do. A 10-K, 10-Q or 8-K accepted more
-  than a day after its filing date is refused too (round 55: a 10-Q accepted 3 days later was served): all 1,873
-  such genuine rows are accepted on their date or, in the evening on the UTC clock, the next day; later acceptances
-  belong to other forms (no-action letters up to 113 days, notices of effectiveness and a proxy filing 3 days, a
-  Form 3 5 days), which keep the bound of today.
+  dots, hyphens and underscores, at most one slash), as all 29,011 genuine rows of 16 filers do; such a row, or a
+  malformed accession, fails the schema. A 10-K, 10-Q or 8-K accepted more than 2 days after its filing date is held
+  (round 55: a 10-Q accepted 3 days later was served): of 17,802 such genuine rows of 122 filers, one (a TRIO-TECH
+  10-K at 23:14 Eastern the next day) is 2 days late, 7 a day, the rest none; later acceptances belong to other forms.
+- *Filings rows held, not lists refused (P1 review round 57).* The row checks above were calibrated on 15 to 16
+  large filers. On the submissions of all 122 filers (149,478 rows, fetched 2026-12-31) they refused 41 lists whole,
+  as any row failing them failed the schema: 10-Qs and 10-Ks with no description (261 rows) or a generic one
+  ("QUARTERLY REPORT", a company name), filed as text or before 2001 with no document, 8-K/As described "8-K" (46),
+  10-Qs reporting on their filing date (20), late filers' catch-up 10-Qs and 10-Ks filed up to 544 days after their
+  period (Lodging Fund REIT III; 7 filers past round 55's 200 and 150 days), a TRIO-TECH 10-K accepted 2 days late,
+  SEC orders on applications accepted months before their date. Now a row that parses but fails a check is held (the
+  `filing_rows` check names how many; the list is served without them), and the checks hold none of the 149,478: the
+  description is read only for a 10-Q's or 10-K's naming another form or "/A"; 8-K and other forms' amendment markers
+  are not read (genuine 8-K, 8-K/A, 4/A, SC 13G, 425, SD/A, S-4/A, DEFA14C and PRE 14A rows break them); a 10-Q or 10-K
+  reports on or before its filing date and an original at most 700 days before. Report dates are bounded by form
+  (round 57: a 13F-HR reporting 120 or 365 days after its filing, an 8-K's event moved back two years, a Form 3's ten,
+  an 11-K's five and a 13F-HR's two were served): only proxy and information statements (DEF/PRE 14A and 14C,
+  PREM14A) and redemption notices (N-23C-2) report after filing, 874 of 76,003 genuine rows with a report date, at
+  most 86 days ahead, bound at 120; an 8-K, 8-K/A, Form 3, 3/A, 5, 5/A, 11-K, 11-K/A, 13F-HR, 13F-HR/A, NT 10-Q or
+  NT 10-K reports at most 450, 600, 1,800, 3,000, 1,100, 1,100, 250, 700, 120, 650, 120 or 200 days before it, above
+  the longest genuine lags (371, 505, 1,469, 2,441, 889, 773, 195, 569, 55, 523, 57 and 123). Original 10-Qs and
+  10-Ks report on periods in their filing order, both forms together, on all 4,421 of the 122 lists; a later-filed
+  one reporting on a period no later than an earlier one's is held with it (round 55's and 57's newest 10-Q moved
+  back 150 or 730 days and 10-K 120 or 366 days). The reviewer's seeds on the 122 lists: an 8-K moved back 730 days,
+  a Form 3 ten years, an 11-K five, a 13F-HR two years back or 120 and 365 days ahead and the 10-Q moved 150 days
+  back are held wherever the form is listed; a DEF 14A moved 365 days ahead at 115 of 116; the 10-K moved 120 days
+  back at 114 of 120 (stated limits: D-039). An unparseable CFTC spreading figure now fails the schema with its row,
+  as long and short do (it was served as missing).
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1336,7 +1353,7 @@ are on 45 filers' company facts to 2026-12-29.
   whose lag is kept, the filing date then lies after retrieval, and facts filed more than 8 days after today are
   left out (point_in_time); one re-dated up to 8 days ahead is admitted, as an evening acceptance is, and dates the
   response today (round 53: AAPL's newest filing re-dated to the clock plus 8 days was served fresh). The company
-  facts carry no acceptance time to tell the two apart; the filings list does, and refuses an acceptance after
+  facts carry no acceptance time to tell the two apart; the filings list does, and holds a row accepted after
   retrieval. A filing re-dated with fewer than 20 current cells that have a year-earlier value, or with its
   values also changed so that under half equal last year's, is not judged.
 - A current headline cell moved, as filed or slipped by less than 2x, onto an earlier period that the filing's other
@@ -1414,7 +1431,11 @@ are on 45 filers' company facts to 2026-12-29.
 - Every week swapped coherently (long and short exchanged in every category with their shares and printed changes),
   a week scaled coherently by a factor the open-interest bounds accept (×1.15, ×2: flagged as a large move), or
   positions and open interest scaled together across the whole window: every in-source relation (shares of open
-  interest, printed changes, open-interest moves) still holds, so the source carries no anchor.
+  interest, printed changes, open-interest moves) still holds, so the source carries no anchor. The same holds for
+  two categories exchanged coherently across the whole window (round 57: managed money and other reportables
+  exchanged in every column of all 60 weeks of the crude cassette were served, 172,680 long for 171,973), a column
+  mapping slip with no relation in the source to break; exchanged in the newest week alone, the week is held as a
+  large move against the weeks before.
 - A dataset without `change_in_*` columns: the printed-change check has nothing to compare. A row with no `id`
   has no id to check its report date by; a date moved together with its id is a coherent rewrite (above).
 - A market's name changed coherently on every row with its code, commodity code and commodity name kept. Rows of
@@ -1445,6 +1466,19 @@ are on 45 filers' company facts to 2026-12-29.
   matches the filing year at 28,006 of 28,010 genuine rows, and no other column of the list carries the accession,
   so the shift is served; the company facts carry each filing's own accession and are not cross-checked against
   the list (D-039's filing-date line).
+- A filings-list report date moved within its form's genuine range (round 57): an 8-K's event moved back up to 450
+  days (genuine 8-Ks report up to 371 days back; the reviewer's 8-K moved back 60 or 365 days is served on 120 of
+  121 lists), a Form 4's by any amount (genuine lags reach 6,210 days), a proxy statement's meeting moved up to 120
+  days ahead, or a form with no bound (D-036 round 57) moved back; a 10-Q's or 10-K's moved between the periods of
+  the filings around it (the newest 10-K moved back 120 days is served on 6 of 120 lists). Report dates are as
+  loose as the genuine ones they are measured against; the filings list's dates are an index, and the figures
+  served come from company facts, whose period dates are judged there.
+- An 8-K, Form 4 or other form that is no 10-Q or 10-K relabelled as its own amendment or original (round 54: AAPL's
+  8-K as an 8-K/A, an 8-K/A as an 8-K, a Form 4 as a 4/A), and a 10-Q relabelled 10-K (or back) whose description
+  names no form: genuine rows of 122 filers break every marker rule on those forms (46 8-K/As described "8-K", an
+  8-K described "8-K/A ITEM 5.02", 4/As described "FORM 4", "/A" inside "MERGER/ACQUISITION"), and 261 genuine
+  10-Qs and 10-Ks carry no description, so the description is read only where it names another form or "/A" on a
+  periodic report (D-036 round 57).
 - Net income's sign flipped in the newest filing where the filer tags no income-to-common line: the EPS check
   skips a period whose EPS and income disagree in sign, as 64 of 20,944 genuine periods do (mostly with preferred
   dividends), so COST's newest quarter was served at -2,514M beside EPS +5.66 (round 51; the flip is caught at 40
