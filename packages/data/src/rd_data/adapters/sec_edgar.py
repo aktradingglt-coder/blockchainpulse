@@ -210,6 +210,7 @@ class SecEdgarAdapter(BaseAdapter):
         records: list[Filing] = []
         raw_dates: list[date] = []
         rejected = 0
+        held: set[int] = set()
         for i in range(n):
             filed = _date_or_none(recent.get("filingDate", []), i)
             if filed is None or filed > latest_allowed:
@@ -228,14 +229,13 @@ class SecEdgarAdapter(BaseAdapter):
                 report_raw = str(recent.get("reportDate", [""] * n)[i] or "")
                 accepted = _parse_accepted(accepted_raw)
                 report = date.fromisoformat(report_raw) if report_raw else None
-                if not _filing_dates_agree(form, filed, accepted, report, today + timedelta(days=1)):
-                    rejected += 1  # an acceptance time or report date no filing of that date can carry
-                    continue
                 description = str(recent.get("primaryDocDescription", [""] * n)[i] or "")
                 items = str(recent.get("items", [""] * n)[i] or "")
-                if not _form_agrees(form, report, description, items, primary or ""):
-                    rejected += 1  # a form its own row does not bear out
-                    continue
+                if not (
+                    _filing_dates_agree(form, filed, accepted, report, today + timedelta(days=1))
+                    and _form_agrees(form, report, description, items, primary or "")
+                ):
+                    held.add(len(records))  # dates or a form no filing of that row can carry: held, the rest served
                 records.append(
                     Filing(
                         cik=cik,
@@ -256,7 +256,12 @@ class SecEdgarAdapter(BaseAdapter):
                 f"sec: no filings for CIK {cik}" + (f" with forms {sorted(wanted)}" if wanted else ""),
                 provider=self.name,
             )
-        records.sort(key=lambda f: (f.filed, f.accession))
+        order = sorted(range(len(records)), key=lambda k: (records[k].filed, records[k].accession))
+        position = {k: place for place, k in enumerate(order)}
+        held = {position[k] for k in held}
+        records = [records[k] for k in order]
+        held |= _out_of_order_reports(records, held)
+        served = [f for k, f in enumerate(records) if k not in held]
         quality = with_schema_rejections(
             DataQualityReport(
                 f"sec:filings:{cik}",
@@ -264,14 +269,30 @@ class SecEdgarAdapter(BaseAdapter):
                     subject,
                     check_provider_order(raw_dates, descending=True),  # EDGAR lists the newest filing first
                     check_duplicates([f.accession for f in records]),
+                    CheckResult(
+                        "filing_rows",
+                        passed=not held,
+                        blocking=False,
+                        detail=f"{len(held)} filing(s) whose dates or form their own row does not bear out, held"
+                        if held
+                        else "ok",
+                        indices=tuple(sorted(held)),
+                    ),
                 ),
-                (),
-                len(records),
+                tuple(sorted(held)),
+                len(served),
             ),
             rejected,
         )
-        as_of = min(records[-1].filed, today) if records else None  # a filing dated ahead was published by today
-        return ParseResult(tuple(records), quality, as_of, None, source_tz="America/New_York")
+        as_of = min(served[-1].filed, today) if served else None  # a filing dated ahead was published by today
+        return ParseResult(
+            tuple(served),
+            quality,
+            as_of,
+            None,
+            source_tz="America/New_York",
+            quarantined=tuple(records[k] for k in sorted(held)),
+        )
 
     # ------------------------------------------------------------------------------------------ facts
 
@@ -624,49 +645,91 @@ MAX_FILING_LAG = {"10-Q": timedelta(days=200), "10-K": timedelta(days=150)}
 #: date, 846 the day before, and a list or company facts fetched in that window was refused whole as dated in the
 #: future).
 ACCEPTANCE_BEFORE_FILING = timedelta(days=8)
-#: Latest acceptance after its filing date for a 10-K, 10-Q or 8-K (amendments included): on the 1,873 genuine rows of
-#: 16 filers it is the next day at most, an evening acceptance on the UTC clock; later ones are other forms (no-action
-#: letters up to 113 days, notices of effectiveness and a proxy filing 3 days, a Form 3 5 days). Round 55: the newest
-#: 10-Q's acceptance moved 3 days after its filing date was served.
-ACCEPTANCE_AFTER_FILING = timedelta(days=1)
+#: Latest acceptance after its filing date for a 10-K, 10-Q or 8-K (amendments included): on the 17,802 genuine rows of
+#: 122 filers it is 2 days at most (a TRIO-TECH 10-K accepted at 23:14 Eastern the next day; 7 more the next day, an
+#: evening acceptance on the UTC clock); later ones are other forms (no-action letters up to 113 days, notices of
+#: effectiveness and a proxy filing 3 days, a Form 3 5 days). Round 55: the newest 10-Q's acceptance moved 3 days
+#: after its filing date was served.
+ACCEPTANCE_AFTER_FILING = timedelta(days=2)
 _LATE_ACCEPTANCE_BOUNDED = frozenset({"10-K", "10-Q", "8-K"})
-#: A report date can follow its filing: a proxy statement's is the meeting it calls (up to 57 days on the recording).
-REPORT_AFTER_FILING = timedelta(days=400)
+#: A report date can follow its filing only for a proxy or information statement (its meeting) or a notice of a fund's
+#: redemption: of 76,003 genuine rows of 122 filers with a report date, 874 report after their filing date, all DEF
+#: 14A, PRE 14A, PREM14A, DEF 14C or N-23C-2, at most 86 days ahead. Every other form reports on or before its filing
+#: date (round 57: a 13F-HR's report date moved 120 or 365 days past its filing was served).
+REPORT_AFTER_FILING = timedelta(days=120)
+_REPORTS_AHEAD = re.compile(r"14[AC]|^N-23C")
+#: Longest a 10-Q or 10-K original on the filings list reports after its period: on the 122 lists 544 and 452 days
+#: (Lodging Fund REIT III catching up on two years of reports; seven filers file some later than MAX_FILING_LAG, whose
+#: lists round 55's bound refused whole). A report date moved back is also caught by _out_of_order_reports.
+LIST_MAX_REPORT_LAG = timedelta(days=700)
+#: Longest the event, ownership or holdings report of these forms reports after its date: the longest genuine lags on
+#: the 122 lists are 371 days (8-K), 505 (8-K/A), 1,469 (Form 3), 2,441 (3/A), 889 (Form 5), 773 (5/A), 195 (11-K),
+#: 569 (11-K/A), 55 (13F-HR), 523 (13F-HR/A), 57 (NT 10-Q) and 123 (NT 10-K). Round 57: an 8-K's report date moved
+#: back 730 days, a Form 3's ten years, an 11-K's five and a 13F-HR's two were served. A Form 4's genuine lags reach
+#: 6,210 days, so it has no bound.
+REPORT_LAG_BOUND = {
+    form: timedelta(days=days)
+    for form, days in {
+        "8-K": 450,
+        "8-K/A": 600,
+        "3": 1800,
+        "3/A": 3000,
+        "5": 1100,
+        "5/A": 1100,
+        "11-K": 250,
+        "11-K/A": 700,
+        "13F-HR": 120,
+        "13F-HR/A": 650,
+        "NT 10-Q": 120,
+        "NT 10-K": 200,
+    }.items()
+}
 
 
-#: Forms that report on a date already past when they are filed: a periodic report closes its period at least
-#: MIN_FILING_LAG before (10-Q and 10-K report dates are 32 to 37 days before filing on the 44 recorded), an event
-#: report or ownership filing reports an event that happened (8-K, 3, 4, 5: never after the filing date, on 716).
+#: The periodic reports, judged on their period, description and document (a 10-Q's or 10-K's report date can fall
+#: on its filing date on the list: 20 genuine rows of 122 filers do, so no minimum gap is read there).
 _PERIODIC_FORMS = ("10-Q", "10-K")
-_EVENT_FORMS = ("8-K", "3", "4", "5")
 
 
 def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, report: date | None, latest: date) -> bool:
     """A filings-list row's acceptance time and report date can belong to a filing of that date: accepted no earlier
-    than a long weekend before it and not after the day after retrieval (round 35: an acceptance in 2031); a periodic
-    report's period ending at least MIN_FILING_LAG before its filing date, an event or ownership report's on or before
-    it (round 36: a 10-Q reporting on a date five months after it was filed was served), and any other form's within
-    REPORT_AFTER_FILING after it (a proxy statement reports on its meeting date, up to 57 days later on those
-    recorded). An original 10-Q or 10-K also reports on a period ending at most MAX_FILING_LAG before it, as its
-    company facts must (round 55: the newest 10-Q's report date moved back 730 days, or the 10-K's 366, was served on
-    15 of 15 lists; the longest genuine lags are 42 and 60 days), and a 10-K, 10-Q or 8-K is accepted at most
-    ACCEPTANCE_AFTER_FILING after its date (round 55: a 10-Q accepted 3 days later was served). Of the 1,001 recorded
-    rows and the 28,010 rows of 15 filers' lists, none fails."""
+    than a long weekend before it (an SEC order or notice on an application, APP ORDR or APP NTC, is dated when issued,
+    months after) and not after the day after retrieval (round 35: an acceptance in 2031), a 10-K, 10-Q or 8-K at most
+    ACCEPTANCE_AFTER_FILING after its date (round 55: a 10-Q accepted 3 days later was served); a report date on or
+    before the filing date (round 36: a 10-Q reporting five months after it was filed was served), save a proxy or
+    information statement's or a redemption notice's, up to REPORT_AFTER_FILING after it; an original 10-Q's or
+    10-K's at most LIST_MAX_REPORT_LAG before it, and an event, ownership or holdings report's at most its
+    REPORT_LAG_BOUND before it (round 57). Of the 149,478 rows of 122 filers' lists, none fails."""
     base = form.removesuffix("/A")
     if accepted is not None and not (
-        filed - ACCEPTANCE_BEFORE_FILING <= accepted.date() <= latest
+        (filed - ACCEPTANCE_BEFORE_FILING <= accepted.date() or base.startswith("APP "))
+        and accepted.date() <= latest
         and (base not in _LATE_ACCEPTANCE_BOUNDED or accepted.date() <= filed + ACCEPTANCE_AFTER_FILING)
     ):
         return False  # round 55: a 10-Q accepted 3 days after its filing date was served
     if report is None:
         return True
-    if form in MAX_FILING_LAG and report < filed - MAX_FILING_LAG[form]:
-        return False  # round 55: a 10-Q's report date moved back two years was served
-    if base in _PERIODIC_FORMS:
-        return report <= filed - MIN_FILING_LAG
-    if base in _EVENT_FORMS:
-        return report <= filed
-    return report <= filed + REPORT_AFTER_FILING
+    if _REPORTS_AHEAD.search(base):
+        return report <= filed + REPORT_AFTER_FILING
+    bound = LIST_MAX_REPORT_LAG if form in _PERIODIC_FORMS else REPORT_LAG_BOUND.get(form)
+    return report <= filed and (bound is None or report >= filed - bound)
+
+
+def _out_of_order_reports(records: list[Filing], held: set[int]) -> set[int]:
+    """Original 10-Qs and 10-Ks whose report dates do not follow their filing order: a later-filed one reporting on a
+    period no later than an earlier one's, of either form. Both are held. Of the 4,421 original 10-Qs and 10-Ks of 122
+    filers' lists (late filers' catch-up filings included), none is out of order. Round 57: the newest 10-Q's report
+    date moved back 150 days, or the 10-K's 120, was served on every list it was within the other bounds of."""
+    rows = sorted(
+        (f.filed, f.accession, f.report_date, i)
+        for i, f in enumerate(records)
+        if f.form in _PERIODIC_FORMS and f.report_date is not None and i not in held
+    )
+    out: set[int] = set()
+    for k, (_, _, report, i) in enumerate(rows):
+        if later := [j for _, _, other, j in rows[k + 1 :] if other <= report]:
+            out |= {i, *later}
+    return out
 
 
 def _transition_days(data: Mapping[str, Any]) -> frozenset[date]:
@@ -705,36 +768,32 @@ _OTHER_FORM_DOCUMENT = re.compile(r"(?<![0-9])(?:8-?k|424b|def ?14a|13[dg]|fwp|1
 
 
 def _form_agrees(form: str, report: date | None, description: str, items: str, document: str = "") -> bool:
-    """A filings-list row bears out its form: a 10-Q or 10-K reports on a period, its primary document's description
-    names its form and the document is a web page (.htm), and an 8-K lists the items it reports (round 44: a Form 144
-    relabelled 10-K, an 8-K relabelled 10-Q, a Form 4 relabelled 8-K and a 10-Q relabelled 10-K were served; round 51:
-    the primary-document column shifted a row gave 10-Qs Form 4 renderings, xslF345X03/...xml). Of 29,011 genuine
-    rows of 16 filers, every one of 458 10-Q and 10-K rows has a report date and a description naming its form, and
-    every one of 1,415 8-Ks lists items; of 28,010 rows of 15 filers, every one of 414 10-Q and 10-K primary
-    documents is an .htm page, none an xsl rendering and none named for another form (_OTHER_FORM_DOCUMENT). The
-    amendment marker agrees too (round 54: AAPL's newest 10-K served as 10-K/A, KO's 10-Q/A as a second 10-Q): of
-    27,510 genuine rows of 16 filers that are no amendment, none has a description naming "/A", and every one of 35
-    10-Q/A, 10-K/A and 8-K/A rows names "/A" or "AMENDMENT"; amendments of other forms often name neither, but none
-    of 529 is described by its original form's bare name ("FORM 4"), as 7,026 originals are."""
+    """A filings-list row bears out its form. An 8-K (or 8-K/A) lists the items it reports. A 10-Q or 10-K (or its
+    amendment) reports on a period; its primary document is a web page or text file (or not named), no xsl rendering
+    and not named for another form (_OTHER_FORM_DOCUMENT); its description names neither the other periodic form nor
+    an 8-K; an original's description does not name "/A", and an amendment's is not its original's bare name ("10-K",
+    "FORM 10-Q"). Rounds 44, 51 and 54: a Form 144 relabelled 10-K, an 8-K relabelled 10-Q, a Form 4 relabelled 8-K, a
+    10-Q relabelled 10-K, 10-Qs given Form 4 renderings (xslF345X03/...xml), AAPL's 10-K served as 10-K/A and KO's
+    10-Q/A as a second 10-Q. Of the 4,586 10-Q and 10-K rows and 13,216 8-K rows of 122 filers' lists, none fails;
+    descriptions are often empty or generic ("QUARTERLY REPORT", a company name) and 8-K/As are often described
+    "8-K", so neither is read further (round 57: such rules refused 41 of the 122 lists whole)."""
     base = form.removesuffix("/A")
+    if base == "8-K":
+        return bool(items.strip())
+    if base not in _PERIODIC_FORMS:
+        return True
+    letters, page = _letters(description), document.lower()
     named = "/A" in description.upper().replace(" ", "")
-    if named and form == base:
-        return False  # an amendment relabelled as its original
-    if form != base and (
-        _letters(description) in {_letters(base), "FORM" + _letters(base)}
-        or (base in (*_PERIODIC_FORMS, "8-K") and not named and "AMENDMENT" not in description.upper())
-    ):
-        return False  # an original relabelled as its own amendment
-    if base in _PERIODIC_FORMS:
-        page = document.lower()
-        return (
-            report is not None
-            and _letters(base) in _letters(description)
-            and page.endswith((".htm", ".html"))
-            and not page.startswith("xsl")
-            and not _OTHER_FORM_DOCUMENT.search(page)
-        )
-    return base != "8-K" or bool(items.strip())
+    return not (
+        report is None
+        or (named and form == base)  # an amendment relabelled as its original
+        or (form != base and letters in {_letters(base), "FORM" + _letters(base)})  # an original relabelled amendment
+        or ("10Q" if base == "10-K" else "10K") in letters
+        or "8K" in letters
+        or page.startswith("xsl")
+        or bool(_OTHER_FORM_DOCUMENT.search(page))
+        or (bool(page) and not page.endswith((".htm", ".html", ".txt")))
+    )
 
 
 def _letters(text: str) -> str:

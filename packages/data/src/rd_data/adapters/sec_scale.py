@@ -735,9 +735,10 @@ RATIOS: tuple[tuple[tuple[str | tuple[str, ...], ...], tuple[str | tuple[str, ..
 #: EPS of any size counts (cents rounding moves the level by 10^0.3 at most).
 RATIO_STEPS = frozenset({1, 2})
 RATIO_TOLERANCE = 0.1
-#: Never-negative totals and never-negative parts of them. No clean part of the 15 filers exceeds its total by more
-#: than 6% (MMM's Q3-2022 cost of revenue over its costs and expenses; BAC tags one 2008 total of assets as 0), and
-#: genuine shares reach 0.84 (WFC deposits of liabilities), so a part over PART_BOUND times its total is a slip.
+#: Never-negative totals and never-negative parts of them. A part over PART_BOUND times its total is a slip; parts of
+#: the tight totals are bound closer, at TIGHT_PART_BOUND (below). On the 15 calibration filers no clean part exceeds
+#: its total by more than 6% (MMM's Q3-2022 cost of revenue over its costs and expenses; BAC tags one 2008 total of
+#: assets as 0).
 _ASSET_PARTS = (
     "AssetsCurrent",
     "AssetsNoncurrent",

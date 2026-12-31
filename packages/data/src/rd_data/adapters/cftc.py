@@ -422,6 +422,8 @@ class CftcAdapter(BaseAdapter):
             if _unshared(row, long_f, long_v, oi) or _unshared(row, short_f, short_v, oi):
                 raise ValueError(f"{category} positions disagree with their printed shares of open interest")
             spread_v = _first(row, spread_f) if spread_f else None
+            if spread_f and spread_v is None and next((row[n] for n in spread_f if n in row), None) not in (None, ""):
+                raise ValueError(f"{category} spreading is no number")  # round 57: it was served as missing
             if spread_f and spread_v is not None and _spread_unshared(row, spread_f, spread_v, oi):
                 raise ValueError(f"{category} spreading disagrees with its printed share of open interest")
             categories[category] = PositionCounts(long=long_v, short=short_v, spreading=spread_v)
