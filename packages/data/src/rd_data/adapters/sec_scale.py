@@ -161,7 +161,9 @@ SIGN_CHECKED = frozenset(
 #: Headline lines that are never 0: a 0 has no logarithm, so the scale and relation checks skip it (round 39: revenue,
 #: net income, assets, cash or equity set to 0 in a newest filing were served fresh). Of 184,903 genuine 10-K and 10-Q
 #: facts of these concepts of 45 filers, one is 0 (BAC's 2008 assets, in a 2011 10-K). Lines a filer can genuinely
-#: report as 0 (dividends, debt, lease and amortization lines, EPS, income tax) are not listed.
+#: report as 0 (dividends, debt, lease and amortization lines, EPS, income tax) are not listed, nor CostOfRevenue,
+#: which ORCL genuinely reports as 0 (CostOfGoodsAndServicesSold is never 0 on them). A zero EPS is judged beside its
+#: filing's income and shares instead (_zero_eps).
 NEVER_ZERO = frozenset(
     {
         "Assets",
@@ -775,6 +777,15 @@ _TIGHT_TOTALS = frozenset({"Assets", "LiabilitiesAndStockholdersEquity", "Assets
 _TWIN_TOTALS = ("Assets", "LiabilitiesAndStockholdersEquity")
 #: Instances needed to know a filer's usual level.
 MIN_RATIO_INSTANCES = 4
+#: A filer whose ratio level moved by a unit change (shares counted in millions: MCD's recent filings sit 10^6 from the
+#: rest of its history) has two usual levels: an instance more than RATIO_REGIME from the whole history's whose
+#: RATIO_RECENT nearest earlier instances sit there too is judged against those (round 61: MCD's diluted and basic EPS
+#: x10 sat 10^5 from its history and were served).
+RATIO_REGIME = 2.5
+RATIO_RECENT = 8
+#: The recent instances must agree on their level (within this many powers of 10): across the change itself they
+#: straddle both levels, and their median is neither.
+RATIO_RECENT_SPREAD = 1.0
 #: How close to its usual level an EPS instance must sit for a held term to have carried the others with it.
 RATIO_MOVED_TOGETHER = 0.3
 #: Statutory tax in the rate reconciliation = statutory rate x pre-tax income (whichever pre-tax total is reported).
@@ -955,7 +966,7 @@ def _scale_errors(
     }
     held, flagged = _fact_holds(records, distance)
     held |= {i for i, f in enumerate(records) if f.value < 0 and f.concept in NEVER_NEGATIVE}
-    held |= {i for i, f in enumerate(records) if f.value == 0 and f.concept in NEVER_ZERO}
+    held |= {i for i, f in enumerate(records) if f.value == 0 and f.concept in NEVER_ZERO} | _zero_eps(records)
     held |= _flipped_statements(records, held, neighbours)
     held |= _filing_disagreements(records, logs, by_period, neighbours)
     held |= _sign_disagreements(records, by_period, neighbours)
@@ -1482,6 +1493,57 @@ _EPS_NUMERATORS = (
     "NetIncomeLossAvailableToCommonStockholdersDiluted",
     "ProfitLoss",
 )
+
+
+#: A zero EPS is held where its own filing's income for the period over its weighted shares is at least this many
+#: dollars a share, on at least ZERO_EPS_INCOME of income: of 431 genuine zero EPS facts of 123 filers (46,041 EPS
+#: facts), none is (the largest is $0.07 on $8,000, rounding to 0 at a shell); round 61: the newest filing's EPS set
+#: to 0 was served at 42 of 42 filers, as a 0 has no logarithm for the ratio checks.
+ZERO_EPS_PER_SHARE = 0.5
+ZERO_EPS_INCOME = 1e6
+_ZERO_EPS_TERMS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "EarningsPerShareDiluted": (
+        _DILUTED_INCOME,
+        ("WeightedAverageNumberOfDilutedSharesOutstanding", "WeightedAverageNumberOfSharesOutstandingBasic"),
+    ),
+    "EarningsPerShareBasic": (
+        _BASIC_INCOME,
+        ("WeightedAverageNumberOfSharesOutstandingBasic", "WeightedAverageNumberOfDilutedSharesOutstanding"),
+    ),
+}
+
+
+def _zero_eps(records: list[FundamentalFact]) -> set[int]:
+    """Zero EPS facts whose filing reports, for the same period, income of ZERO_EPS_INCOME or more that its weighted
+    shares put at ZERO_EPS_PER_SHARE or more a share (income to common stock where tagged, else net income)."""
+    zeros = [
+        i
+        for i, f in enumerate(records)
+        if f.value == 0 and f.concept in _ZERO_EPS_TERMS and f.unit == "USD/shares" and f.period_start is not None
+    ]
+    if not zeros:
+        return set()
+    cells: dict[tuple[str, str, date | None, date], float] = {}
+    for f in records:
+        if f.period_start is not None and (
+            (f.unit == "USD" and f.concept in _DILUTED_INCOME) or (f.unit == "shares" and f.concept in _AVERAGE_SHARES)
+        ):
+            cells.setdefault((f.concept, f.accession, f.period_start, f.period_end), f.value)
+    out = set()
+    for i in zeros:
+        f = records[i]
+        incomes, shares = _ZERO_EPS_TERMS[f.concept]
+        key = (f.accession, f.period_start, f.period_end)
+        income = next((cells[(c, *key)] for c in incomes if (c, *key) in cells), None)
+        count = next((cells[(c, *key)] for c in shares if cells.get((c, *key), 0) > 0), None)
+        if (
+            income is not None
+            and count
+            and abs(income) >= ZERO_EPS_INCOME
+            and abs(income) / count >= ZERO_EPS_PER_SHARE
+        ):
+            out.add(i)
+    return out
 
 
 def eps_levels(records: list[FundamentalFact]) -> list[float]:
@@ -3853,8 +3915,10 @@ def _ratio_errors(records: list[FundamentalFact], held: set[int], neighbours: _N
         if len(levels) < MIN_RATIO_INSTANCES:
             continue
         usual = statistics.median(level for level, _ in levels)
-        for instance in levels:
+        recent = _recent_levels(records, levels)
+        for k, instance in enumerate(levels):
             level, idx = _weighed(records, index, held, out, instance)
+            level = _against_recent(level, usual, recent[k])
             slipped = _slipped(level - usual, min_move)
             if (held | out) & set(idx):  # this check's own holds count: diluted EPS held carries basic EPS
                 if (
@@ -4188,6 +4252,27 @@ def _ratio_levels(
         logs = [math.log10(abs(records[i].value)) for i in idx]
         levels.append((sum(logs[: len(num)]) - sum(logs[len(num) :]), idx))
     return levels
+
+
+def _against_recent(level: float, usual: float, recent: float | None) -> float:
+    """An instance's level as judged against the usual one: shifted by the filer's recent move when both it and its
+    recent instances sit beyond RATIO_REGIME from the whole history (a unit change), as is otherwise."""
+    if recent is not None and abs(level - usual) > RATIO_REGIME and abs(recent - usual) > RATIO_REGIME:
+        return level - (recent - usual)
+    return level
+
+
+def _recent_levels(records: list[FundamentalFact], levels: list[tuple[float, list[int]]]) -> list[float | None]:
+    """For each instance, the median level of the RATIO_RECENT instances of other filings ending nearest before it,
+    where they agree within RATIO_RECENT_SPREAD."""
+    dated = sorted((records[idx[0]].period_end, records[idx[0]].accession, level) for level, idx in levels)
+    out: list[float | None] = []
+    for _, idx in levels:
+        end, acc = records[idx[0]].period_end, records[idx[0]].accession
+        earlier = [lv for e, a, lv in dated if e < end and a != acc][-RATIO_RECENT:]
+        agreed = len(earlier) >= MIN_RATIO_INSTANCES and max(earlier) - min(earlier) <= RATIO_RECENT_SPREAD
+        out.append(statistics.median(earlier) if agreed else None)
+    return out
 
 
 def _alternatives(term: str | tuple[str, ...]) -> tuple[str, ...]:

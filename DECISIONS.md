@@ -1233,6 +1233,16 @@ company's very first filing has nothing in the response to be compared with, bey
   days ahead, filed after every filing served and reporting a later us-gaap period now supersedes the figures as
   a filing in a form not served does (round 59): they are stale a week after it, with a note. On the 45-filer
   baseline and the 78 others, no response's freshness changes.
+- *Zero EPS, EPS at a filer whose shares changed unit (P1 review round 61).* A 0 has no logarithm, so the EPS ratio,
+  level and split checks skipped a zero EPS, and the newest filing's diluted and basic EPS set to 0 were served at 42
+  of 42 filers. Of 431 genuine zero EPS facts of 123 filers (46,041 EPS facts), none sits beside income of $1M or
+  more that its own filing's weighted shares put at $0.50 or more a share (the largest is $0.07 on $8,000 of income,
+  a shell): such a zero is held. MCD counts its weighted shares in millions in its recent filings, 10^6 from the rest
+  of its history, so the EPS ratio's whole-history level could not judge them (a level 10^5 off is no step of 10 or
+  100) and both EPS x10 were served: an instance more than 10^2.5 from the whole history's level whose 8 nearest
+  earlier instances agree within 10^1 on a level that far off too is judged against them (clean-data effect: ledger
+  row 65). Net income and its EPS slipped together at COST, whose filing tags no
+  pre-tax income line, stay a stated limit (D-039).
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1347,6 +1357,12 @@ are on 45 filers' company facts to 2026-12-29.
   as-of statements the relations cannot reach (GE's first-quarter 2017 income statement, TSLA's 2015 cash flows); and
   lines outside any relation (non-operating, minority-interest and loan-loss lines). D-036 limits.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD tags its shares in millions).
+- Net income and its EPS slipped a decimal together at a filer whose filing tags no identity closing on net income
+  (round 61: COST's newest 10-Q tags no pre-tax income line under its standard name; net income and both EPS x10
+  served, 1 of 43 filers, the other 42 hold it): EPS x shares still matches net income, and nothing else anchors
+  it. Net income over its filing's operating income is unbounded in genuine data (53x at T in Q4 2017, 18x at INTC
+  in 2023: 94 instances of 3x or more at 20 of 123 filers), and net income a decimal above both its own comparative
+  and its history with operating income flat occurs in 6 of 3,636 genuine filings (gains, tax benefits).
 - One line's sign reversed in the newest filing where no identity of the filing ties it: diluted and basic EPS,
   treasury stock (held or bought), income taxes paid and buyback payments. Each is genuinely negative at some filers
   (EPS of a loss: 681 of 11,686 diluted EPS facts; GE books treasury stock and its purchases negative, 10 of 3,298
@@ -1471,7 +1487,8 @@ are on 45 filers' company facts to 2026-12-29.
   puts fundamentals into reports.
 
 *CFTC Commitments of Traders.*
-- Every week swapped coherently (long and short exchanged in every category with their shares and printed changes),
+- Every week, or the newest week alone, swapped coherently (long and short exchanged in every category with their
+  shares, and printed changes recomputed or removed: round 61 served it fresh at 6 of 6 cassettes),
   a week scaled coherently by a factor the open-interest bounds accept (×1.15, ×2: flagged as a large move), or
   positions and open interest scaled together across the whole window: every in-source relation (shares of open
   interest, printed changes, open-interest moves) still holds, so the source carries no anchor. The same holds for

@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–60 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–61 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -232,6 +232,8 @@ its outcome.
 | Synthetic (round 59): COST's newest 10-Q given the form "10Q", "8-K" or "20-F" was left out as another form's, and the older figures were served fresh with no word. No filing of 123 filers' company facts in a form not served is filed after every 10-K and 10-Q and reports a later us-gaap period: AMZN's newest 10-K so relabelled leaves its figures out, and the response is stale a week after it, with a note naming it. | `test_a_newest_filing_relabelled_as_a_form_not_served_turns_the_figures_stale` (`test_hardening.py`) |
 | Synthetic (round 59): a filing's forms written "10-q" were dropped as another form's. All 2,622,988 facts of 123 filers name their form as EDGAR writes it, upper-case ASCII without outer space: such a fact fails the schema. | `test_a_fact_form_written_otherwise_than_edgar_writes_it_is_refused` (`test_hardening.py`) |
 | Synthetic (round 60): one fact of COST's newest 10-Q dated a day later than the rest, or the whole 10-Q dated two days after its period end, left the filing out as misdated, and the 10-K before it was served fresh. AMZN's newest 10-K so misdated is left out, and it supersedes the figures shown: stale a week after it, with a note. | `test_a_newest_filing_left_out_as_misdated_turns_the_figures_stale` (`test_hardening.py`) |
+| Synthetic (round 61): the newest filing's diluted and basic EPS set to 0 were served at 42 of 42 filers, as a 0 has no logarithm for the ratio checks. Of 431 genuine zero EPS facts of 123 filers, none sits beside income of $1M or more that its weighted shares put at $0.50 or more a share: AMZN's newest 10-K's EPS so zeroed is held. | `test_a_zero_eps_beside_its_filings_income_is_held` (`test_hardening.py`) |
+| Synthetic (round 61): MCD counts its weighted shares in millions in recent filings, 10^6 from the rest of its history, so the EPS ratio's whole-history level could not judge them and both EPS x10 were served. An instance whose recent instances also sit beyond 10^2.5 from that level is judged against them; one near the whole history's level, or with no such recent move, is judged as before. | `test_a_ratio_is_judged_against_the_filers_recent_level_after_a_unit_change` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -495,11 +497,12 @@ These tests assert a warning, not a hold.
 - A filings-list report date moved within its form's genuine range: an 8-K's event moved back up to 450 days (genuine 8-Ks reach 371), a Form 4's by any amount, a proxy statement's meeting up to 120 days ahead, a form with no bound moved back, a 10-Q's or 10-K's moved between the periods of the filings around it (round 57).
 - An XBRL filing that is no 10-Q or 10-K relabelled as its own amendment or original (its core type is "XBRL"), a filing relabelled with its core type rewritten to match, and a 10-Q relabelled 10-K (or back) whose description names no form: genuine rows of 122 filers break every marker rule on those forms (rounds 57, 59).
 - A 10-Q relabelled 10-QT, or a 10-K relabelled 10-KT, with its dates and description kept: a transition report carries XBRL and reports on a period as its base form does (round 59).
+- Net income and its EPS slipped a decimal together where the filing tags no identity closing on net income (COST: no pre-tax income line); rows above that hold them assume one (round 61).
 - A newest filing re-dated more than 8 days ahead: its facts are left out (point_in_time) and the figures before it keep their own freshness, as a filing dated ahead is not yet a filing (round 60).
 - A filings list with no 10-Q or 10-K on its recent page (a foreign filer's 6-Ks and 20-Fs) with its document column shifted: no other form's document carries a rule its row can be checked by (round 58).
 
 ### CFTC
-- Every week swapped coherently, a week scaled coherently by a factor the open-interest bounds accept, or positions
+- Every week, or the newest week alone, swapped coherently, a week scaled coherently by a factor the open-interest bounds accept, or positions
   and open interest scaled together across the whole window.
 - Two categories exchanged coherently in every column across the whole window (round 57: managed money and other reportables); exchanged in the newest week alone, the week is held.
 - A dataset without `change_in_*` columns; a row with no `id` (its date is not checked by one).
@@ -569,6 +572,7 @@ These tests assert a warning, not a hold.
 | PEP reports current debt in euros and Canadian dollars beside its dollar total (the only genuine money-headline cells of 123 filers in two units): a detail, not held. The same euro figure with no dollar total beside it is. | `test_long_term_debt_in_another_currency_beside_its_dollar_total_is_not_held` (`test_hardening.py`) |
 | Rows shaped as genuine rows of the 122 filers' lists that round 57 found refusing their whole lists (41 of 122): a 10-Q with no description and a document form10-q.htm (192 such), a 10-Q described "QUARTERLY REPORT", a 10-K filed as text (a69915e10-k.txt), an 8-K/A described "8-K" (Ford, Gap, UNH), a 10-Q reporting on its filing date (First Northern Community Bancorp) and an SEC order on an application accepted months before its date (Logan Ridge's APP ORDR). Every row is served and none is held. | `test_genuine_filings_rows_of_small_and_old_filers_are_served` (`test_hardening.py`) |
 | Lodging Fund REIT III filed its 10-Q for September 2022 on 2024-03-27, 544 days later, and its 10-K for 2022 452 days later (round 55's bound of 200 and 150 days refused its list, and six more, whole). A 10-Q or 10-K original reports at most LIST_MAX_REPORT_LAG before its filing. | `test_a_late_filers_catch_up_report_is_served` (`test_hardening.py`) |
+| Synthetic: a zero EPS beside $5M of income over 1M weighted shares ($5 a share) is held; beside $8,000 of income (a shell's genuine zero, $0.07 a share at most on 123 filers) or with no share count it is kept. | `test_a_zero_eps_is_held_only_beside_material_income_per_share` (`test_hardening.py`) |
 | Round 58: a shifted document column served TechTarget's and SunocoCorp's lists, whose 10-Qs borrowed a 425's, an NT 10-Q's and a ticker-dated 8-K's documents. A 10-Q or 10-K document named for its ticker and a date carries its report date on all 1,967 such of 122 filers (documents dated otherwise, 25 genuine, are not read), and none of 4,586 is named for a 425 or an NT 10-Q or 10-K. | `test_a_periodic_document_named_for_a_date_carries_its_report_date` (`test_hardening.py`) |
 | (no docstring) clean series passes. | `test_clean_series_passes` (`test_quality.py`) |
 | (no docstring) genuine jump is kept and flagged. | `test_genuine_jump_is_kept_and_flagged` (`test_quality.py`) |

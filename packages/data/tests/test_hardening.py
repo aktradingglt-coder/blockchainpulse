@@ -7816,3 +7816,75 @@ async def test_a_newest_filing_left_out_as_misdated_turns_the_figures_stale(seed
     assert resp.freshness is not None
     assert resp.freshness.status is Freshness.STALE
     assert any("left out for dates that cannot be a filing's" in n for n in resp.notes)
+
+
+# --- review round 61 (P1) ---
+
+
+async def test_a_zero_eps_beside_its_filings_income_is_held() -> None:
+    """Synthetic (round 61): the newest filing's diluted and basic EPS set to 0 were served at 42 of 42 filers, as a 0
+    has no logarithm for the ratio checks. Of 431 genuine zero EPS facts of 123 filers, none sits beside income of $1M
+    or more that its weighted shares put at $0.50 or more a share: AMZN's newest 10-K's EPS so zeroed is held."""
+    eps = ("EarningsPerShareDiluted", "EarningsPerShareBasic")
+
+    def edit(data: dict[str, Any]) -> None:
+        for name in eps:
+            for f in data["facts"]["us-gaap"][name]["units"]["USD/shares"]:
+                if f["accn"] == NEWEST_10K:
+                    f["val"] = 0
+
+    resp = await _replay(
+        SecEdgarAdapter,
+        _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+        {0: _json_edit(edit)},
+        now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+    )
+    assert not [
+        f
+        for f in resp.records
+        if isinstance(f, FundamentalFact) and f.concept in eps and f.accession == NEWEST_10K and f.value == 0
+    ]
+
+
+def test_a_zero_eps_is_held_only_beside_material_income_per_share() -> None:
+    """Synthetic: a zero EPS beside $5M of income over 1M weighted shares ($5 a share) is held; beside $8,000 of income
+    (a shell's genuine zero, $0.07 a share at most on 123 filers) or with no share count it is kept."""
+
+    def filing(income: float, shares: float | None, accession: str) -> list[FundamentalFact]:
+        end = date(2025, 9, 30)
+        rows = [_quarter_fact("NetIncomeLoss", income, end, accession)]
+        if shares is not None:
+            rows.append(
+                _quarter_fact("WeightedAverageNumberOfDilutedSharesOutstanding", shares, end, accession).model_copy(
+                    update={"unit": "shares"}
+                )
+            )
+        rows.append(
+            _quarter_fact("EarningsPerShareDiluted", 0.0, end, accession).model_copy(update={"unit": "USD/shares"})
+        )
+        return rows
+
+    for income, shares, held in ((5e6, 1e6, True), (8_000, 1e6, False), (5e6, None, False), (-5e6, 1e6, True)):
+        records = filing(income, shares, "a")
+        zero = next(i for i, f in enumerate(records) if f.concept == "EarningsPerShareDiluted")
+        assert (zero in sec_scale._zero_eps(records)) is held
+
+
+def test_a_ratio_is_judged_against_the_filers_recent_level_after_a_unit_change() -> None:
+    """Synthetic (round 61): MCD counts its weighted shares in millions in recent filings, 10^6 from the rest of its
+    history, so the EPS ratio's whole-history level could not judge them and both EPS x10 were served. An instance
+    whose recent instances also sit beyond 10^2.5 from that level is judged against them; one near the whole
+    history's level, or with no such recent move, is judged as before."""
+    assert sec_scale._against_recent(-5.0, 0.0, -6.0) == 1.0
+    assert sec_scale._against_recent(-6.0, 0.0, -6.0) == 0.0
+    assert sec_scale._against_recent(1.0, 0.0, -6.0) == 1.0  # near the whole history: as before
+    assert sec_scale._against_recent(-5.0, 0.0, None) == -5.0
+    # the recent level is taken only where the recent instances agree: across the change itself they do not
+    records = [
+        _quarter_fact("NetIncomeLoss", 1.0, date(2020, 3, 31) + timedelta(days=91 * k), f"a{k}") for k in range(20)
+    ]
+    levels = [(0.0 if k < 6 else -6.0, [k]) for k in range(20)]
+    recent = sec_scale._recent_levels(records, levels)
+    assert recent[19] == -6.0  # its eight nearest earlier instances all at -6
+    assert recent[10] is None  # four at 0, four at -6
+    assert recent[5] == 0.0
