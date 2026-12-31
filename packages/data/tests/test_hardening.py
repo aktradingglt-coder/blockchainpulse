@@ -7268,3 +7268,66 @@ def test_a_newest_revenue_keyed_ten_times_under_a_tag_never_used_is_held(factor:
     moved = {i for i, r in enumerate(records) if r.concept == "SalesRevenueNet"}
     assert (held >= moved) == (factor != 1.0)
     assert held <= moved
+
+
+# --- review round 54 (P1) ---
+
+
+@pytest.mark.parametrize(("form", "to"), [("10-K", "10-K/A"), ("10-Q", "10-Q/A"), ("8-K", "8-K/A"), ("8-K/A", "8-K")])
+async def test_a_filings_row_relabelled_as_its_own_amendment_or_original_is_refused(form: str, to: str) -> None:
+    """Synthetic: AAPL's newest 10-K listed as a 10-K/A, a 10-Q as a 10-Q/A, an 8-K as an 8-K/A, or an 8-K/A
+    described as one listed as an 8-K: each was served, as the form check read the form
+    without its "/A" (round 54). Of 27,510 genuine rows that are no amendment none is described "/A", and every
+    10-Q/A, 10-K/A and 8-K/A of 35 is described "/A" or "AMENDMENT"."""
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(SecEdgarAdapter, request, {0: _relabel_filing(form, to)})
+
+
+@pytest.mark.parametrize(
+    ("form", "description", "agrees"),
+    [
+        ("4/A", "FORM 4", False),  # a Form 4 relabelled as its amendment
+        ("4/A", "FORM 4/A", True),
+        ("4/A", "PRIMARY DOCUMENT", True),  # 23 genuine 4/A rows carry no marker
+        ("4", "FORM 4/A", False),  # an amendment relabelled as its original
+        ("4", "FORM 4", True),
+        ("SC 13G/A", "SEC SCHEDULE 13G", True),  # a genuine description naming the schedule, not the form
+    ],
+)
+def test_an_amendment_marker_is_judged_on_every_form(form: str, description: str, agrees: bool) -> None:
+    """Amendments of forms other than 10-K, 10-Q and 8-K are often described with no marker, but none of 529 genuine
+    amendments of 16 filers is described by its original form's bare name ("FORM 4"), as 7,026 originals are, and
+    no original is described "/A" (round 54: AAPL's newest Form 4 served as a 4/A)."""
+    assert sec_edgar._form_agrees(form, None, description, "", "doc.xml") is agrees
+
+
+@pytest.mark.parametrize("factor", [1.0, 10.0, 0.1])
+@pytest.mark.parametrize("line", ["revenue", "cash"])
+def test_a_lone_current_cell_keyed_ten_times_under_a_tag_never_used_is_held(line: str, factor: float) -> None:
+    """Synthetic: seven 10-Ks report revenue (or cash, beside cash with restricted cash) with last year's comparative;
+    the newest reports only its current figure, under a tag of the line never used before, times 10 or a tenth
+    (round 54: served at 22 of 38 filers for revenue, AAPL 4,788B for 479B, and at 6 of 21 for cash, KO 134.5B for
+    13.5B beside a restricted-cash total of 14.1B). No other figure reports its period, so it is weighed against the
+    line's latest earlier period of the same length, and held more than 3.16 times apart; cash sits 9.5 times its total,
+    within 12% of a power of ten. At x1 it is served."""
+    figures = (70_412e6, 74_937e6, 80_118e6, 84_309e6, 88_746e6, 90_215e6, 87_523e6, 85_631e6)  # synthetic
+    by_year = dict(zip(range(2018, 2026), figures, strict=True))
+    tag, new_tag, sign = (
+        ("Revenues", "SalesRevenueNet", 1)
+        if line == "revenue"
+        else ("CashAndCashEquivalentsAtCarryingValue", "Cash", -1)
+    )
+    records: list[FundamentalFact] = []
+    for year in range(2019, 2026):
+        cells = [] if year == 2025 else [(tag, sign * y, by_year[y]) for y in (year - 1, year)]
+        if line == "cash":  # the restricted-cash total, 5% above cash, in every filing
+            total = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"
+            cells += [(total, -y, by_year[y] * 1.05) for y in (year - 1, year)]
+        if year == 2025:
+            cells.append((new_tag, sign * 2025, by_year[2025] * factor))
+        records += _filing(cells, accession=f"k{year}", filed=date(year + 1, 2, 1))
+    held, _ = sec_scale.scale_errors(_with_units(records))
+    moved = {i for i, r in enumerate(records) if r.concept == new_tag}
+    assert (held >= moved) == (factor != 1.0)
+    assert held <= moved

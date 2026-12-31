@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–53 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–54 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -215,6 +215,9 @@ its outcome.
 | Synthetic: AMZN as a CAD filer, served clean, then cash /10 or total assets and total liabilities and equity x10 across their whole history. The rules that judge dollar facts skipped a filer reporting in CAD (round 52: at Imperial Oil a stub filing, an amendment x0.43, cash /10 and the balance sheet x10 across its history and a newest SG&A x10 were all served); the checks now judge each company in its most common currency. | `test_a_filer_reporting_in_another_currency_is_judged_in_it` (`test_hardening.py`) |
 | Synthetic: the newest AMZN filing's revenue (or cost of sales) moved to a tag of the same line the filer never used, or reported again under it beside its own tag, times 10; at x1 (a genuine tag switch) it is served. With no history of the new tag no check compared it (round 53: AAPL's revenue served as 4,788B for 479B, at 17 of 38 filers moved and 5 of 14 added beside; AMZN's own relations held it before, and the synthetic case below shows the gap). The same period under two tags of one line is the same figure or near it: a line of a filing a power of ten off its siblings' figures for most of its periods, agreeing with none, is held. On 122 genuine filers it fires on 15 facts at 5, all but two already held (a 2017 long-term debt of 5,892,016 beside 5,860,049,000); one is an over-hold (a 2012 cash part near a tenth of cash and equivalents). | `test_a_line_keyed_ten_times_under_a_sibling_tag_is_held` (`test_hardening.py`) |
 | Synthetic: seven 10-Ks report revenue under one tag, each with last year's comparative; the newest reports it under a revenue tag never used before (or again beside its own), times 10 or a tenth. With no history of the new tag no other check compares it (round 53: served at 17 of 38 filers); its comparative a power of ten off the figure the line's own tag reported for that year holds the newest filing's line whole. At x1 it is served. | `test_a_newest_revenue_keyed_ten_times_under_a_tag_never_used_is_held` (`test_hardening.py`) |
+| Synthetic: AAPL's newest 10-K listed as a 10-K/A, a 10-Q as a 10-Q/A, an 8-K as an 8-K/A, or an 8-K/A described as one listed as an 8-K: each was served, as the form check read the form without its "/A" (round 54). Of 27,510 genuine rows that are no amendment none is described "/A", and every 10-Q/A, 10-K/A and 8-K/A of 35 is described "/A" or "AMENDMENT". | `test_a_filings_row_relabelled_as_its_own_amendment_or_original_is_refused` (`test_hardening.py`) |
+| Amendments of forms other than 10-K, 10-Q and 8-K are often described with no marker, but none of 529 genuine amendments of 16 filers is described by its original form's bare name ("FORM 4"), as 7,026 originals are, and no original is described "/A" (round 54: AAPL's newest Form 4 served as a 4/A). | `test_an_amendment_marker_is_judged_on_every_form` (`test_hardening.py`) |
+| Synthetic: seven 10-Ks report revenue (or cash, beside cash with restricted cash) with last year's comparative; the newest reports only its current figure, under a tag of the line never used before, times 10 or a tenth (round 54: served at 22 of 38 filers for revenue, AAPL 4,788B for 479B, and at 6 of 21 for cash, KO 134.5B for 13.5B beside a restricted-cash total of 14.1B). No other figure reports its period, so it is weighed against the line's latest earlier period of the same length, and held more than 3.16 times apart; cash sits 9.5 times its total, within 12% of a power of ten. At x1 it is served. | `test_a_lone_current_cell_keyed_ten_times_under_a_tag_never_used_is_held` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -446,6 +449,9 @@ These tests assert a warning, not a hold.
 - Fiscal-year, fiscal-period and XBRL frame labels served as reported; amendments not bounded by the filing window (they never
   date a response); the filings list carries no freshness.
 - A filings-list row rewritten whole as another filing (form, report date, description and items together), and rows removed.
+- A Form 3, 4 or schedule relabelled as its amendment when described other than by its bare form name; 241 of 529 genuine amendments carry no marker.
+- A lone figure under a never-used sibling tag moved under 3.16 times, or with no earlier period of its sign within 400 days (BA's cash flow after a negative year); long-term debt tags are not judged as siblings.
+- A newest line keyed x10 under its own tag with its comparatives removed, when no other check sees it (9 of 160 seeds: PG, SBUX, COST, DIS revenue; UNH, HAS, AT&T, CSCO, MMM cash flow).
 - A filing's current and comparative columns exchanged for a few lines only (under 10 of a kind, or under three-quarters).
 - A filing dated forward with a transition report filed between it and the last 10-K.
 - A filing re-dated about a year on with fewer than 20 current cells that have a year-earlier value, or with under half of them equal to last year's.
@@ -455,10 +461,10 @@ These tests assert a warning, not a hold.
 - An amendment with fewer than 50 dollar facts its original reported, or under 0.6 of them off it; a stale filer's last 10-Q copied under a new accession within the window; a footnote line in a nonsense unit.
 - The cover share count alone at 0.
 - One line keyed by a power of ten across its whole history where 11u has no anchor: revenue at a filer turning over its assets less than about once a year whose income statement tags no operating income or does not close as tagged (×10 or ÷10 served in the newest filing at 6 of 43 filers: GE, LLY, PFE, CVX, MRK, and DIS or SBUX; 8 with every revenue tag scaled, adding BRK and GM), cash at a filer reporting cash and restricted cash together on fewer than 4 dates (INTC, LLY, ORCL), and any other line in no relation.
-- Sibling tags of one line a power of ten apart by chance are held (one genuine case in 123 filers, an over-hold).
+- Sibling tags of one line a power of ten apart by chance are held (two genuine cases in 122 filers, over-holds).
 - A company-facts filing re-dated up to 8 days ahead (an evening acceptance is dated up to a holiday break ahead, and the facts carry no acceptance time): admitted and dated today.
 - A whole company's currency relabelled consistently (every unit, per-share and cover page included): genuine filers report wholly in another currency (Imperial Oil in CAD).
-- Bounds stated as amounts (headlines over 10 or 50 trillion, the 1 billion assets floor) read in the reporting currency, measured on USD and CAD filers only; a 10-K filer in yen or won is not measured.
+- Bounds stated as amounts (headlines over 10 or 50 trillion, the 10 million assets floor) read in the reporting currency, measured on USD and CAD filers only; a 10-K filer in yen or won is not measured.
 - A newest 10-K at a genuine change of fiscal year: held as off its year end until a later 10-K shows the move.
 - Total assets and its twin keyed ×10 across their whole history where the tagged balance-sheet lines close neither total and no total liabilities is tagged (WMT, NKE, T, DIS: 4 of 43).
 - The filings list's accession column shifted a row: the neighbour's accession carries the same year at 28,006 of 28,010 genuine rows and nothing else in the list anchors it.

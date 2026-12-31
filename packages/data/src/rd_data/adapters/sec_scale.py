@@ -2072,11 +2072,14 @@ SIBLING_TAGS: tuple[tuple[str, ...], ...] = (
         "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
         "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
     ),
-    ("LongTermDebtNoncurrent", "LongTermDebt", "LongTermDebtAndCapitalLeaseObligations"),
-)
+)  # long-term debt is left out: its tags name a total, its noncurrent part or one issue (PFE's 2020 10-K: 4,000M of
+#    one issue beside noncurrent debt of 37,133M)
 #: How near two values must be to agree, or to sit a power of ten apart: log10 of 1.05, as a later filing's comparative
 #: restates the period (round 53: BAC's 2025 third quarter 28,088M as filed, 29,040M a year later).
 SIBLING_CLOSE = 0.0212
+#: How near a power of ten a sibling's figure must sit: log10 of 1.12, as a part sits a little below its total (round
+#: 54: KO's cash x10, 134,540M, beside cash with restricted cash of 14,131M is 9.52 times it).
+SIBLING_POWER_CLOSE = 0.0492
 _SIBLING_POWERS = (1, -1, 2, -2, 3, -3)
 
 
@@ -2091,9 +2094,14 @@ def sibling_slips(records: list[FundamentalFact]) -> set[int]:
     other figures agree with its history outweighs one figure set beside a slip."""
     family = {concept: n for n, tags in enumerate(SIBLING_TAGS) for concept in tags}
     cells: dict[tuple[int, str, date | None, date], list[int]] = defaultdict(list)
+    earlier: dict[tuple[int, str, int | None], list[FundamentalFact]] = defaultdict(list)
     for i, f in enumerate(records):
         if f.concept in family and f.value:
             cells[(family[f.concept], f.unit, f.period_start, f.period_end)].append(i)
+            earlier[(family[f.concept], f.unit, _months(f))].append(f)
+    filings_of: dict[str, set[str]] = defaultdict(set)
+    for f in records:
+        filings_of[f.concept].add(f.accession)
     weighed: Counter[tuple[str, str, str]] = Counter()
     off: Counter[tuple[str, str, str]] = Counter()
     for idx in cells.values():
@@ -2106,16 +2114,49 @@ def sibling_slips(records: list[FundamentalFact]) -> set[int]:
                 and f.value * records[j].value > 0  # a slip keeps the sign (Urban One restated a cash flow -0.1x)
                 and (x := _log_quotient(f.value, records[j].value)) is not None
             ]
-            if not logs:
-                continue
             key = (f.concept, f.unit, f.accession)
+            agrees = any(abs(x) <= SIBLING_CLOSE for _, x in logs)
+            # a tag no other filing uses, agreeing with no figure of its period, is also judged against its history
+            lone = _lone_cell_off(f, earlier) if not agrees and filings_of[f.concept] == {f.accession} else None
+            if not logs and lone is None:
+                continue
             weighed[key] += 1
-            if not any(abs(x) <= SIBLING_CLOSE for _, x in logs) and any(
-                sibling and abs(x - k) <= SIBLING_CLOSE for sibling, x in logs for k in _SIBLING_POWERS
-            ):
-                off[key] += 1
+            power = any(sibling and abs(x - k) <= SIBLING_POWER_CLOSE for sibling, x in logs for k in _SIBLING_POWERS)
+            off[key] += not agrees and (power or bool(lone))
     slipped = {key for key, n in off.items() if 2 * n > weighed[key]}
     return {i for i, f in enumerate(records) if (f.concept, f.unit, f.accession) in slipped}
+
+
+#: A fact under a tag no other filing uses that agrees with no figure of its period (or that no other figure reports)
+#: is off when its line's latest earlier period of the same length and sign, under any tag in another filing at most
+#: LONE_REACH days before it, is more than 10**LONE_GAP apart (3.16 times) (round 54: a newest filing's revenue
+#: moved alone to an unused tag x10 was served; LLY's operating cash flow /10 sits 4.96 times below a year before).
+LONE_GAP = 0.5
+LONE_REACH = 400
+
+
+def _months(f: FundamentalFact) -> int | None:
+    """A period's length in whole months, None for a balance (an instant)."""
+    return None if f.period_start is None else round((f.period_end - f.period_start).days / 30.44)
+
+
+def _lone_cell_off(
+    f: FundamentalFact,
+    earlier: Mapping[tuple[int, str, int | None], list[FundamentalFact]],
+) -> bool | None:
+    """Whether a lone cell sits more than 10**LONE_GAP from its line's latest earlier period of the same length in
+    another filing (None when there is none within LONE_REACH days, or none of its sign)."""
+    family = next(n for n, tags in enumerate(SIBLING_TAGS) if f.concept in tags)
+    before = [
+        g
+        for g in earlier.get((family, f.unit, _months(f)), ())
+        if g.accession != f.accession and 0 < (f.period_end - g.period_end).days <= LONE_REACH and g.value * f.value > 0
+    ]
+    if not before:
+        return None
+    latest = max(g.period_end for g in before)
+    logs = [x for g in before if g.period_end == latest and (x := _log_quotient(f.value, g.value)) is not None]
+    return bool(logs) and min(abs(x) for x in logs) > LONE_GAP
 
 
 def _history_off_anchor(records: list[FundamentalFact]) -> set[int]:

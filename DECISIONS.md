@@ -896,32 +896,46 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
     for each other (per share too), a one-to-one exchange that leaves every other comparison of units as it was, and
     the transition-report size (11v) is counted in it. Every seed above is then held at Imperial Oil (Enbridge's stub
     refused stale), and Enbridge's genuine facts held fall from 1,477 to 16; the 123 USD filers are unchanged.
-11z. *A line keyed a power of ten under a sibling tag* (round 53). A newest filing's revenue moved to a revenue tag the
-    filer never used, or reported again under it beside its own tag, times 10, was served (AAPL 4,788B for 479B; 17
-    of 38 filers moved, 5 of 14 added beside), as was cost of sales, operating cash flow or cash moved so: no check
-    compared a tag with no history. Tags of one line (SIBLING_TAGS: the four revenue tags and revenue net of
-    interest expense; cost of revenue and of goods; each cash-flow total and its continuing-operations tag; cash,
-    plain cash and cash with restricted cash; equity with and without minority interest; net income, profit and
-    income to common; the two pre-tax income tags; long-term debt with and without its current part) report the
-    same period as the same figure or near it. A fact is weighed when any other figure of the line reports its
+11z. *A line keyed a power of ten under a sibling tag* (rounds 53 and 54). A newest filing's revenue moved to a
+    revenue tag the filer never used, or reported again under it beside its own tag, times 10, was served (AAPL
+    4,788B for 479B; 17 of 38 filers moved, 5 of 14 added beside), as was cost of sales, operating cash flow or cash
+    moved so: no check compared a tag with no history. Tags of one line (SIBLING_TAGS: the four revenue tags and
+    revenue net of interest expense; cost of revenue and of goods; each cash-flow total and its continuing-operations
+    tag; cash, plain cash and cash with restricted cash; equity with and without minority interest; net income,
+    profit and income to common; the two pre-tax income tags) report the same period as the same figure or near it.
+    Long-term debt is left out: its tags name a total, its noncurrent part or a single issue (PFE's 2020 10-K: 4,000M
+    of one issue beside noncurrent debt of 37,133M). A fact is weighed when any other figure of the line reports its
     period, unit and sign (its own tag in another filing included); it is off when it sits a power of ten from a
-    figure under another tag (within 5%, as a later comparative restates the period: BAC's 2025 third quarter
-    28,088M as filed, 29,040M a year later) and agrees with none (within 5%); a filing's line is held whole when most
-    of its weighed facts are off. A same-tag comparative alone stays with the comparative checks, and a genuine line
-    whose other figures agree with its history outweighs one figure set beside a slip (the filing before a seeded
-    one is not held; one tiny sibling figure of Caterpillar's, 413M beside cost of revenue of 41,350M, does not hold
-    the filings that agree on 41,350M). On 122 genuine filers it fires on 15 facts at 5, each the filer's own
-    power-of-ten slip but one (Zura Bio's newest profit in thousands
-    beside its net income in dollars, Trio-Tech's 2012 10-Qs, Verastem's 2017 long-term debt of 15,000,000,000 beside
-    14,828,000, Tesla's of 5,892,016 beside 5,860,049,000); all but two were already held by other checks. Clean data: the 45 calibration filers hold 1,477 -> 1,478 (newest
-    filings 10 -> 10), the other 78 are unchanged (newest 193 -> 193). The new hold at the 45 is
-    an over-hold: AT&T's 2012 Cash of 482M is a part of its cash and equivalents of 4,868M, near a tenth of it by
-    chance. A restated figure of the other sign is no slip (Urban One's 2011 operating cash flow, 2.1M as filed and
-    -0.2M as amended, is not held). Seeds (round 53's scripts on the new code): the newest filing's revenue moved to
-    each unused revenue tag x10 or /10 is held at all 38 filers that have one (156 of 156; it was served at 17), and
-    the x1 control is served; revenue added beside its own tag x10, /10 or x100 is held at AAPL, MSFT, PG, CSCO and
-    BAC (20 of 20); cost of sales, operating cash flow, cash, equity and net income moved to a sibling tag x10 are
-    held at AAPL, PG and IBM.
+    figure under another tag (within 12%, as a part sits below its total: KO's cash x10, 134,540M, is 9.52 times
+    cash with restricted cash) and agrees with none (within 5%, as a later comparative restates the period: BAC's
+    2025 third quarter 28,088M as filed, 29,040M a year later). A lone fact, which no other figure of the line
+    reports, under a tag no other filing uses, is weighed against the line's latest earlier period of the same
+    length and sign in another filing, at most 400 days before it, and is off more than 3.16 times from it (round
+    54: the newest
+    filing's current revenue alone moved to an unused tag x10, the comparatives removed, was served at 22 of 38
+    filers, cash at 6 of 21); so is a fact under such a tag that agrees with no figure of its period (GM's cash x10,
+    232B, beside cash with restricted cash 8.6 times smaller). A filing's line is held whole when most of its weighed
+    facts are off. A same-tag comparative alone stays with the comparative checks, and a genuine line whose other
+    figures agree with its history outweighs one figure set beside a slip (the filing before a seeded one is not
+    held; Caterpillar's filings that agree on cost of revenue of 41,350M are not held for one sibling figure of
+    413M). A restated figure of the other sign is no slip (Urban One's 2011 operating cash flow, 2.1M as filed and
+    -0.2M as amended). Judging every lone figure against its history, its own tag included, fires on 107 genuine
+    facts at 17 of 122 filers (newest filings at 3), as small filers' lines move more than 5 times in a year; it is
+    kept to tags never used before. Measured on the 122 genuine filers, the rule fires on 25 facts at 9, the newest
+    filing only at Zura Bio (its profit in thousands beside its net income in dollars, as in round 53). The others
+    are old filings: the filer's own slips (Trio-Tech's 2012 10-Qs; Big Sky's 2016 profit of -67M beside net income of
+    -2M and -14M; SHF's 2024 equity with minority interest, 2.5M under a tag used once) and over-holds of figures
+    that are parts or first amounts of the line (AT&T's 2012 Cash of 482M beside cash and equivalents of 4,868M;
+    XCF's 2025 cost of goods of 2.74M beside cost of revenue of 24.59M; ADM Endeavors' 2017 cost restated from 27K to
+    2.1M after its merger; GoHealth's first 10-Q, cash of $1 before its offering; Titan's 2024 10-K, 2023 operating
+    cash flow restated from -3.2M to -23.9M under a new tag). Clean data: the 45 calibration
+    filers hold 1,477 -> 1,478 (the AT&T fact; newest filings 10 -> 10; unchanged by round 54), and the other 78 hold
+    8 more old facts at 4 of them (Big Sky, ADM Endeavors, SHF, XCF; newest filings 193 -> 193). Seeds (rounds 53's and 54's scripts on the new code):
+    revenue moved to each unused revenue tag x10 or /10 held at all 38 filers that have one (156 of 156), x1 served;
+    revenue added beside its own tag x10, /10 or x100 held (20 of 20); cost, cash flow, cash, equity and net income
+    moved x10 held (6 of 6). The current cell alone, comparatives removed, moved to an unused tag of revenue, net
+    income, cash or operating cash flow x10 or /10 at 43 filers: 178 of 180 held (was 22 of 38 revenue and 6 of 21
+    cash served), the 2 served BA's cash flow after a negative year (D-039); the 90 x1 controls served.
 11i. *Headlines at zero* (round 39). A 0 has no logarithm, so the scale and relation checks skipped it: revenue,
     net income, operating income, assets, cash or equity set to 0 in a newest filing were served fresh. The headline
     totals of `NEVER_ZERO` (balance-sheet totals, revenue, cost and income lines, the three cash-flow totals, shares
@@ -1127,6 +1141,11 @@ company's very first filing has nothing in the response to be compared with, bey
   .htm page, no xsl rendering and not named for another form (8-K, 424B, DEF 14A, 13D/G, FWP, 11-K, 20-F, 40-F).
   All 414 of the 15 recorded lists' 10-Qs and 10-Ks are, and 14,771 of their other filings' documents are named for
   their form, so the shift is refused at all 15. The accession column shifted the same way is a stated limit (D-039).
+  Round 54: a row relabelled as its own amendment or original was served (AAPL's newest 10-K as a 10-K/A, 10-Q as a
+  10-Q/A, 8-K as an 8-K/A and Form 4 as a 4/A; KO's 10-Q/A as a 10-Q; COST's 8-K/A as an 8-K). An original is never
+  described "/A" (none of 28,482 genuine rows), an amendment is never described by its original's bare name ("10-K",
+  "FORM 4": 7,026 originals are, no amendment of 529), and every one of 35 genuine 10-K/A, 10-Q/A and 8-K/A rows
+  names "/A" or "AMENDMENT"; a row breaking any of these is refused. The 29,011 genuine rows all pass.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1315,9 +1334,21 @@ are on 45 filers' company facts to 2026-12-29.
   of D-036 11u hold the line, and with it every figure whose relation it breaks. A refusal is the safe side; it
   over-holds a company's genuine figures until the line is corrected at the source.
 - Sibling tags a power of ten apart by chance (D-036 11z): a line reported under two tags of one family whose
-  figures for the same period differ by 10, 100 or 1000 within 5% without being a slip is held; measured once in the
-  123 genuine filers (AT&T's 2012 Cash of 482M beside cash and equivalents of 4,868M). A slip of under 5% off a power
-  of ten's bounds, or a seed whose sibling figures were all moved with it, is judged by the other checks only.
+  figures for the same period differ by 10, 100 or 1000 within 12% without being a slip is held; measured twice in
+  the 122 genuine filers (AT&T's 2012 Cash of 482M beside cash and equivalents of 4,868M; XCF's 2025 cost of goods of
+  2.74M beside cost of revenue of 24.59M). A slip off a power of ten's bounds, or a seed whose sibling figures were
+  all moved with it, is judged by the other checks only.
+- A lone figure under a tag the filer never used before (D-036 11z) is judged against the line's latest earlier
+  period of the same length and sign, at most 400 days back: one that grew or fell more than 3.16 times in a year is
+  held (SHF's 2024 equity with minority interest, 2.5M under a tag used once), one moved less is served, and one
+  with no such earlier period (a first filing, a line first reported, a line whose sign changed: BA's operating cash
+  flow x10 under the continuing-operations tag, after -266M a year before, is served) is not judged. Comparing
+  across a change of sign held Petco's genuine 2025 pre-tax income of 15M after a loss of 109M, so it is not done.
+  Long-term debt tags are not judged as siblings at all. A newest filing's line keyed x10 under its own tag, with
+  its comparatives removed so that no other figure reports its period, is left to the other checks: of the round-54
+  seed script's 160 such seeds at 43 filers they hold 151 and serve 9 (PG, SBUX, COST and DIS revenue, PG's 232.8B
+  for a 23.3B quarter, as before round 54; UNH, HAS, AT&T, CSCO and MMM operating cash flow). Judging such lone figures against their
+  history fires on 107 genuine facts at 17 of 122 filers (round 54).
 - Labels served as reported: a fact's fiscal year and fiscal period, and its XBRL frame (the calendar period EDGAR
   assigns), are labels, not checked against its dates (KO's newest filing relabelled fiscal 2016 is served with its
   true dates, which point-in-time use keys on; round 53: AAPL's fiscal 2025 revenue carrying the frame CY2026 is
@@ -1329,6 +1360,10 @@ are on 45 filers' company facts to 2026-12-29.
 - A filings-list row rewritten whole as another filing (form, report date, primary-document description and items
   together, with dates that fit the new form), and rows removed: the list carries no count or checksum, and a
   consistent row is a filing as far as the list can tell. The documents it links to name the true form.
+- An amendment described with no marker: a row listed as an amendment must not be described as its bare original
+  ("FORM 4") and, for a 10-K, 10-Q or 8-K, must name "/A" or "AMENDMENT"; amendments of other forms are often
+  described otherwise ("PRIMARY DOCUMENT", or nothing: 241 of 529 genuine amendments of 16 filers), so a Form 3, 4 or
+  schedule relabelled as its amendment with such a description is served as one (round 54).
 - The complete fix, each filing's calculation linkbase checked against its parent sums, belongs to the phase that
   puts fundamentals into reports.
 
@@ -1380,8 +1415,8 @@ are on 45 filers' company facts to 2026-12-29.
   in CAD per share and its cover-page public float in CAD, and is served fresh, so a filer outside USD cannot be
   held. The currency is served as each fact's unit; which currency a company should report in belongs with the
   resolver's company record (P2).
-- Bounds stated as amounts (a headline over 10 or 50 trillion, the 1 billion below which assets say little of a
-  line's size, EXACT_DECIMAL_MIN) are read in the company's reporting currency; they were measured on USD filers and
+- Bounds stated as amounts (a headline over 10 or 50 trillion, the 10 million of assets below which they say
+  little of a line's size, MIN_ASSETS_FOR_BOUND; the 1 million of EXACT_DECIMAL_MIN) are read in the company's reporting currency; they were measured on USD filers and
   the two CAD filers (Imperial Oil, Enbridge), whose currency is near the dollar. A 10-K filer reporting in a
   currency of much smaller unit (yen, won) is not in the measured files and may meet them sooner; foreign issuers
   file 20-F and 40-F, not served (D-040).

@@ -676,8 +676,20 @@ def _form_agrees(form: str, report: date | None, description: str, items: str, d
     the primary-document column shifted a row gave 10-Qs Form 4 renderings, xslF345X03/...xml). Of 29,011 genuine
     rows of 16 filers, every one of 458 10-Q and 10-K rows has a report date and a description naming its form, and
     every one of 1,415 8-Ks lists items; of 28,010 rows of 15 filers, every one of 414 10-Q and 10-K primary
-    documents is an .htm page, none an xsl rendering and none named for another form (_OTHER_FORM_DOCUMENT)."""
+    documents is an .htm page, none an xsl rendering and none named for another form (_OTHER_FORM_DOCUMENT). The
+    amendment marker agrees too (round 54: AAPL's newest 10-K served as 10-K/A, KO's 10-Q/A as a second 10-Q): of
+    27,510 genuine rows of 16 filers that are no amendment, none has a description naming "/A", and every one of 35
+    10-Q/A, 10-K/A and 8-K/A rows names "/A" or "AMENDMENT"; amendments of other forms often name neither, but none
+    of 529 is described by its original form's bare name ("FORM 4"), as 7,026 originals are."""
     base = form.removesuffix("/A")
+    named = "/A" in description.upper().replace(" ", "")
+    if named and form == base:
+        return False  # an amendment relabelled as its original
+    if form != base and (
+        _letters(description) in {_letters(base), "FORM" + _letters(base)}
+        or (base in (*_PERIODIC_FORMS, "8-K") and not named and "AMENDMENT" not in description.upper())
+    ):
+        return False  # an original relabelled as its own amendment
     if base in _PERIODIC_FORMS:
         page = document.lower()
         return (
