@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–62 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–63 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -288,6 +288,8 @@ its outcome.
 | (no docstring) treasury curve. | `test_treasury_curve` (`test_adapters_unit.py`) |
 | The newest day's 10-year yield left blank: the response is dated by the day before's full curve (labelled stale where that is too old), and a warning now names the missing tenor. | `test_a_treasury_newest_day_missing_a_tenor_is_dated_back_with_a_warning` (`test_hardening.py`) |
 | Synthetic: the newest one or three days' curves mirrored (1M takes 30Y's yield, 30Y 1M's, and so on), or their 1M and 30Y (1.32 points apart) exchanged. Each tenor moves less than 1.5 points and the mirrored curve is smooth, so three such days were served fresh; a spread between two tenors moving more than 1.5 points in a day (at most 0.22 in the recorded 2026 file) holds those days. No changed yield is served (or the response is refused as stale). | `test_a_treasury_curve_twisted_on_its_newest_days_is_held` (`test_hardening.py`) |
+| Synthetic (round 63): a curve made up for Columbus Day 2026 (each tenor midway between 10/09 and 10/13), when the exchanges open but the bond market closes. It was served fresh and cleared the gap warning. Treasury publishes no curve on Columbus Day or Veterans Day (the recorded file has no 10/12 row): such a row is held, and the clean file no longer reports that day as a gap. | `test_a_treasury_curve_on_a_bond_market_holiday_is_held` (`test_hardening.py`) |
+| Columbus Day is the second Monday of October; Veterans Day is 11 November, observed on the Monday when it falls on a Sunday and closing nothing on a Saturday. Good Friday and Labor Day are left to the exchange calendar. | `test_bond_market_holidays_are_columbus_and_veterans_day` (`test_hardening.py`) |
 
 ### Kraken Futures (bars and derivatives)
 
@@ -321,6 +323,9 @@ its outcome.
 | Synthetic: every price of PF_RENDERUSD, its absolute funding and its quote volume scaled together. Its pair has no other contract whose index could show it (202 of 207 PF_ pairs are so), but the exchange quotes trades, bids, asks and 24h prices on the instrument's tick grid (all 211 recorded perpetuals) and the rescaled ones are off it, so every figure of the ticker is held. | `test_a_single_contract_pairs_ticker_rescaled_whole_is_held_off_the_tick_grid` (`test_hardening.py`) |
 | Synthetic: PF_JTOUSD's ticker copied under PF_RENDERUSD's symbol and pair (both on 0.0001 ticks): JTO's mark, open interest and funding were served as RENDER's. No two recorded tickers with open interest share their figures, so every figure of the copy is held. | `test_another_contracts_ticker_copied_under_a_single_contract_pairs_name_is_held` (`test_hardening.py`) |
 | Synthetic: PF_XBTUSD's index, its mark and index, or every price set to 0: a zero index was served beside a live mark (the mark-index gap is judged only on a positive index). None of the 229 recorded tickers has a price at or below zero, so every figure of the ticker is held. | `test_a_kraken_ticker_with_a_zero_price_is_held_whole` (`test_hardening.py`) |
+| Synthetic (round 63): one instrument nobody asked for given a contractValueTradePrecision of 3e9 (recorded: -3 to 4). CCXT expands a precision digit by digit while loading markets, before any check of ours: MemoryError after 69 s escaped fetch untyped. A precision past 18 is malformed before CCXT parses it: a typed outage. | `test_a_kraken_precision_past_its_bounds_is_a_typed_outage` (`test_hardening.py`) |
+| Synthetic (round 63): PF_XBTUSD's mark given as the string "1e99999999": CCXT raised 10 to its exponent while parsing funding, 430 s of CPU that blocked every other fetch on the event loop. Recorded numeric strings have at most 17 characters and no exponent: one with an exponent past 30, or longer than 64 characters, is malformed. | `test_a_kraken_number_written_past_its_bounds_is_a_typed_outage` (`test_hardening.py`) |
+| The bounds leave every recorded number as it is: a timestamp in ms, a precision of -3, a price as a string. | `test_kraken_numbers_within_their_bounds_pass` (`test_hardening.py`) |
 
 ### EIA weekly inventories
 
@@ -501,6 +506,7 @@ These tests assert a warning, not a hold.
 - A filings-list report date moved within its form's genuine range: an 8-K's event moved back up to 450 days (genuine 8-Ks reach 371), a Form 4's by any amount, a proxy statement's meeting up to 120 days ahead, a form with no bound moved back, a 10-Q's or 10-K's moved between the periods of the filings around it (round 57).
 - An XBRL filing that is no 10-Q or 10-K relabelled as its own amendment or original (its core type is "XBRL"), a filing relabelled with its core type rewritten to match, and a 10-Q relabelled 10-K (or back) whose description names no form: genuine rows of 122 filers break every marker rule on those forms (rounds 57, 59).
 - A 10-Q relabelled 10-QT, or a 10-K relabelled 10-KT, with its dates and description kept: a transition report carries XBRL and reports on a period as its base form does (round 59).
+- A share count relabelled to the unit `pure`, its value kept: 17 genuine share-count facts are filed in `pure` (round 63).
 - Net income and its EPS slipped a decimal together where the filing tags no identity closing on net income (COST: no pre-tax income line); rows above that hold them assume one (round 61).
 - A newest filing re-dated more than 8 days ahead: its facts are left out (point_in_time) and the figures before it keep their own freshness, as a filing dated ahead is not yet a filing (round 60).
 - A filings list with no 10-Q or 10-K on its recent page (a foreign filer's 6-Ks and 20-Fs) with its document column shifted: no other form's document carries a rule its row can be checked by (round 58).

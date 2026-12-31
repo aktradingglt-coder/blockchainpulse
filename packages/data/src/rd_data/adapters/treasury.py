@@ -88,6 +88,9 @@ MAX_HELD_TENORS = 2
 COPY_MIN_TENORS = 10
 #: datetime.weekday() of Saturday.
 SATURDAY = 5
+SUNDAY = 6
+MONDAY = 0
+OCTOBER = 10
 #: Consecutive publication days with an identical full curve that mean the source stopped updating.
 FROZEN_DAYS = 5
 URL = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{year}/all"
@@ -448,6 +451,7 @@ def _missing_business_days(days: list[datetime]) -> CheckResult:
         if nxt > days[-1].date():
             break
         expected.append(nxt)
+    expected = [d for d in expected if not _bond_market_holiday(d)]
     missing = [d for d in expected if d not in have]
     fraction = len(missing) / len(expected)
     detail = f"{len(missing)} of {len(expected)} NYSE business days without a curve"
@@ -478,7 +482,11 @@ def _off_session_days(points: list[TreasuryYieldPoint]) -> CheckResult:
     days: set[date] = set()
     for i, p in enumerate(points):
         day = p.ts.date()
-        if day.weekday() < SATURDAY and day != _good_friday(day.year) and not _is_session(day):
+        if (
+            day.weekday() < SATURDAY
+            and day != _good_friday(day.year)
+            and (_bond_market_holiday(day) or not _is_session(day))
+        ):
             held.append(i)
             days.add(day)
     if held:
@@ -487,6 +495,18 @@ def _off_session_days(points: list[TreasuryYieldPoint]) -> CheckResult:
         )
         return CheckResult("off_session", passed=False, blocking=False, detail=detail, indices=tuple(held))
     return CheckResult("off_session", passed=True, blocking=False, detail="ok")
+
+
+def _bond_market_holiday(day: date) -> bool:
+    """Columbus Day (the second Monday of October) and Veterans Day (11 November, a Sunday's observed on the Monday):
+    the bond market and the Federal Reserve close while the exchanges open, and Treasury publishes no curve (the
+    recorded 2026 file has no row for 2026-10-12; round 63: a curve made up for it was served fresh and cleared the
+    gap warning). Veterans Day on a Saturday closes nothing."""
+    if day.month == OCTOBER and day.weekday() == MONDAY and 8 <= day.day <= 14:
+        return True
+    veterans = date(day.year, 11, 11)
+    observed = veterans + timedelta(days=1) if veterans.weekday() == SUNDAY else veterans
+    return day == observed and observed.weekday() < SATURDAY
 
 
 def _is_session(day: date) -> bool:

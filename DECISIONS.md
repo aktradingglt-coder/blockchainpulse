@@ -385,7 +385,11 @@ Responses above 64 MB are refused without buffering, and one call waits at most 
 call met the taken probe), and that `Retry-After` × retries could stall a fetch for minutes. A parser error is a
 typed `ProviderDown` counted on the breaker for every error class a body can raise: round 33 found a `RecursionError`
 from deeply nested JSON (D-037) and round 34 a `csv.Error` from a field past the CSV reader's limit (a 200 KB HTML
-page where Treasury's CSV should be) escaping untyped; both are now in the malformed set.
+page where Treasury's CSV should be) escaping untyped; both are now in the malformed set. A body can also carry a
+number a client library spends unbounded memory or CPU expanding before it raises anything (round 63: a Kraken
+precision of 3e9 raised `MemoryError` after 69 s, a mark of "1e99999999" took 430 s of CPU on the event loop); the
+error classes cover what a parser raises, not what it costs, so a Kraken body is first checked against the bounds
+its numbers keep (D-036, round 63), and "bounded responses" bounds size and waits, not parse time on its own.
 
 ### D-035 · 2026-10-21 · QA always sees at least 30 points of history
 **Decision.** Every series adapter fetches at least `QA_CONTEXT` = 30 points (bars, weeks, days) whatever window was
@@ -1252,6 +1256,16 @@ company's very first filing has nothing in the response to be compared with, bey
   midnight UTC on 1 January, still 31 December there). The filing and acceptance dates shifted a row together were
   served on 122 of 122 lists; any row accepted outside its accession's year now refuses the list, which refuses 121
   of the 122 shifted either way, and all 122 genuine lists are served with nothing held.
+- *Kraken numbers bounded before CCXT; Treasury bond-market holidays (P1 review round 63).* CCXT expands a precision
+  digit by digit while loading markets and raises 10 to a numeric string's exponent while parsing funding, before
+  any check of ours: one instrument's precision of 3e9 raised an untyped `MemoryError` after 69 s, and a mark of
+  "1e99999999" took 430 s of CPU, blocking every other fetch. The 4 recorded bodies hold integers up to 1.8e12
+  (timestamps in ms), precisions from -3 to 4 and numeric strings of at most 17 characters with no exponent: a body
+  with an integer past 2^53, a precision past 18, or a numeric string longer than 64 characters or with an exponent
+  past 30 is malformed before CCXT parses it (a typed `ProviderDown`, in 0.3 s). Treasury publishes no curve on
+  Columbus Day or Veterans Day, when the exchanges open (the recorded 2026 file has no 10/12 row): a curve made up
+  for 10/12 was served fresh and cleared the gap warning; rows on those days are now held as exchange-holiday rows
+  are, and the gap check no longer expects them.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1366,6 +1380,8 @@ are on 45 filers' company facts to 2026-12-29.
   as-of statements the relations cannot reach (GE's first-quarter 2017 income statement, TSLA's 2015 cash flows); and
   lines outside any relation (non-operating, minority-interest and loan-loss lines). D-036 limits.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD tags its shares in millions).
+- A share count relabelled to the unit `pure`, its value kept (round 63): 17 genuine share-count facts of 123 filers
+  are filed in `pure`, so the unit alone does not mark a slip; the value served is the filed count.
 - Net income and its EPS slipped a decimal together at a filer whose filing tags no identity closing on net income
   (round 61: COST's newest 10-Q tags no pre-tax income line under its standard name; net income and both EPS x10
   served, 1 of 43 filers, the other 42 hold it): EPS x shares still matches net income, and nothing else anchors

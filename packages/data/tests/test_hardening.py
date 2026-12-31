@@ -22,7 +22,7 @@ import pytest
 
 from rd_core.clock import FixedClock
 from rd_core.settings import Settings
-from rd_data.adapters import cftc, kraken_futures, sec_edgar, sec_scale
+from rd_data.adapters import cftc, kraken_futures, sec_edgar, sec_scale, treasury
 from rd_data.adapters.base import AdapterContext, BaseAdapter, DataRequest, DataResponse, RequestKind
 from rd_data.adapters.cftc import FIELDS, CftcAdapter, check_changes
 from rd_data.adapters.eia import EiaAdapter
@@ -7962,3 +7962,79 @@ def test_an_acceptance_after_midnight_utc_on_new_years_day_is_in_the_year_before
     assert sec_edgar._accepted_in_accession_year("0001567619-24-000427", None, latest)
     # an acceptance in the future is held by the row's own date checks, not counted as a column shift
     assert sec_edgar._accepted_in_accession_year("0001567619-24-000427", datetime(2031, 1, 1, tzinfo=UTC), latest)
+
+
+# --- review round 63 (P1) ---
+
+
+@pytest.mark.parametrize("kind", [RequestKind.CRYPTO_DERIVATIVES, RequestKind.BARS])
+async def test_a_kraken_precision_past_its_bounds_is_a_typed_outage(kind: RequestKind) -> None:
+    """Synthetic (round 63): one instrument nobody asked for given a contractValueTradePrecision of 3e9 (recorded: -3
+    to 4). CCXT expands a precision digit by digit while loading markets, before any check of ours: MemoryError after
+    69 s escaped fetch untyped. A precision past 18 is malformed before CCXT parses it: a typed outage."""
+    request = _plan(KrakenFuturesAdapter, kind)
+    cassette = Cassette.load(CASSETTES / "kraken_futures" / cassette_name(request))
+
+    def edit(body: str) -> str:
+        data = json.loads(body)
+        if "instruments" in data:
+            data["instruments"][-1]["contractValueTradePrecision"] = 3_000_000_000
+        return json.dumps(data)
+
+    with pytest.raises(ProviderDown, match="past its bounds"):
+        await _replay(KrakenFuturesAdapter, request, dict.fromkeys(range(len(cassette.interactions)), edit))
+
+
+@pytest.mark.parametrize("value", ["1e99999999", "1e-9999999", "9" * 65])
+async def test_a_kraken_number_written_past_its_bounds_is_a_typed_outage(value: str) -> None:
+    """Synthetic (round 63): PF_XBTUSD's mark given as the string "1e99999999": CCXT raised 10 to its exponent while
+    parsing funding, 430 s of CPU that blocked every other fetch on the event loop. Recorded numeric strings have at
+    most 17 characters and no exponent: one with an exponent past 30, or longer than 64 characters, is malformed."""
+
+    def seed(t: dict[str, Any]) -> None:
+        t["markPrice"] = value
+
+    with pytest.raises(ProviderDown, match="past its bounds"):
+        await _derivatives(seed)
+
+
+def test_kraken_numbers_within_their_bounds_pass() -> None:
+    """The bounds leave every recorded number as it is: a timestamp in ms, a precision of -3, a price as a string."""
+    body = {"serverTime": 1785369600000, "instruments": [{"contractValueTradePrecision": -3}], "x": ["64000.5", "1e-5"]}
+    assert kraken_futures._unbounded_number(body) is None
+    assert kraken_futures._unbounded_number({"a": [[[2**60]]]}) is not None
+    assert kraken_futures._unbounded_number({"tickPrecision": 19.0}) is not None
+
+
+async def test_a_treasury_curve_on_a_bond_market_holiday_is_held() -> None:
+    """Synthetic (round 63): a curve made up for Columbus Day 2026 (each tenor midway between 10/09 and 10/13), when
+    the exchanges open but the bond market closes. It was served fresh and cleared the gap warning. Treasury publishes
+    no curve on Columbus Day or Veterans Day (the recorded file has no 10/12 row): such a row is held, and the clean
+    file no longer reports that day as a gap."""
+    request = _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE)
+    clean = await _replay(TreasuryAdapter, request)
+    assert not any("2026-10-12" in w for w in clean.quality.warnings)
+
+    def columbus(rows: list[list[str]]) -> None:
+        after = next(i for i, r in enumerate(rows) if r and r[0] == "10/13/2026")
+        before = next(i for i, r in enumerate(rows) if r and r[0] == "10/09/2026")
+        mid = [
+            f"{(float(a) + float(b)) / 2:.2f}" if a and b else ""
+            for a, b in zip(rows[after][1:], rows[before][1:], strict=True)
+        ]
+        rows.insert(after + 1, ["10/12/2026", *mid])  # rows run newest first
+
+    resp = await _replay(TreasuryAdapter, request, {0: _csv_edit(columbus)})
+    assert {p.ts.date() for p in resp.quarantined if isinstance(p, TreasuryYieldPoint)} == {date(2026, 10, 12)}
+    assert not [p for p in resp.records if isinstance(p, TreasuryYieldPoint) and p.ts.date() == date(2026, 10, 12)]
+
+
+def test_bond_market_holidays_are_columbus_and_veterans_day() -> None:
+    """Columbus Day is the second Monday of October; Veterans Day is 11 November, observed on the Monday when it falls
+    on a Sunday and closing nothing on a Saturday. Good Friday and Labor Day are left to the exchange calendar."""
+    assert treasury._bond_market_holiday(date(2026, 10, 12))
+    assert not treasury._bond_market_holiday(date(2026, 10, 5))
+    assert treasury._bond_market_holiday(date(2026, 11, 11))
+    assert treasury._bond_market_holiday(date(2018, 11, 12))  # 11 November 2018 was a Sunday
+    assert not treasury._bond_market_holiday(date(2023, 11, 10))  # a Saturday's closes nothing
+    assert not treasury._bond_market_holiday(date(2026, 9, 7))

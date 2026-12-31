@@ -295,7 +295,8 @@ class BaseAdapter(ABC):
 
     async def _download_checked(self, request: DataRequest) -> RawPayload:
         """Download; a client library choking on a malformed body (CCXT parses responses itself) is a provider
-        failure, never a raw exception."""
+        failure when it raises one of the malformed error classes. What a library spends before raising is not
+        bounded here: an adapter bounds what its library would expand (Kraken's numbers, round 63)."""
         try:
             return await self._download(request)
         except DataError:

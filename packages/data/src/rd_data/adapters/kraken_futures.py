@@ -9,6 +9,7 @@ raw values are displayable only in the self-hosted edition until the owner confi
 from __future__ import annotations
 
 import math
+import re
 import statistics
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -110,13 +111,54 @@ class _RoutedKrakenFutures(ccxt_async.krakenfutures):  # type: ignore[misc]  # c
         self.rd_urls.append(result.url)
         text = result.text
         parsed = self.parse_json(text)
-        if not isinstance(parsed, (dict, list)):
-            # e.g. an HTML maintenance page with HTTP 200: an outage, never "symbol not found"
-            detail = "kraken_futures: malformed response (not JSON)"
+        unbounded = _unbounded_number(parsed) if isinstance(parsed, (dict, list)) else "not JSON"
+        if unbounded:
+            # e.g. an HTML maintenance page with HTTP 200: an outage, never "symbol not found"; or a number CCXT would
+            # spend minutes or gigabytes expanding before any check of ours could see it
+            detail = f"kraken_futures: malformed response ({unbounded})"
             await self._rd_http.report_malformed(detail)
             raise ProviderDown(detail, provider="kraken_futures")
         self.handle_errors(result.status, "", url, method, dict(result.headers), text, parsed, {}, None)
         return parsed
+
+
+#: A number Kraken can send, as the recorded bodies send them (4 bodies, 229 tickers and 300 numeric strings): an
+#: integer up to 1.8e12 (a timestamp in ms), a precision from -3 to 4, a numeric string of at most 17 characters with
+#: no exponent. CCXT expands a precision digit by digit and a numeric string's exponent into a power of 10 (round 63:
+#: a precision of 3e9 raised MemoryError after 69 s; a mark of "1e99999999" took 430 s of CPU, blocking the event
+#: loop), so a body past these bounds, by a wide margin, is malformed before CCXT parses it.
+MAX_INTEGER = 2**53
+MAX_PRECISION = 18
+MAX_NUMERIC_STRING = 64
+_NUMERIC_STRING = re.compile(r"\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE]([+-]?\d+))?\s*")
+MAX_STRING_EXPONENT = 30
+
+
+def _unbounded_number(body: object) -> str | None:
+    """What in a parsed body is past the bounds a Kraken number keeps, or None. Walked without recursion, so a deeply
+    nested body costs no stack."""
+    stack: list[tuple[str, object]] = [("", body)]
+    while stack:
+        key, value = stack.pop()
+        if isinstance(value, dict):
+            stack.extend((str(k), v) for k, v in value.items())
+        elif isinstance(value, list):
+            stack.extend((key, v) for v in value)
+        elif isinstance(value, bool):
+            continue
+        elif isinstance(value, int):
+            if abs(value) > MAX_INTEGER or ("recision" in key and abs(value) > MAX_PRECISION):
+                return f"{key or 'a number'} past its bounds"
+        elif isinstance(value, float):
+            if "recision" in key and not abs(value) <= MAX_PRECISION:
+                return f"{key} past its bounds"
+        elif isinstance(value, str) and (match := _NUMERIC_STRING.fullmatch(value[: MAX_NUMERIC_STRING + 1])):
+            exponent = match.group(1)
+            if len(value) > MAX_NUMERIC_STRING or (exponent and abs(int(exponent[:6])) > MAX_STRING_EXPONENT):
+                return f"{key or 'a number'} written past its bounds"
+            if "recision" in key and abs(float(value)) > MAX_PRECISION:
+                return f"{key} past its bounds"
+    return None
 
 
 def _symbol_matches_pair(info: Mapping[str, Any]) -> bool:
