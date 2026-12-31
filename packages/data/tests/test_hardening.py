@@ -12,6 +12,7 @@ import functools
 import io
 import json
 import math
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -6687,8 +6688,8 @@ async def _served_of(edit: Callable[[dict[str, Any]], None]) -> list[Fundamental
 
 async def test_a_newest_filing_with_every_value_zero_is_held() -> None:
     """Synthetic: every fact of AMZN's newest 10-Q set to 0: the headline lines were held but its other 200-odd
-    facts (EPS, debt, goodwill) were served as zeros. Of 6,361 genuine filings of 123 filers with 50 or more
-    current-column facts at most 0.29 of them are 0, so a filing half zeros or more is held whole."""
+    facts (EPS, debt, goodwill) were served as zeros. Of 6,379 genuine filings of 123 filers with 50 or more
+    current-column facts at most 0.289 of them are 0, so a filing 0.35 zeros or more is held whole."""
     target: list[str] = []
 
     def seed(data: dict[str, Any]) -> None:
@@ -7852,7 +7853,7 @@ async def test_a_zero_eps_beside_its_filings_income_is_held() -> None:
 def test_a_zero_eps_is_held_only_beside_material_income_per_share() -> None:
     """Synthetic: a zero EPS beside $5M of income over 1M weighted shares ($5 a share), or $1.2M over 10M ($0.12), is
     held; beside $8,000 of income (a shell's genuine zero, $0.07 a share at most on 123 filers) or with no share count
-    it is kept."""
+    in its filing, an earlier filing's or its cover page, it is kept."""
 
     def filing(income: float, shares: float | None, accession: str) -> list[FundamentalFact]:
         end = date(2025, 9, 30)
@@ -8065,3 +8066,107 @@ def test_bond_market_holidays_are_columbus_and_veterans_day() -> None:
     assert treasury._bond_market_holiday(date(2018, 11, 12))  # 11 November 2018 was a Sunday
     assert not treasury._bond_market_holiday(date(2023, 11, 10))  # a Saturday's closes nothing
     assert not treasury._bond_market_holiday(date(2026, 9, 7))
+
+
+# --- review round 65 (P1) ---
+
+
+@pytest.mark.parametrize("shares", ["zeroed", "removed"])
+async def test_a_zero_eps_beside_zeroed_or_removed_share_counts_is_held(shares: str) -> None:
+    """Synthetic (round 65): the newest filing's EPS set to 0 with its weighted share counts also set to 0, or removed,
+    was served at 10 of 10 filers (AAPL's diluted EPS as 0 for 8.98): the zero check read only its own filing's count.
+    The count is then the latest earlier filing's, else the cover page's: on those, no genuine zero EPS of 123 filers
+    beside $1M or more of income reaches $0.10 a share (the largest $0.092 and $0.097). AMZN's newest 10-K so seeded
+    is held."""
+    eps = ("EarningsPerShareDiluted", "EarningsPerShareBasic")
+    counts = ("WeightedAverageNumberOfDilutedSharesOutstanding", "WeightedAverageNumberOfSharesOutstandingBasic")
+
+    def edit(data: dict[str, Any]) -> None:
+        for name in eps:
+            for f in data["facts"]["us-gaap"][name]["units"]["USD/shares"]:
+                if f["accn"] == NEWEST_10K:
+                    f["val"] = 0
+        for name in counts:
+            for unit in data["facts"]["us-gaap"].get(name, {}).get("units", {}).values():
+                if shares == "removed":
+                    unit[:] = [f for f in unit if f["accn"] != NEWEST_10K]
+                else:
+                    for f in unit:
+                        if f["accn"] == NEWEST_10K:
+                            f["val"] = 0
+
+    try:
+        resp = await _replay(
+            SecEdgarAdapter,
+            _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+            {0: _json_edit(edit)},
+            now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+        )
+    except (Stale, DataQualityError):
+        return
+    assert not [
+        f
+        for f in resp.records
+        if isinstance(f, FundamentalFact) and f.concept in eps and f.accession == NEWEST_10K and f.value == 0
+    ]
+
+
+def test_a_zero_eps_with_no_share_count_of_its_own_is_judged_on_an_earlier_one() -> None:
+    """Synthetic: a zero EPS beside $5M of income with no weighted share count in its filing is judged on the latest
+    earlier filing's count (1M: $5 a share, held; 1B: $0.005, kept), else on its own cover page's shares."""
+
+    def shares(value: float, end: date, accession: str, concept: str) -> FundamentalFact:
+        return _quarter_fact(concept, value, end, accession).model_copy(update={"unit": "shares"})
+
+    end = date(2025, 9, 30)
+    current = [
+        _quarter_fact("NetIncomeLoss", 5e6, end, "new"),
+        _quarter_fact("EarningsPerShareDiluted", 0.0, end, "new").model_copy(update={"unit": "USD/shares"}),
+    ]
+    for earlier, held in ((1e6, True), (1e9, False)):
+        records = [shares(earlier, date(2025, 6, 30), "old", "WeightedAverageNumberOfDilutedSharesOutstanding")]
+        records += current
+        assert (len(records) - 1 in sec_scale._zero_eps(records)) is held
+    covered = [
+        *current,
+        shares(2e6, end, "new", "EntityCommonStockSharesOutstanding").model_copy(update={"taxonomy": "dei"}),
+    ]
+    assert 1 in sec_scale._zero_eps(covered)
+
+
+async def test_a_newest_filing_two_fifths_zeros_is_held() -> None:
+    """Synthetic (round 65): 40% of the current-column facts of the newest filing set to 0 (the first in concept order)
+    were served fresh at AAPL, AMZN and MSFT (74 of AAPL's 82 zeros) while the bound was half: of 6,379 genuine filings
+    of 123 filers with 50 or more current-column facts the largest share of zeros is 0.289, so the bound is 0.35."""
+    target: list[str] = []
+
+    def seed(data: dict[str, Any]) -> None:
+        target.append(_newest_accession(data))
+        money = [
+            f
+            for body in data["facts"]["us-gaap"].values()
+            for f in body["units"].get("USD", [])
+            if f["accn"] == target[0]
+        ]
+        ends = Counter(f["end"] for f in money)
+        main = max(e for e, n in ends.items() if 2 * n >= max(ends.values()))
+        column = sorted((f for f in money if f["end"] == main), key=lambda f: (f.get("start") or "", f["val"]))
+        for f in column[: (2 * len(column) + 4) // 5]:
+            f["val"] = 0
+
+    served = await _served_of(seed)
+    assert served is None or not [f for f in served if f.accession == target[0] and f.value == 0]
+
+
+@pytest.mark.parametrize(("column", "as_"), [("7 Yr", "5 Yr"), ("2 Mo", "1 Mo")])
+async def test_a_treasury_column_headed_as_another_is_schema_drift(column: str, as_: str) -> None:
+    """Synthetic (round 65): the 7 Yr column headed "5 Yr" served the 7Y yields as the 5Y (5.02 for 4.94 on 2026-10-20)
+    and no 7Y at all, with no check failing: csv.DictReader keeps the last of two columns of one name, and only the
+    required columns' presence was checked. No genuine file names a column twice."""
+    request = _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE)
+
+    def rename(rows: list[list[str]]) -> None:
+        rows[0][rows[0].index(column)] = as_
+
+    with pytest.raises(DataQualityError, match="repeated"):
+        await _replay(TreasuryAdapter, request, {0: _csv_edit(rename)})

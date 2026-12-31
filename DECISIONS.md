@@ -813,9 +813,10 @@ response, and holds them (quarantine) or flags them (kept, with a warning). The 
 11q. *Filings and histories without a level* (round 46). Four seeds broke no relation because the filing, or the
     whole history, moved together:
     - A newest filing with every value 0 served its 200-odd non-headline facts (EPS, goodwill, debt) as zeros. A
-      filing half or more of whose current column (50 currency facts or more) is 0 is held whole: of 6,361 genuine
-      original filings of 123 filers with 50 or more current-column facts, the largest share of zeros is 0.29 (a
-      blank-check company's 83); smaller columns are not judged (a shell company's 33 of 35 are 0).
+      filing 0.35 or more of whose current column (50 currency facts or more) is 0 is held whole: of 6,379 genuine
+      original filings of 123 filers with 50 or more current-column facts, the largest share of zeros is 0.289 (a
+      blank-check company's 83; the next are 0.275 and 0.269); smaller columns are not judged (a shell company's 33
+      of 35 are 0). The bound was one half until round 65, when columns 40% and 45% zeroed were served.
     - Another registrant's newest 10-Q spliced in under the filer's accession (META's under GOOGL's, IBM's under
       CVX's, WFC's under JPM's) was served. A filing 0.9 or more of whose comparatives (50 or more dollar facts for
       earlier periods an earlier original filing reported) agree with none of those earlier figures, within 1% or a
@@ -1270,6 +1271,17 @@ company's very first filing has nothing in the response to be compared with, bey
   Columbus Day or Veterans Day, when the exchanges open (the recorded 2026 file has no 10/12 row): a curve made up
   for 10/12 was served fresh and cleared the gap warning; rows on those days are now held as exchange-holiday rows
   are, and the gap check no longer expects them.
+- *Zero EPS without its own share count; partly zeroed filings; repeated Treasury columns (P1 review round 65).*
+  The newest filing's EPS set to 0 together with its weighted share counts (also 0, or removed) was served at 10 of
+  10 filers (AAPL's diluted EPS as 0 for 8.98), as the zero check read only the filing's own count. With no positive
+  count for the period, the count is now the largest weighted share count of the latest earlier filing that reports
+  one, else the filing's cover-page shares: on those counts no genuine zero EPS of 123 filers (419) beside $1M or
+  more of income reaches $0.10 a share (the largest $0.092 and $0.097, TSLA's first quarter of 2013). A newest
+  filing with 40% or 45% of its current column set to 0 was served with most of the zeros (74 of AAPL's 82): the
+  zeroed-filing bound is now 0.35, against a genuine largest of 0.289 on 6,379 filings (11q). A Treasury file whose
+  7 Yr column is headed "5 Yr" served the 7Y yields as the 5Y (5.02 for 4.94) and no 7Y, as csv.DictReader keeps
+  the last of two columns of one name: a column named twice in any file now fails `csv_header` (no genuine file
+  repeats a name).
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1386,6 +1398,13 @@ are on 45 filers' company facts to 2026-12-29.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD tags its shares in millions).
 - A share count relabelled to the unit `pure`, its value kept (round 63): 17 genuine share-count facts of 123 filers
   are filed in `pure`, so the unit alone does not mark a slip; the value served is the filed count.
+- A zero EPS whose filing's net income and income to common for the period are also removed (round 65): no income
+  remains to judge it by, and the filing's other income lines are no anchor, as genuine zero EPS of 123 filers sit
+  beside profit including noncontrolling interests of $0.30 a share, pre-tax income of $0.56 and comprehensive
+  income of $2.66 (8 of 419 genuine zero EPS have no net income or income to common beside them at all).
+- A filing with under 0.35 of its current column (50 or more currency facts) set to 0 (round 65): genuine filings
+  reach 0.289 (a blank-check company's 83 facts), so a bound nearer would hold genuine filings; zeros on lines in no
+  relation are served (zeros on headline and NEVER_ZERO lines are held one by one).
 - Net income and its EPS slipped a decimal together at a filer whose filing tags no identity closing on net income
   (round 61: COST's newest 10-Q tags no pre-tax income line under its standard name; net income and both EPS x10
   served, 1 of 43 filers, the other 42 hold it): EPS x shares still matches net income, and nothing else anchors
@@ -1606,7 +1625,11 @@ are on 45 filers' company facts to 2026-12-29.
 - A whole file keyed in another unit (÷10, ×2): no anchor in the file, and the host could not be reached to fetch the
   previous year or calibrate further. The bills ×10 at low rates sit inside the 1.0-point band.
 - Tenor values or headers swapped between tenors whose yields lie close together: of the 2,613 adjacent tenor pairs on
-  the 201 recorded days, 18.1% are within 0.01 of each other and 27.6% within 0.02, and some are equal. One tenor frozen for days, or a copy with one
+  the 201 recorded days, 18.1% are within 0.01 of each other and 27.6% within 0.02, and some are equal. A header
+  that names a column as another's (the name then appears twice) is refused (round 65); an optional tenor's column
+  renamed to a name the file does not carry (its 20 Yr as "20 Year") drops that tenor on every day with no warning,
+  as the file's own names are not uniform (the recorded 2026 header carries "1.5 Month" beside "1 Mo" and "4 Mo")
+  and a new genuine column must not refuse the file; the required tenors' columns are checked by name. One tenor frozen for days, or a copy with one
   tenor nudged: a genuine quiet day (2026-02-03) moved only two tenors, by 0.01.
 - A whole-curve shift under 1.5 points held over several days is flagged as a large move, not held (the largest
   recorded daily move of any tenor is 0.16 point, but policy moves of 0.5 happen in a day). So is one tenor shifted

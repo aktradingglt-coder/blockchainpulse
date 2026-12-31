@@ -1450,10 +1450,11 @@ SWAPPED_SHARE = 0.75
 #: Lines of a kind a filing must report against a comparative for its share to count.
 SWAPPED_LINES = 10
 #: A filing whose current column (at least ZEROED_LINES currency facts) is this share zeros is zeroed whole, not
-#: reported (round 46): of 6,361 genuine original filings of 123 filers with 50 or more current-column facts, the
-#: largest share of zeros is 0.29 (a blank-check company's 83); smaller columns can be mostly zeros (a shell company's
-#: 33 of 35), so they are not judged.
-ZEROED_SHARE = 0.5
+#: reported (round 46): of 6,379 genuine original filings of 123 filers with 50 or more current-column facts, the
+#: largest share of zeros is 0.289 (a blank-check company's 83; the next 0.275 and 0.269); smaller columns can be
+#: mostly zeros (a shell company's 33 of 35), so they are not judged. Round 65: at 0.5, columns 40% and 45% zeroed
+#: were served (74 of AAPL's 82 seeded zeros), so the bound sits nearer the genuine largest.
+ZEROED_SHARE = 0.35
 ZEROED_LINES = 50
 #: A filing at least this share of whose comparatives (ALIEN_LINES or more dollar facts for earlier periods that an
 #: earlier original filing reported) agree with none of those earlier figures, within 1% or a million dollars, is
@@ -1516,7 +1517,12 @@ _ZERO_EPS_TERMS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 
 def _zero_eps(records: list[FundamentalFact]) -> set[int]:
     """Zero EPS facts whose filing reports, for the same period, income of ZERO_EPS_INCOME or more that its weighted
-    shares put at ZERO_EPS_PER_SHARE or more a share (income to common stock where tagged, else net income)."""
+    shares put at ZERO_EPS_PER_SHARE or more a share (income to common stock where tagged, else net income). Where the
+    filing has no positive weighted share count for the period (round 65: EPS and its share counts zeroed together, or
+    the counts removed, served AAPL's diluted EPS as 0 for 8.98), the count is the largest weighted share count of the
+    latest earlier filing that reports one, else the filing's cover-page shares outstanding: per those counts, no
+    genuine zero EPS of 123 filers on $1M or more of income reaches ZERO_EPS_PER_SHARE (the largest $0.092 and
+    $0.097, TSLA's first quarter of 2013)."""
     zeros = [
         i
         for i, f in enumerate(records)
@@ -1525,7 +1531,15 @@ def _zero_eps(records: list[FundamentalFact]) -> set[int]:
     if not zeros:
         return set()
     cells: dict[tuple[str, str, date | None, date], float] = {}
+    filed: dict[str, date] = {}
+    largest: dict[str, float] = {}
+    cover: dict[str, float] = {}
     for f in records:
+        filed[f.accession] = min(filed.get(f.accession, f.filed), f.filed)
+        if f.unit == "shares" and f.value > 0 and f.concept in _AVERAGE_SHARES:
+            largest[f.accession] = max(largest.get(f.accession, 0.0), f.value)
+        elif f.unit == "shares" and f.value > 0 and f.concept == "EntityCommonStockSharesOutstanding":
+            cover[f.accession] = cover.get(f.accession, 0.0) + f.value
         if f.period_start is not None and (
             (f.unit == "USD" and f.concept in _DILUTED_INCOME) or (f.unit == "shares" and f.concept in _AVERAGE_SHARES)
         ):
@@ -1537,6 +1551,9 @@ def _zero_eps(records: list[FundamentalFact]) -> set[int]:
         key = (f.accession, f.period_start, f.period_end)
         income = next((cells[(c, *key)] for c in incomes if (c, *key) in cells), None)
         count = next((cells[(c, *key)] for c in shares if cells.get((c, *key), 0) > 0), None)
+        if not count:
+            earlier = [a for a in largest if filed[a] < filed[f.accession]]
+            count = largest[max(earlier, key=lambda a: filed[a])] if earlier else cover.get(f.accession)
         if (
             income is not None
             and count

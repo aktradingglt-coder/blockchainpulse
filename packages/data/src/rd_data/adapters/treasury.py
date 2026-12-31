@@ -125,7 +125,8 @@ class TreasuryAdapter(BaseAdapter):
     def _parse(self, request: DataRequest, raw: RawPayload) -> ParseResult:
         year = int(request.params["year"])
         files = [_read_file(body, expected_year=year - k) for k, body in enumerate(raw.bodies)]
-        missing_columns = files[0].missing_columns
+        # a column named twice in any file (the context year's included) is as wrong as one missing from the year's
+        missing_columns = files[0].missing_columns + [c for f in files[1:] for c in f.missing_columns if REPEATED in c]
         rejected = sum(f.rejected for f in files)
         all_points = sorted((p for f in files for p in f.points), key=lambda p: (p.ts, p.tenor))
         # A curve is read from quotes at about 15:30 New York time: a row for a session that has not reached that
@@ -167,7 +168,9 @@ class TreasuryAdapter(BaseAdapter):
                 "csv_header",
                 passed=not missing_columns,
                 blocking=True,
-                detail=f"missing column(s) {missing_columns}" if missing_columns else "expected columns present",
+                detail=f"missing or repeated column(s) {missing_columns}"
+                if missing_columns
+                else "expected columns present",
             ),
             *(check_provider_order(f.raw_dates, descending=True) for f in files),  # newest day first in each file
             check_duplicates([(p.ts, p.tenor) for p in points]),
@@ -250,6 +253,9 @@ class _File:
     rejected: int = 0
 
 
+REPEATED = "(repeated)"
+
+
 def _params(year: int) -> dict[str, str | int]:
     return {"type": "daily_treasury_yield_curve", "field_tdr_date_value": year, "page": "", "_format": "csv"}
 
@@ -259,9 +265,16 @@ def _read_file(body: bytes, *, expected_year: int) -> _File:
     header = [h.strip() for h in reader.fieldnames or []]
     if "Date" not in header:
         # Not the yield-curve CSV at all (e.g. an HTML maintenance page with HTTP 200): an outage, which the pipeline
-        # counts against the circuit breaker; a renamed tenor column is schema drift (csv_header check).
+        # counts against the circuit breaker; a required tenor column renamed, or any column named twice, is schema
+        # drift (csv_header check); an optional tenor's column renamed drops that tenor (D-039).
         raise ProviderDown("us_treasury: malformed response (no CSV header with a Date column)", provider="us_treasury")
-    out = _File(missing_columns=[c for c in REQUIRED_COLUMNS if c not in header])
+    # csv.DictReader keeps the last of two columns of one name: a tenor's column headed as its neighbour's served the
+    # neighbour's yields under the tenor (round 65: 7 Yr headed "5 Yr" served 5.02 as the 5Y for 4.94); no genuine
+    # file names a column twice
+    repeated = sorted({h for h in header if header.count(h) > 1})
+    out = _File(
+        missing_columns=[c for c in REQUIRED_COLUMNS if c not in header] + [f"{h} {REPEATED}" for h in repeated]
+    )
     rows = list(reader)
     if rows and not _complete_row(rows[-1]):
         # the body was cut off mid-row: its last fields are missing, or a number stops short ("4." for 4.45)
