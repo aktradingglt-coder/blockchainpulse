@@ -8953,39 +8953,49 @@ async def test_a_treasury_row_a_field_long_or_short_anywhere_is_refused(row: int
 
 
 @pytest.mark.parametrize(
-    ("row", "at", "fill"),
-    [(11, 1, "blank"), (11, 9, "blank"), (1, 1, "blank"), (-1, 1, "blank")]
-    + [(r, at, "repeat") for r in (1, 50, -1) for at in (1, 7)]
-    + [(r, 0, "left") for r in (1, 50, -1)],
+    ("rows", "at", "fill", "cells"),
+    [((11,), 1, "blank", 1), ((11,), 9, "blank", 1), ((1,), 1, "blank", 1), ((-1,), 1, "blank", 1)]
+    + [((r,), at, "repeat", 1) for r in (1, 50, -1) for at in (1, 7)]
+    + [((r,), 0, "left", 1) for r in (1, 50, -1)]
+    + [((1, 2), at, fill, 1) for at in (1, 5) for fill in ("blank", "repeat")]
+    + [((1, 2), 12, "blank", 1)]  # repeated at the 30Y, one tenor takes its neighbour's value: the close-tenor limit
+    + [((1, 2, 3), 1, "repeat", 1), ((-1, -2), 1, "repeat", 1), ((1, 2), 0, "left", 1)]
+    + [((1,), at, fill, 2) for at in (1, 7) for fill in ("blank", "repeat")]
+    + [(tuple(range(1, 41)), 1, "repeat", 1), (tuple(range(60, 100)), 7, "repeat", 2)],
 )
-async def test_a_treasury_row_with_its_cells_moved_along_is_held(row: int, at: int, fill: str) -> None:
+async def test_a_treasury_row_with_its_cells_moved_along_is_held(
+    rows: tuple[int, ...], at: int, fill: str, cells: int
+) -> None:
     """Synthetic: an empty cell inserted in a row and its last field dropped keeps the field count, and 11 to 13 of
     the day's tenors were served on their neighbours' values, up to 0.39 off, fresh. A tenor starts or stops for good,
-    so its blanks run from a file's end: a blank between two days that carry the tenor (or, on the newest or oldest
-    day, one the day beside it carries) is a cell left out, and the whole day is held. None of the 201 days of the
-    2026 file has a blank tenor. Round 74: with a cell repeated instead of left empty (or the first tenor dropped
-    and the last repeated) there is no blank, and the newest day served 13 of 14 tenors wrong (the 20Y as 5.12 for
-    5.47), fresh; the day's yields then sit on their neighbours' of the day before or after, and it is held too."""
+    so its blanks run from a file's end: a blank that a day within reach carries on each side (near the file's newest
+    or oldest end, on one side) is a cell left out, and the whole day is held. None of the 201 days of the 2026 file
+    has a blank tenor. Round 74: with a cell repeated instead of left empty (or the first tenor dropped and the last
+    repeated) there is no blank, and the newest day served 13 of 14 tenors wrong (the 20Y as 5.12 for 5.47), fresh;
+    the day's yields then sit on their neighbours' of a day around it, and it is held too. Round 75: the two or three
+    newest days moved alike vouched for each other (blank at the 4M: 9 of 13 wrong, fresh), and a move of two cells
+    was not judged; each day is now judged against the days within five either way, and a day beside a held one with
+    the same filler is held too, so a run of 40 days moved alike is held from the clean day at its end."""
+    moved_days: list[datetime] = []
 
-    def moved(rows: list[list[str]]) -> None:
-        cells = rows[row]
-        if fill == "left":
-            rows[row] = [cells[0], *cells[2:], cells[-1]]
-        elif fill == "blank":
-            rows[row] = [*cells[:at], "", *cells[at:-1]]
-        else:  # the cell at ``at`` repeated
-            rows[row] = [*cells[: at + 1], cells[at], *cells[at + 1 : -1]]
+    def moved(table: list[list[str]]) -> None:
+        for row in rows:
+            cells_ = table[row]
+            moved_days.append(datetime.strptime(cells_[0], "%m/%d/%Y").replace(tzinfo=UTC))
+            if fill == "left":
+                table[row] = [cells_[0], *cells_[1 + cells :], *[cells_[-1]] * cells]
+            elif fill == "blank":
+                table[row] = [*cells_[:at], *[""] * cells, *cells_[at:-cells]]
+            else:  # the cell before ``at`` repeated
+                table[row] = [*cells_[: at + 1], *[cells_[at]] * cells, *cells_[at + 1 : -cells]]
 
-    date = None
-
-    def remember(rows: list[list[str]]) -> None:
-        nonlocal date
-        date = datetime.strptime(rows[row][0], "%m/%d/%Y").replace(tzinfo=UTC)
-        moved(rows)
-
-    resp = await _replay(TreasuryAdapter, _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE), {0: _csv_edit(remember)})
-    assert date is not None
-    assert not [p for p in resp.records if isinstance(p, TreasuryYieldPoint) and p.ts == date]
+    try:
+        resp = await _replay(TreasuryAdapter, _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE), {0: _csv_edit(moved)})
+    except Stale:
+        assert len(moved_days) > 1  # the newest days held: the curve left is too old to serve at all
+        return
+    assert len(moved_days) == len(rows)
+    assert not [p for p in resp.records if isinstance(p, TreasuryYieldPoint) and p.ts in moved_days]
     assert resp.quality is not None
     assert any(c.name == "gapped_rows" and not c.passed for c in resp.quality.checks)
 
@@ -9022,7 +9032,7 @@ async def test_an_eia_row_in_another_unit_than_its_series_is_rejected(field: str
 async def test_a_cot_week_swapped_in_its_all_years_columns_alone_is_held(report_type: str, category: str) -> None:
     """Synthetic: the newest week's long and short exchanged with their shares and printed changes (the exchanged week
     still closes every all-years relation) was served fresh at 6 of 6 cassettes. Legacy and disaggregated reports
-    restate each position in its old and other crop years (2,040 of 2,040 position pairs on the 360 recorded rows add
+    restate each position in its old and other crop years (2,880 of 2,880 position pairs on the 360 recorded rows add
     up exactly): a week whose all-years figures no longer equal its crop years' added is held, and the response is
     dated by the week before."""
     request = _plan(CftcAdapter, RequestKind.COT, report_type=report_type, futures_only=None)
@@ -9102,15 +9112,40 @@ def test_a_disaggregated_position_off_its_numbered_crop_years_disagrees(futures_
     """Synthetic (round 74): the disaggregated report names producer/merchant, other reportable, managed-money
     spreading and total reportable short positions without ``_all`` and their crop years ``_1`` and ``_2``; a
     coherent long/short swap of the newest week with only the regular names' crop years rewritten was served fresh
-    (producer/merchant long 660,971 for 307,828), as only ``_all`` names were read. Every recorded row agrees, with the
+    (producer/merchant long 307,828 for 660,971), as only ``_all`` names were read. Every recorded row agrees, with the
     numbered names read too; a producer/merchant long moved off its crop years does not."""
     from rd_data.adapters.cftc import crop_years_agree  # noqa: PLC0415 - local to this test
 
     request = _plan(CftcAdapter, RequestKind.COT, report_type="disaggregated", futures_only=futures_only)
     assert request.params.get("futures_only") == futures_only
     rows = json.loads(Cassette.load(CASSETTES / CftcAdapter.name / cassette_name(request)).interactions[0].body)
-    assert all(crop_years_agree(row) for row in rows)
+    assert all(crop_years_agree(row, "disaggregated") for row in rows)
     newest = dict(rows[0])
     assert newest["prod_merc_positions_long"] != newest["prod_merc_positions_short"]
     newest["prod_merc_positions_long"] = newest["prod_merc_positions_short"]
-    assert not crop_years_agree(newest)
+    assert not crop_years_agree(newest, "disaggregated")
+
+
+@pytest.mark.parametrize("report_type", ["legacy", "disaggregated"])
+@pytest.mark.parametrize("how", ["omit", "null"])
+def test_a_cot_position_without_its_crop_year_cells_disagrees(report_type: str, how: str) -> None:
+    """Synthetic (round 75): the newest week's long and short exchanged coherently with its crop-year cells removed or
+    nulled was served fresh at 4 of 4 legacy and disaggregated cassettes (noncommercial long 365,799 for 224,804), as
+    a position with no crop-year cells was skipped. Each report type's crop-year columns are listed (`CROP_YEARS`), as
+    every recorded row carries them (3,120 of 3,120 pairs add up, the legacy noncommercial spreading named
+    ``noncomm_postions_spread_all`` included): one left out or empty disagrees."""
+    from rd_data.adapters.cftc import CROP_YEARS, crop_years_agree  # noqa: PLC0415 - local to this test
+
+    request = _plan(CftcAdapter, RequestKind.COT, report_type=report_type, futures_only=None)
+    assert "futures_only" not in request.params
+    rows = json.loads(Cassette.load(CASSETTES / CftcAdapter.name / cassette_name(request)).interactions[0].body)
+    assert all(crop_years_agree(row, report_type) for row in rows)
+    for total, old, other in CROP_YEARS[report_type]:
+        assert total in rows[0], total
+        for cell in (old, other):
+            newest = dict(rows[0])
+            if how == "omit":
+                del newest[cell]
+            else:
+                newest[cell] = None
+            assert not crop_years_agree(newest, report_type), cell

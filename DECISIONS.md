@@ -1343,18 +1343,34 @@ company's very first filing has nothing in the response to be compared with, bey
   60 of 60 weeks served at 6 of 6, Treasury 2,814 points, EIA 60 and 60, Kraken 60 bars, SEC 10 held as before), and
   the 45-filer baseline holds no genuine fact. `as_float`, which reads CFTC's and Kraken's numbers, now takes only a
   plain ASCII decimal: "1_000", other scripts' digits and "nan" or "infinity" read as no number.
+- *Rows moved alike, a move of two cells and crop-year cells left out (P1 review round 75).* Two or three newest
+  Treasury days moved alike vouched for each other: blank-shifted at the 4M, 10/20/2026 served 9 of 13 tenors wrong,
+  fresh (the 2Y as 4.51 for 4.79), as the blank rule read the other seeded day as a tenor stopping and the shift rule
+  compared each day only with the one beside it; a move of two cells was not judged at all (11 of 14 wrong). The two
+  rules are now one (`_moved_days`): a row with a filler (a blank or a cell repeated where the move starts, or at its
+  filled end) and a run of one or two cells moved is judged against every day within five either way; a blank is
+  judged by the days within five on each side; and a day beside a held one with the same filler is held too, so a
+  run of days moved alike is held from a clean day at either end. On the 2026 file 0 of 201 genuine days are held
+  and 20,387 of 21,276 seeded days (runs of 1 to 40 days) are; every reviewer seed of rounds 73 to 75 but the
+  whole-file move serves none of its day's tenors (D-039). The COT crop-year check skipped a position whose crop-year
+  cells were missing, so the round-73 swap with them removed or nulled was served fresh at 4 of 4 legacy and
+  disaggregated cassettes (noncommercial long 365,799 for 224,804): each report type's crop-year columns are now
+  listed (`CROP_YEARS`, the legacy noncommercial spreading ``noncomm_postions_spread_all`` over
+  ``noncomm_positions_spread`` and ``_1`` included, which was not read), and a cell left out or empty disagrees;
+  all 3,120 pairs of the recorded rows add up.
 - *Irregular crop-year names and a row moved along without a blank (P1 review round 74).* The crop-year check read
   only ``<x>_all`` against ``<x>_old`` plus ``<x>_other``, but the disaggregated report names producer/merchant,
   other reportable, managed-money spreading and total reportable short positions without ``_all``, with crop years
   ``_1`` and ``_2``: a coherent long/short swap rewriting only the regular names' crop years was served fresh at both
-  disaggregated cassettes (producer/merchant long 660,971 for 307,828). Those names are read too: 2,880 of 2,880
+  disaggregated cassettes (producer/merchant long 307,828 for 660,971). Those names are read too: 2,880 of 2,880
   position pairs and 240 of 240 open interests of the recorded rows add up, and the swap is held, stale. A Treasury
   row moved along by a repeated cell (or its first tenor dropped and the last repeated) has no blank, and the newest
   day served 13 of 14 tenors wrong, fresh (the 20Y as 5.12 for 5.47): a day whose run of 3 or more tenors to the
   row's end, starting at a repeated cell (or ending at one), sits on the neighbouring tenors' yields of the day
   before or after at least twice as closely as on its own, and at least 0.03 off its own, is held with the gapped
-  rows (`_shifted_days`). On the 201 genuine days of 2026 none is flagged (the nearest comes to a factor 1.03); of
-  1,206 seeded shifts 1,204 are caught (D-039). The oldest day with a blank tenor is now judged by the day after it,
+  rows. On the 201 genuine days of 2026 none is flagged (the nearest comes to a factor 1.03); of 1,206 seeded
+  one-day shifts 1,204 are caught. It judged a day only against the days beside it, which could be moved alike
+  (round 75). The oldest day with a blank tenor is now judged by the day after it,
   as the newest is by the day before: it was never judged, and its row moved along served 11 of 12 tenors wrong.
 - *A column relabelled, a charge quarter, a row moved along and a unit changed (P1 review round 73).* Every USD
   fact of a newest 10-Q's current column relabelled EUR, its comparatives left in USD, was served fresh (MSFT
@@ -1842,13 +1858,16 @@ are on 45 filers' company facts to 2026-12-29.
   its own curve, so nothing in the file contradicts the dates; a day relabelled into the future, or before 15:30 New
   York time on its day, is refused, and the business day left empty is reported by the calendar-gap warning. A
   missing day is not refused alone, as Treasury skips holidays and unscheduled closures.
-- A row moved along by one cell with no blank on a day whose curve the neighbouring days do not pin (round 74): the
-  check needs a run of 3 or more tenors to the row's end, starting (or ending) at a repeated cell, at least twice as
-  close to its neighbours' yields of the day before or after as to its own, and 0.03 off its own on average. A run
-  of 2, a flat stretch (moved along, it changes under 0.03), or a day beside large moves is served: of 1,206 seeded
-  shifts on the 201 days of 2026, 2 are served (both on 07/13/2026, up to 0.49 off). The bounds were measured on that
-  one year alone (the host cannot be reached for others): the nearest a genuine day comes is a factor 1.03 against
-  the required 2.
+- A row moved along where nothing around it is clean, or where the move is too short to judge (rounds 74 and 75):
+  every row of the file moved alike has no clean day to judge by (the 2Y onward one cell along: 7 tenors wrong a
+  day, served fresh), and the check needs a run of at least 3 moved tenors (2 after a blank), at least twice as close
+  to their neighbours' yields on a day within five as to their own and 0.03 off their own, so one tenor given its
+  neighbour's value (a cell repeated at the 30Y) is the close-tenor case above. A run of days longer than five moved
+  alike two cells, where the run's own ends judge poorly: of 21,276 seeded days on the 201 days of 2026, 889 are
+  served, 849 of them two blanks at the 20Y in runs of 10 or 40 days (like a tenor starting or stopping, with only
+  the 30Y moved after them) and 40 in 40-day runs moved two cells from the 1M. The bounds were measured on that one year
+  alone (the host cannot be reached for others): no genuine day is held, and the nearest a genuine run comes to the
+  factor of 2 is 1.03.
 
 *Any weekly or daily series.*
 - A whole stale series re-stamped forward, every date moved by the same days and every value kept (round 47: Kraken

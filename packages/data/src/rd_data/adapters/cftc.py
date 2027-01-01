@@ -171,27 +171,54 @@ CHANGE_TOLERANCE = 1.5
 CONSECUTIVE_DAYS = 10
 
 
-def crop_years_agree(row: Mapping[str, Any]) -> bool:
-    """Every position and the open interest equal their old and other crop years' figures added (legacy and
-    disaggregated reports restate each in its crop-year columns: 2,880 of 2,880 position pairs and 240 of 240 open
-    interests on the 360 recorded rows add up exactly; financial futures carry none). The disaggregated report names
-    several all-years positions without the ``_all`` suffix and their crop years ``_1`` and ``_2`` (producer and
-    merchant, other reportables, managed-money spreading, total reportable short): those are read too (round 74).
-    A week rewritten in its all-years columns alone breaks this (round 73: long and short exchanged, shares and
-    printed changes recomputed, were served fresh at 6 of 6 cassettes)."""
-    for key, value in row.items():
-        if "positions" not in key and key != "open_interest_all":
-            continue
-        if key.endswith("_all"):
-            old, other = row.get(key[:-4] + "_old"), row.get(key[:-4] + "_other")
+def _triples(names: str) -> tuple[tuple[str, str, str], ...]:
+    out = []
+    for base in names.split():
+        if base.endswith("_all"):
+            out.append((base, base[:-4] + "_old", base[:-4] + "_other"))
         else:
-            old, other = row.get(key + "_1"), row.get(key + "_2")
-        if old is None or other is None:
-            continue
+            out.append((base, base + "_1", base + "_2"))
+    return tuple(out)
+
+
+#: Each report type's all-years columns with their two crop-year columns, as the recorded legacy and disaggregated
+#: cassettes name them (the disaggregated report names several without ``_all``, their crop years ``_1`` and ``_2``;
+#: the legacy noncommercial spreading is ``noncomm_postions_spread_all`` over ``noncomm_positions_spread`` and
+#: ``_1``). Financial futures reports carry no crop years.
+CROP_YEARS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "legacy": (
+        *_triples(
+            "open_interest_all comm_positions_long_all comm_positions_short_all noncomm_positions_long_all "
+            "noncomm_positions_short_all nonrept_positions_long_all nonrept_positions_short_all "
+            "tot_rept_positions_long_all tot_rept_positions_short"
+        ),
+        ("noncomm_postions_spread_all", "noncomm_positions_spread", "noncomm_positions_spread_1"),
+    ),
+    "disaggregated": _triples(
+        "open_interest_all m_money_positions_long_all m_money_positions_short_all m_money_positions_spread "
+        "nonrept_positions_long_all nonrept_positions_short_all other_rept_positions_long other_rept_positions_short "
+        "other_rept_positions_spread prod_merc_positions_long prod_merc_positions_short swap__positions_short_all "
+        "swap__positions_spread_all swap_positions_long_all tot_rept_positions_long_all tot_rept_positions_short"
+    ),
+}
+
+
+def crop_years_agree(row: Mapping[str, Any], report_type: str) -> bool:
+    """Every position and the open interest equal their old and other crop years' figures added (legacy and
+    disaggregated reports restate each in its crop-year columns, `CROP_YEARS`: 2,880 of 2,880 position pairs and 240
+    of 240 open interests on the 360 recorded rows add up exactly; financial futures carry none). A week rewritten in
+    its all-years columns alone breaks this (round 73: long and short exchanged, shares and printed changes
+    recomputed, were served fresh at 6 of 6 cassettes; round 74: in the disaggregated report's irregularly named
+    columns). A crop-year cell left out or empty beside its all-years figure disagrees too (round 75: the swapped
+    week's crop-year cells removed or nulled was served fresh at 4 of 4 cassettes); no recorded row lacks one."""
+    for total, old, other in CROP_YEARS.get(report_type, ()):
+        value = row.get(total)
+        if value is None:
+            continue  # the position itself is missing: the schema checks judge that
         try:
-            if abs(float(value) - float(old) - float(other)) > CROP_YEAR_TOLERANCE:
+            if abs(float(value) - float(row[old]) - float(row[other])) > CROP_YEAR_TOLERANCE:
                 return False
-        except (TypeError, ValueError):
+        except (KeyError, TypeError, ValueError):
             return False
     return True
 
@@ -400,7 +427,7 @@ class CftcAdapter(BaseAdapter):
                 continue
             try:
                 records.append(self._row(row, report_type, futures_only=futures_only))
-                changes.append((_changes(row, report_type), crop_years_agree(row)))
+                changes.append((_changes(row, report_type), crop_years_agree(row, report_type)))
             except (KeyError, ValueError, TypeError):
                 rejected += 1
         # a row released after we retrieved it is mislabelled or fabricated, held copy or not: the response is refused
