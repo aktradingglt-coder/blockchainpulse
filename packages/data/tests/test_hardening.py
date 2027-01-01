@@ -9238,3 +9238,30 @@ async def test_a_cot_position_under_another_spelling_is_judged(report_type: cftc
     with contextlib.suppress(DataQualityError, Stale):
         resp = await _replay(CftcAdapter, request, {0: _json_edit(edit)})
         raise AssertionError(f"served: {resp.freshness}")
+
+
+@pytest.mark.parametrize("unit", ["Shares", "share", "pure"])
+@pytest.mark.parametrize(
+    "concept", ["WeightedAverageNumberOfDilutedSharesOutstanding", "EntityCommonStockSharesOutstanding"]
+)
+async def test_a_share_count_under_another_unit_is_held(concept: str, unit: str) -> None:
+    """Synthetic (round 77): the newest filing's weighted diluted share count or cover count x10 copied beside the
+    genuine fact under the unit `Shares`, `share` or `pure` was served fresh at 4 of 4 filers (COST's 4,441,760,000
+    for 444,176,000). All 65,560 genuine share-count facts of the 123 files are in `shares`: any other unit is held.
+    AMZN's newest 10-K so seeded."""
+
+    def edit(data: dict[str, Any]) -> None:
+        for concepts in data["facts"].values():
+            if concept in concepts:
+                units = concepts[concept]["units"]
+                units[unit] = [dict(f, val=f["val"] * 10) for f in units["shares"] if f["accn"] == NEWEST_10K]
+
+    resp = await _replay(
+        SecEdgarAdapter,
+        _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+        {0: _json_edit(edit)},
+        now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+    )
+    counts = [f for f in resp.records if isinstance(f, FundamentalFact) and f.concept == concept]
+    assert not [f for f in counts if f.unit == unit]
+    assert [f for f in counts if f.unit == "shares" and f.accession == NEWEST_10K]  # the genuine count served

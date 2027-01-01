@@ -1343,6 +1343,13 @@ company's very first filing has nothing in the response to be compared with, bey
   60 of 60 weeks served at 6 of 6, Treasury 2,814 points, EIA 60 and 60, Kraken 60 bars, SEC 10 held as before), and
   the 45-filer baseline holds no genuine fact. `as_float`, which reads CFTC's and Kraken's numbers, now takes only a
   plain ASCII decimal: "1_000", other scripts' digits and "nan" or "infinity" read as no number.
+- *Share counts under another unit, and a block moved inside a Treasury row (P1 review round 77).* A share count
+  x10 (weighted diluted, basic or cover) copied beside the genuine fact under ``Shares``, ``share`` or ``pure`` was
+  served fresh at 4 of 4 filers (COST 4,441,760,000 for 444,176,000): a share count in a unit other than ``shares``
+  is now held, as EPS was in round 76 (all 65,560 genuine share-count facts of the 123 files are in ``shares``). A
+  block of Treasury tenors moved one cell along inside the row, the tenors after it genuine, was served fresh (the
+  2Y as 4.51 for 4.79 on the newest day); no rule measured on the 2026 file tells it from a genuine twist of the
+  curve without holding genuine days, so it is a stated limit with those measurements (D-039).
 - *Other column spellings, any filler and EPS under another unit (P1 review round 76).* A COT position written under
   the other spelling `FIELDS` accepts (``prod_merc_positions_long_all`` for ``prod_merc_positions_long``) had its
   share, printed-change and crop-year columns looked up from that spelling, found none and was not judged: two
@@ -1524,7 +1531,11 @@ are on 45 filers' company facts to 2026-12-29.
   statement: of two reported, the one its own history closes is read, round 67), cash-flow lines in no relation whose own history
   swings by a decimal (debt issued and repaid, short-term borrowings: held only beside their statement's held total
   when within 10^0.25 of its step, round 36), and capex where the
-  genuine ratio rises fast (ORCL moved 10^0.6 in a year). D-036 rule 11a holds 12 lines this way. Inventory or
+  genuine ratio rises fast (ORCL moved 10^0.6 in a year). Continuing-operations EPS has a relation (times its
+  weighted shares it gives continuing-operations income: 5,433 of 5,934 genuine triples at 43 filers within
+  10^0.05), but not one a ×10 check can use: 10 genuine triples sit at 10^0.9 and 10^1.4 and 8 at 10^-0.9 and
+  10^-1.2, and 182 at 10^-3 or 10^-6 (shares in thousands or units), so its x10 is served (round 77: WMT's 20.9 for
+  2.09). D-036 rule 11a holds 12 lines this way. Inventory or
   long-term debt is also served where the filer's genuine ratio moved 10^0.4 (AAPL inventory) or the filing tags no
   total liabilities (AMZN). The balance sheet's shares outstanding ×10 alone is served (round 48: AAPL 145.3B for
   14.5B): it lies within 10^0.25 of the cover count on 3,497 of 3,560 genuine filings, but 19 filings at 14 filers
@@ -1690,7 +1701,8 @@ are on 45 filers' company facts to 2026-12-29.
   and 7 of 6,478 genuine originals share a form and period with another. The class of a filing date moved later
   within the window.
 - A footnote line relabelled into a nonsense unit (a 70-character string, 'shares/USD') is served under that unit;
-  11t judges the headline lines. Compact ISO dates (20261019) are read as the same date.
+  11t judges the headline lines, and EPS (round 76) or a share count (round 77) in any unit but its own is held.
+  Compact ISO dates (20261019) are read as the same date.
 - The ticker map's CIK for a ticker mistyped to a CIK no other row carries, or two rows exchanging CIKs: the map has
   no anchor inside it (a CIK under two registrant names is left out, D-033). The facts fetch checks the CIK it was
   asked for, not the ticker's name; checking the facts' entity name against the map's title belongs to the resolver
@@ -1757,8 +1769,8 @@ are on 45 filers' company facts to 2026-12-29.
 - A combined report relabelled futures only with every row's id rewritten to the futures-only kind too (round 62):
   the id is then exactly what a futures-only row's would be, and the positions and open interest carry no mark of
   the options they include.
-- A dataset without `change_in_*` columns: the printed-change check has nothing to compare. A row with no `id`
-  has no id to check its report date by; a date moved together with its id is a coherent rewrite (above).
+- A row with no `id` has no id to check its report date by (a dataset without `change_in_*` columns is refused
+  since round 76: every recorded position prints its change); a date moved together with its id is a coherent rewrite (above).
 - A market's name changed coherently on every row with its code, commodity code and commodity name kept. Rows of
   another commodity are rejected (a market code begins with its commodity code on every recorded row), and several
   names for one code are reported; a name alone is the label the source gives a code, with nothing to check it by.
@@ -1885,8 +1897,18 @@ are on 45 filers' company facts to 2026-12-29.
   or stopping, with only the 30Y moved after them). A row moved with any other filler (round 76) is judged against
   the days within three: of 3,780 and 6,300 days seeded in runs of 6 and 10 days moved alike (five fillers, one
   and two cells), 231 and 1,412 are served, as the run's days agree with each other; runs of one to three are all
-  held, and about two clean days beside a moved run are held with it (five beside a run of 6 or 10). The bounds were measured on that one year alone (the host cannot be
-  reached for others): no genuine day is held, and the nearest a genuine run comes to the factor of 2 is 1.03.
+  held, and about two clean days beside a moved run are held with it (five beside a run of 6 or 10). The bounds
+  were measured on that one year alone (the host cannot be reached for others): no genuine day is held, and the
+  nearest a genuine run comes to the factor of 2 is 1.03.
+- A block of tenors inside the row moved one cell along, the tenors after it genuine (round 77: 1Y to 5Y on the
+  newest day, the 2Y served as 4.51 for 4.79; every 10th day of 2026 served with 2 to 5 tenors wrong). Only a move
+  that runs to the row's end is judged, as a block inside it is not told apart from a genuine twist of the curve,
+  measured on the 2026 file: judged by the same ratio, 91 of 201 genuine days are held (53 of them as the newest
+  day); with the block also three times as far off its own yields as the rest of the row, 15 (7 as the newest day),
+  catching 475 of 672 seeded days; the same block moved against a day on each side holds none but catches 338 of
+  924 and never the newest day. The gaps between tenors change less: no genuine day's gap moves over 0.09 against
+  the nearest of the three days before, and 1,442 of 2,772 seeded rows break two gaps by more than any genuine day
+  does; but a bound in yield points from one year of calm data is not one for years it cannot be measured on.
 
 *Any weekly or daily series.*
 - A whole stale series re-stamped forward, every date moved by the same days and every value kept (round 47: Kraken

@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–76 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–77 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -240,6 +240,7 @@ its outcome.
 | Synthetic (round 65): 40% of the current-column facts of the newest filing set to 0 (the first in concept order) were served fresh at AAPL, AMZN and MSFT (74 of AAPL's 82 zeros) while the bound was half: of 6,379 genuine filings of 123 filers with 50 or more current-column facts the largest share of zeros is 0.289, so the bound is 0.35. | `test_a_newest_filing_two_fifths_zeros_is_held` (`test_hardening.py`) |
 | Synthetic (round 66): the newest filing's EPS set to 0 and moved to the unit `pure` was served at 42 of 42 filers (AAPL's diluted EPS as 0 for 8.98): the zero check read only `USD/shares`. All 431 genuine zero EPS of 123 filers are filed in `USD/shares`, and judged in any unit none is held. AMZN's newest 10-K so seeded is held. | `test_a_zero_eps_moved_to_another_unit_is_held` (`test_hardening.py`) |
 | Synthetic (round 76): the newest filing's diluted and basic EPS x10 copied beside the genuine figures under the unit `USD/share` was served fresh at 5 of 5 filers (COST's 56.6 for 5.66). EPS is filed in a currency per share or `pure` (241 and 20 of the 123 genuine files' EPS units): any other unit is held. AMZN's newest 10-K so seeded. | `test_eps_copied_under_another_unit_spelling_is_held` (`test_hardening.py`) |
+| Synthetic (round 77): the newest filing's weighted diluted share count or cover count x10 copied beside the genuine fact under the unit `Shares`, `share` or `pure` was served fresh at 4 of 4 filers (COST's 4,441,760,000 for 444,176,000). All 65,560 genuine share-count facts of the 123 files are in `shares`: any other unit is held. AMZN's newest 10-K so seeded. | `test_a_share_count_under_another_unit_is_held` (`test_hardening.py`) |
 | Synthetic (round 67): BA tags no costs and expenses, operating expenses or non-operating income total, so no coded identity reached its operating income: x10 or sign-reversed in its newest 10-Q was served, though its pre-tax income = operating income + other non-operating income - interest and debt expense in 26 of 26 periods. AMZN's facts with those totals removed carry the same sum (pre-tax = operating income + interest income - interest expense + other non-operating income); its newest 10-K's operating income so seeded is held. | `test_operating_income_slipped_where_only_the_filers_own_sum_closes_is_held` (`test_hardening.py`) |
 | Synthetic (round 67): UNH reports two changes in cash; the one including its disposal group's closes its cash-flow statement (22 of 22 periods), the other none of its last six, and only the other was read: operating, investing and financing totals x10 or sign-reversed were served. AMZN's facts given the same two (its change in cash copied as the disposal group's, the original $10B off in its last three filings): the newest 10-K's operating cash flow so seeded is held. | `test_cash_flow_totals_closed_by_the_disposal_groups_cash_change_are_held` (`test_hardening.py`) |
 | Synthetic (round 68, F): the pre-tax sum closes 10 of 12 quarters (two charges on a line of their own), equity income x10 in the newest 10-Q breaks an eleventh, 9 of 12 is under 0.8, and the sum learned from all 12 filings is gone, so the seed was served. The newest filing is also judged by the sum its 11 other filings give (10 of 11). | `test_a_seed_in_the_filing_judged_does_not_unlearn_its_sum` (`test_hardening.py`) |
@@ -484,7 +485,7 @@ These tests assert a warning, not a hold.
 
 ### SEC EDGAR
 - Filers outside the 45 calibrated: genuine facts of a newest filing may be held (248 at 21 of 78 others, 59 of them Trio-Tech's misdated year-end column); older filings' share figures at small filers whose share counts jumped (294 at 8, D-036 11r).
-- A single line slipped by a power of ten with no relation and no stable ratio to anchor it: dividends per share,
+- A single line slipped by a power of ten with no relation and no stable ratio to anchor it: continuing-operations EPS (round 77), dividends per share,
   income tax, equity, capex where the genuine ratio rises fast, inventory or long-term debt where the filer's
   genuine ratio moved or no total liabilities is tagged, the balance sheet's shares outstanding, and, with the
   filing's comparatives kept, the current cell of a part that stays under its total or of a line in no relation
@@ -570,7 +571,7 @@ These tests assert a warning, not a hold.
   disaggregated report, with the old and other crop years rewritten to match (rewritten in the all-years columns alone, the week is held
   since round 73).
 - Two categories exchanged coherently in every column, across the whole window (round 57: managed money and other reportables) or in the newest week alone with its printed changes recomputed and crop years exchanged (round 76); with the printed changes left as they were, the newest week is held.
-- A dataset without `change_in_*` columns; a row with no `id` (its date is not checked by one).
+- A row with no `id` (its date is not checked by one).
 - A market's name changed coherently on every row, with its code, commodity code and commodity name kept.
 - A week carried forward with over a quarter of its figures moved by more than 2 contracts and 0.1%: genuine weeks repeat up to 3 of 8 that closely (D-039, round 68), measured on 60 weeks of three large markets (round 69).
 
@@ -582,7 +583,7 @@ These tests assert a warning, not a hold.
 - The newest days relabelled a business day or more later (the empty day is a calendar-gap warning).
 - One tenor shifted under 1.5 points from some day on (flagged as a large move from 0.5).
 - A column's values moved under a close neighbour's name with that neighbour's column removed, every header name known and in order (D-039, round 66).
-- Every row of the file moved along alike (no clean day to judge by); one tenor given its neighbour's value; a run of more than five days moved alike two cells by two blanks at the 20Y, like a tenor starting or stopping (648 of 21,276 seeded days on 2026, D-039, rounds 74 to 76); a run of six or more days moved alike with a filler neither blank nor repeated (1,643 of 10,080 seeded days on 2026 served, round 76).
+- Every row of the file moved along alike (no clean day to judge by); one tenor given its neighbour's value; a run of more than five days moved alike two cells by two blanks at the 20Y, like a tenor starting or stopping (648 of 21,276 seeded days on 2026, D-039, rounds 74 to 76); a block of tenors inside the row moved one cell along, the tenors after it genuine (round 77); a run of six or more days moved alike with a filler neither blank nor repeated (1,643 of 10,080 seeded days on 2026 served, round 76).
 
 ### Kraken
 - Open interest scale slips within 10^4 of its genuine range against 24h volume, and an open interest of 0.

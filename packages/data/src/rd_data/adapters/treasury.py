@@ -383,7 +383,9 @@ def _moved_days(days: list[tuple[datetime, list[float | None]]]) -> set[datetime
     any other filler is judged by `_moved_any_days`, against the days within `ANY_FILL_REACH`. Measured on the 2026
     file: 0 of 201 genuine days held; of 21,276 seeded days (right and left, one and two cells, blank and repeated
     fillers, runs of 1 to 40 days) 20,628 held, the rest two blanks at the 20Y in runs of 10 or 40 days, which look
-    like a tenor starting or stopping; with any other filler, all of 3,780 in runs of one to three days (D-039)."""
+    like a tenor starting or stopping; with any other filler, all of 3,780 in runs of one to three days (D-039).
+    Only a run to the row's end is judged: a block of tenors inside the row moved along, the tenors after it genuine,
+    is not told apart from a genuine twist of the curve (round 77, a stated limit in D-039)."""
     held: dict[int, set[Seam]] = {}
     moved_any = _moved_any_days([values for _, values in days])
     for i, (_, values) in enumerate(days):

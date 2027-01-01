@@ -1323,6 +1323,7 @@ def _disguised_cells(records: list[FundamentalFact]) -> set[int]:
         | _moved_tags(records)
         | _moved_back(records)
         | _odd_eps_units(records)
+        | _odd_share_units(records)
     )
 
 
@@ -1338,6 +1339,16 @@ def _odd_eps_units(records: list[FundamentalFact]) -> set[int]:
         and f.unit != "pure"
         and not (f.unit.endswith("/shares") and _is_currency(f.unit.removesuffix("/shares")))
     }
+
+
+def _odd_share_units(records: list[FundamentalFact]) -> set[int]:
+    """A share count in a unit other than ``shares``: like EPS above, a count written under another spelling is out
+    of reach of every check that pairs it with its unit (round 77: the weighted diluted count or the cover count x10
+    copied beside the genuine fact as ``Shares``, ``share`` or ``pure`` was served fresh at 4 of 4 filers, COST's
+    4,441,760,000 for 444,176,000). Of the 65,560 genuine share-count facts of the 123 files, every one is in
+    ``shares``."""
+    counts = _SHARE_COUNTS | {"WeightedAverageNumberOfShareOutstandingBasicAndDiluted"}
+    return {i for i, f in enumerate(records) if f.concept in counts and f.unit != "shares"}
 
 
 #: Days after the previous original 10-K's period end within which an original 10-Q or 10-K must still touch that
