@@ -824,6 +824,15 @@ _CORE_TYPES = ("XBRL", "LETTER", "REDACTED EXHIBIT", "ORDER")
 #: (annual reports to holders, late-filing notices, pre-2009 periodic forms, ownership reports, Form 144). Round 59:
 #: an XBRL 10-Q relabelled "NT 10-Q" or a 10-K relabelled "ARS" kept its flag.
 _NEVER_XBRL = frozenset({"ARS", "NT 10-Q", "NT 10-K", "10-K405", "10QSB", "10KSB", "3", "4", "5", "144"})
+#: Forms whose rows list current-report item codes ("2.02,9.01"): on 149,478 rows of 122 filers' lists the codes
+#: appear on 8-K (12,862, every 8-K), 8-K/A (308), ABS-15G (4) and 8-K12B (3) and nowhere else. Round 71: an XBRL 8-K
+#: relabelled "S-8", "DEF 14A" or "SCHEDULE 13G/A" kept its items and was served under that form at 121 of 121 lists.
+_ITEM_FORMS = frozenset({"8-K", "8-K/A", "8-K12B", "8-K12G3", "8-K15D5", "ABS-15G", "ABS-15G/A"})
+#: A primary document named for a proxy statement (d123456ddef14a.htm): 789 of 149,478 rows of 122 filers' lists, all
+#: of them DEF 14A, DEFA14A or DEFR14A; and a description naming "14A" or "PROXY STATEMENT" is on 2,889 rows, all of
+#: a form of the 14A family (round 71: a DEF 14A relabelled S-8 was served at 26 of 103 lists).
+_PROXY_DOCUMENT = re.compile(r"(?<![0-9])def ?14a")
+_ITEM_CODE = re.compile(r"(?<![0-9.])[0-9]{1,2}\.[0-9]{2}(?![0-9])")
 
 
 def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, report: date | None, latest: date) -> bool:
@@ -922,7 +931,9 @@ def _form_agrees(
     core: str = "",
     xbrl: bool = False,
 ) -> bool:
-    """A filings-list row bears out its form. An 8-K (or 8-K/A) lists the items it reports. A 10-Q or 10-K (or its
+    """A filings-list row bears out its form. An 8-K (or 8-K/A) lists the items it reports, and no form outside
+    _ITEM_FORMS lists any; a document or description naming a proxy
+    statement belongs to the 14A family. A 10-Q or 10-K (or its
     amendment) reports on a period; its primary document is a web page or text file (or not named), no xsl rendering
     and not named for another form (_OTHER_FORM_DOCUMENT); its description names neither the other periodic form nor
     an 8-K; an original's description does not name "/A", and an amendment's is not its original's bare name ("10-K",
@@ -938,6 +949,10 @@ def _form_agrees(
         return False  # the row's core type names another form, or it carries XBRL its form never does (round 59)
     if base not in _PERIODIC_FAMILY and ("10Q" in letters or "10K" in letters):
         return False  # a 10-Q or 10-K relabelled outside its family keeps its description (round 59)
+    if (_ITEM_CODE.search(items) and form not in _ITEM_FORMS) or (
+        "14A" not in form and (_PROXY_DOCUMENT.search(page) or "14A" in letters or "PROXYSTATEMENT" in letters)
+    ):
+        return False  # a current report's items, or a proxy statement's document or description, under another form
     if base == "8-K":
         return bool(items.strip())
     if base not in _PERIODIC_FORMS:

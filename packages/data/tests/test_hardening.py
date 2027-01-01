@@ -8745,3 +8745,123 @@ async def test_a_fred_value_in_another_spelling_is_a_rejected_row(text: str) -> 
     with pytest.raises(DataQualityError, match="schema"):
         await _replay(FredAdapter, _plan(FredAdapter, RequestKind.MACRO_SERIES), {1: _json_edit(fred)})
     assert provider_number(" 3.71 ") == 3.71
+
+
+# --- review round 71 (P1) ---
+
+
+@pytest.mark.parametrize(("form", "to"), [("8-K", "S-8"), ("8-K", "SCHEDULE 13G/A"), ("8-K", "DEF 14A")])
+async def test_a_current_report_or_proxy_relabelled_another_form_is_held(form: str, to: str) -> None:
+    """Synthetic: an 8-K of AAPL's filings list given another form with its items kept, or its proxy statement given
+    another form with its description kept: each was served under the new form (an 8-K vanished from an 8-K monitor,
+    at 121 of 121 lists). Item codes appear on 8-K, 8-K/A, ABS-15G and 8-K12B rows only, and a description naming a
+    proxy statement on 14A forms only, on 149,478 rows of 122 filers' lists: held."""
+    await _assert_filing_row_held(_relabel_filing(form, to))
+
+
+async def test_a_proxy_statement_relabelled_another_form_is_held() -> None:
+    """Synthetic: AAPL's newest DEF 14A given the form S-8 (its meeting date, which no S-8 carries, cleared): served as
+    an S-8. A description naming a proxy statement is on 14A forms only (2,889 rows of 122 filers' lists): held."""
+
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        i = recent["form"].index("DEF 14A")
+        recent["form"][i], recent["reportDate"][i] = "S-8", ""
+
+    await _assert_filing_row_held(_json_edit(edit))
+
+
+def _tickers_edit(edit: Callable[[list[dict[str, Any]]], None]) -> Callable[[str], str]:
+    def change(body: str) -> str:
+        data = json.loads(body)
+        if isinstance(data.get("tickers"), list):
+            edit(data["tickers"])
+        return json.dumps(data)
+
+    return change
+
+
+@pytest.mark.parametrize(("field", "factor"), [("openInterest", 1.5), ("markPrice", 1.02), ("vol24h", 2.0)])
+async def test_a_kraken_ticker_sent_twice_with_other_figures_is_held(field: str, factor: float) -> None:
+    """Synthetic: PF_XBTUSD's ticker sent a second time with one figure changed: CCXT kept the second copy and served
+    it (open interest x1.5, the mark 2% up). No recorded response lists a contract twice: every figure of a contract
+    sent twice is held."""
+    request = _plan(KrakenFuturesAdapter, RequestKind.CRYPTO_DERIVATIVES)
+    cassette = Cassette.load(CASSETTES / "kraken_futures" / cassette_name(request))
+
+    def twice(tickers: list[dict[str, Any]]) -> None:
+        genuine = next(t for t in tickers if t.get("symbol") == "PF_XBTUSD")
+        doctored = dict(genuine)
+        doctored[field] = float(genuine[field]) * factor
+        tickers.append(doctored)
+
+    resp = await _replay(
+        KrakenFuturesAdapter, request, dict.fromkeys(range(len(cassette.interactions)), _tickers_edit(twice))
+    )
+    assert not [m for m in resp.records if isinstance(m, CryptoDerivativeMetric) and m.symbol == "BTC/USD:USD"]
+    assert any(w.startswith("index_vs_pair") and "BTC/USD:USD" in w for w in resp.quality.warnings)
+
+
+async def test_a_kraken_candle_sent_twice_with_other_figures_is_refused() -> None:
+    """Synthetic: a copy of the newest candle with its close 3% up sent before the genuine one: CCXT kept the first, the
+    doctored close, with only a warning. No recorded candle time is sent twice: copies that differ refuse the
+    response, as every other source refuses a conflicting duplicate."""
+    request = _plan(KrakenFuturesAdapter, RequestKind.BARS)
+
+    def edit(data: dict[str, Any]) -> None:
+        candles = data.get("candles")
+        if isinstance(candles, list):
+            doctored = dict(candles[-1])
+            doctored["close"] = str(round(float(doctored["close"]) * 1.03, 1))
+            candles.insert(len(candles) - 1, doctored)
+
+    cassette = Cassette.load(CASSETTES / "kraken_futures" / cassette_name(request))
+    with pytest.raises(DataQualityError, match="repeated_candles"):
+        await _replay(KrakenFuturesAdapter, request, {i: _json_edit(edit) for i in range(len(cassette.interactions))})
+
+
+@pytest.mark.parametrize("field", ["markPrice", "openInterest", "fundingRate", "indexPrice"])
+async def test_a_kraken_ticker_missing_a_figure_is_reported(field: str) -> None:
+    """Synthetic: PF_XBTUSD's ticker sent without one of its figures: the figure (and, for the mark, the funding rate
+    computed from it) disappeared without a word. Every recorded perpetual ticker carries all five: reported."""
+    request = _plan(KrakenFuturesAdapter, RequestKind.CRYPTO_DERIVATIVES)
+    cassette = Cassette.load(CASSETTES / "kraken_futures" / cassette_name(request))
+
+    def drop(tickers: list[dict[str, Any]]) -> None:
+        next(t for t in tickers if t.get("symbol") == "PF_XBTUSD").pop(field)
+
+    resp = await _replay(
+        KrakenFuturesAdapter, request, dict.fromkeys(range(len(cassette.interactions)), _tickers_edit(drop))
+    )
+    assert any(w.startswith("incomplete_tickers") and "BTC/USD:USD" in w for w in resp.quality.warnings)
+
+
+async def test_a_kraken_body_reporting_an_error_is_an_outage() -> None:
+    """Synthetic: the tickers body says "result": "error" while still listing tickers: CCXT served them. Every recorded
+    body says "success": an outage."""
+    request = _plan(KrakenFuturesAdapter, RequestKind.CRYPTO_DERIVATIVES)
+    cassette = Cassette.load(CASSETTES / "kraken_futures" / cassette_name(request))
+
+    def error(body: str) -> str:
+        data = json.loads(body)
+        if "tickers" in data:
+            data["result"] = "error"
+        return json.dumps(data)
+
+    with pytest.raises(ProviderDown, match="result"):
+        await _replay(KrakenFuturesAdapter, request, dict.fromkeys(range(len(cassette.interactions)), error))
+
+
+async def test_a_kraken_candle_volume_written_nan_is_a_rejected_row() -> None:
+    """Synthetic: the newest candle's volume "nan": it was served as no volume, without a word. Candle volumes are read
+    as plain decimals, as prices are: a rejected row."""
+    request = _plan(KrakenFuturesAdapter, RequestKind.BARS)
+
+    def edit(data: dict[str, Any]) -> None:
+        candles = data.get("candles")
+        if isinstance(candles, list):
+            candles[-1]["volume"] = "nan"
+
+    cassette = Cassette.load(CASSETTES / "kraken_futures" / cassette_name(request))
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(KrakenFuturesAdapter, request, {i: _json_edit(edit) for i in range(len(cassette.interactions))})

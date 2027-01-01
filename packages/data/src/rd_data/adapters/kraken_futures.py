@@ -120,6 +120,12 @@ class _RoutedKrakenFutures(ccxt_async.krakenfutures):  # type: ignore[misc]  # c
             await self._rd_http.report_malformed(detail)
             raise ProviderDown(detail, provider="kraken_futures")
         self.handle_errors(result.status, "", url, method, dict(result.headers), text, parsed, {}, None)
+        if isinstance(parsed, dict) and "result" in parsed and parsed["result"] != "success":
+            # every recorded instruments and tickers body says "success"; CCXT reads a body saying "error" that still
+            # lists tickers as a good one (round 71), so it is the exchange's error, an outage
+            detail = f"kraken_futures: exchange reported result {str(parsed['result'])[:20]!r}"
+            await self._rd_http.report_malformed(detail)
+            raise ProviderDown(detail, provider="kraken_futures")
         return parsed
 
 
@@ -343,7 +349,7 @@ class KrakenFuturesAdapter(BaseAdapter):
                         high=provider_number(row[2]),
                         low=provider_number(row[3]),
                         close=provider_number(row[4]),
-                        volume=as_float(row[5]),
+                        volume=provider_number(row[5]),
                     )
                 )
             except (IndexError, TypeError, ValueError, OverflowError, OSError):  # OSError: out-of-range timestamp
@@ -362,7 +368,7 @@ class KrakenFuturesAdapter(BaseAdapter):
             gap_window=limit,
             gap_from=start,
         )
-        repeated = _repeated_candles(raw)
+        repeated, conflicting = _repeated_candles(raw)
         if repeated:  # CCXT keeps one candle per time; a time sent twice is reported, not passed over in silence
             report = DataQualityReport(
                 report.subject,
@@ -371,8 +377,11 @@ class KrakenFuturesAdapter(BaseAdapter):
                     CheckResult(
                         "repeated_candles",
                         passed=False,
-                        blocking=False,
-                        detail=f"{repeated} candle time(s) sent more than once; one kept",
+                        # copies that differ contradict each other and CCXT keeps whichever came first (round 71)
+                        blocking=bool(conflicting),
+                        detail=f"{repeated} candle time(s) sent more than once, {conflicting} with differing figures"
+                        if conflicting
+                        else f"{repeated} candle time(s) sent more than once; one kept",
                     ),
                 ),
                 report.quarantined,
@@ -486,6 +495,7 @@ class KrakenFuturesAdapter(BaseAdapter):
                 *_index_off_pair(parsed["tickers"], set(parsed["funding"]), _all_tickers(raw)),
                 *_off_tick(parsed["tickers"], set(parsed["funding"]), self._tick_sizes()),
                 *_copied_tickers(parsed["tickers"], set(parsed["funding"]), _all_tickers(raw)),
+                *_sent_twice(parsed["tickers"], set(parsed["funding"]), _all_tickers(raw)),
                 *_unpriced(parsed["tickers"], set(parsed["funding"])),
             }
         )
@@ -518,8 +528,8 @@ class KrakenFuturesAdapter(BaseAdapter):
             _warning(
                 index_off,
                 f"index more than {MAX_PAIR_INDEX_FACTOR - 1:.1%} from the pair's other contracts, a quoted price off "
-                "the instrument's tick grid or at or below zero, or every figure the same as another contract's: "
-                "every figure of the ticker quarantined",
+                "the instrument's tick grid or at or below zero, every figure the same as another contract's, or the "
+                "contract's ticker sent more than once: every figure of the ticker quarantined",
                 "index_vs_pair",
             ),
             _warning(funding_off, "funding rate disagrees with the ticker's relative funding, quarantined", "funding"),
@@ -530,6 +540,11 @@ class KrakenFuturesAdapter(BaseAdapter):
                 "interest_vs_volume",
             ),
             _warning(missing, "requested but not returned by the exchange", "missing_symbols"),
+            _warning(
+                _incomplete(metrics, set(parsed["funding"]) - set(parsed.get("unparsed", ()))),
+                "returned without one of its figures (mark, index, funding rate, open interest, 24h volume)",
+                "incomplete_tickers",
+            ),
         )
         quality = with_schema_rejections(
             DataQualityReport(
@@ -651,11 +666,13 @@ FUNDING_TOLERANCE = 0.05
 FUNDING_ZERO = 1e-9
 
 
-def _repeated_candles(raw: RawPayload) -> int:
+def _repeated_candles(raw: RawPayload) -> tuple[int, int]:
     """How many candle times the raw candles response carries more than once (round 34: a duplicated newest candle was
-    dropped by CCXT without a word)."""
-    seen: set[object] = set()
+    dropped by CCXT without a word), and how many of them with copies that differ (round 71: a doctored copy sent
+    before the genuine newest candle was the one kept, its close 3% off). No recorded candle time is sent twice."""
+    seen: dict[object, object] = {}
     repeated = 0
+    conflicting: set[object] = set()
     for body in raw.bodies:
         try:
             data = jsonio.loads(body)
@@ -664,10 +681,35 @@ def _repeated_candles(raw: RawPayload) -> int:
         candles = data.get("candles") if isinstance(data, dict) else None
         for candle in candles if isinstance(candles, list) else ():
             t = candle.get("time") if isinstance(candle, dict) else None
-            if t is not None:
-                repeated += t in seen
-                seen.add(t)
-    return repeated
+            if t is None or isinstance(t, (dict, list)):
+                continue
+            if t in seen:
+                repeated += 1
+                if seen[t] != candle:
+                    conflicting.add(t)
+            else:
+                seen[t] = candle
+    return repeated, len(conflicting)
+
+
+def _sent_twice(tickers: Mapping[str, Any], symbols: set[str], everything: list[Mapping[str, Any]]) -> list[str]:
+    """Requested contracts whose ticker the tickers response lists more than once: CCXT keeps one copy, so a second
+    copy with other figures was served (round 71: PF_XBTUSD's open interest x1.5, or its mark 2% up). No recorded
+    response lists a contract twice (229 tickers)."""
+    ids = [str(t.get("symbol", "")).upper() for t in everything]
+    return sorted(s for s in symbols if ids.count(str(tickers[s]["info"].get("symbol", "")).upper()) > 1)
+
+
+#: mark, index, funding rate, open interest and 24h volume
+FIGURES_PER_TICKER = 5
+
+
+def _incomplete(metrics: list[CryptoDerivativeMetric], symbols: set[str]) -> list[str]:
+    """Contracts returned with fewer figures than the five a perpetual's ticker carries (every recorded one has all)."""
+    have: dict[str, int] = {}
+    for m in metrics:
+        have[m.symbol] = have.get(m.symbol, 0) + 1
+    return sorted(s for s in symbols if have.get(s, 0) < FIGURES_PER_TICKER)
 
 
 def _all_tickers(raw: RawPayload) -> list[Mapping[str, Any]]:

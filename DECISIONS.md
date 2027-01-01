@@ -1343,6 +1343,19 @@ company's very first filing has nothing in the response to be compared with, bey
   60 of 60 weeks served at 6 of 6, Treasury 2,814 points, EIA 60 and 60, Kraken 60 bars, SEC 10 held as before), and
   the 45-filer baseline holds no genuine fact. `as_float`, which reads CFTC's and Kraken's numbers, now takes only a
   plain ASCII decimal: "1_000", other scripts' digits and "nan" or "infinity" read as no number.
+- *A form's markers and a contract sent twice (P1 review round 71).* The filings list required items on an 8-K but
+  took any form outside the periodic family as given, so an XBRL 8-K relabelled S-8, DEF 14A or SCHEDULE 13G/A, its
+  items kept, was served under that form at 121 of 121 lists (Boeing's 8-K of items 2.02 and 9.01 as an S-8, gone
+  from an 8-K monitor), and a DEF 14A relabelled S-8 at 26 of 103. On 149,478 genuine rows item codes appear on 8-K
+  (12,862, every one), 8-K/A (308), ABS-15G (4) and 8-K12B (3) only; a document named for a proxy statement on 789
+  rows, all DEF 14A, DEFA14A or DEFR14A; a description naming "14A" or "PROXY STATEMENT" on 2,889, all of the 14A
+  family. Rows breaking these are held: 121 of 121 and 103 of 103 lists now, the 122 genuine lists still served with
+  none held. Kraken: a contract's ticker listed twice had CCXT keep one copy, so a second copy's figures were served
+  (open interest x1.5, the mark 2% up), and a candle time sent twice with a doctored copy first served the doctored
+  close with a warning only. No recorded response repeats a contract (229 tickers) or a candle time (60), so a
+  contract sent twice has every figure held and a candle time with differing copies refuses the response (an exact
+  copy is still reported and served). A ticker body reporting "result": "error" is an outage; a ticker missing one
+  of its five figures is reported as `incomplete_tickers`; a candle volume is read as a plain decimal.
 - *A comparative column carrying another period's figures (P1 review round 70).* The copy checks judged a filing's
   current column only, so its comparatives could carry any other period's figures: the newest 10-K's year-back and
   two-years-back annual flow columns exchanged were served at 43 of 43 filers (AAPL's FY2025 revenue 391,035M for
@@ -1702,9 +1715,14 @@ are on 45 filers' company facts to 2026-12-29.
   days (genuine 8-Ks report up to 371 days back; the reviewer's 8-K moved back 60 or 365 days is served on 120 of
   121 lists), a Form 4's by any amount (genuine lags reach 6,210 days), a proxy statement's meeting moved up to 120
   days ahead, or a form with no bound (D-036 round 57) moved back; a 10-Q's or 10-K's moved between the periods of
-  the filings around it (the newest 10-K moved back 120 days is served on 6 of 120 lists). Report dates are as
+  the filings around it (the newest 10-K moved back 120 days is served on 6 of 120 lists; the whole report-date
+  column shifted one row is served at 26 of 122 lists, round 71, each moved date in filing order and in range). Report dates are as
   loose as the genuine ones they are measured against; the filings list's dates are an index, and the figures
   served come from company facts, whose period dates are judged there.
+- An 8-K relabelled as another form that lists items, 8-K12B or ABS-15G (round 71): the 7 such genuine rows of 122
+  filers' lists carry items, XBRL and documents named for an 8-K as 8-Ks do, so nothing in the row tells them apart.
+  Items under any other form, and a proxy statement's document or description under a form outside the 14A family,
+  are held since round 71 (D-036).
 - An XBRL filing that is no 10-Q or 10-K relabelled as its own amendment or original (round 54: AAPL's 8-K as an
   8-K/A, an 8-K/A as an 8-K), a filing relabelled with its core type rewritten to match, and a 10-Q relabelled 10-K
   (or back) whose description names no form: genuine rows of 122 filers break every marker rule on those forms (46
