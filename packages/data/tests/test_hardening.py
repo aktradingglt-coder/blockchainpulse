@@ -24,7 +24,7 @@ import pytest
 from rd_core.clock import FixedClock
 from rd_core.settings import Settings
 from rd_data.adapters import cftc, kraken_futures, sec_edgar, sec_scale, treasury
-from rd_data.adapters.base import AdapterContext, BaseAdapter, DataRequest, DataResponse, RequestKind
+from rd_data.adapters.base import AdapterContext, BaseAdapter, DataRequest, DataResponse, RequestKind, as_float
 from rd_data.adapters.cftc import FIELDS, CftcAdapter, check_changes
 from rd_data.adapters.eia import EiaAdapter
 from rd_data.adapters.fred import FredAdapter
@@ -4915,7 +4915,8 @@ async def test_cot_weeks_copied_from_the_week_before_are_held(weeks: int) -> Non
 
 
 async def test_treasury_copied_curves_weekend_and_holiday_rows() -> None:
-    """A curve repeated for the next six days inside the year is held on those days; a row dated a Saturday is
+    """A curve repeated for the next six days inside the year is held on those days and the day copied (neither can be
+    told for the genuine one); a row dated a Saturday is
     refused (Treasury never publishes one); a row dated Labor Day is held (the bond market also closes)."""
     request = _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE)
 
@@ -4925,7 +4926,7 @@ async def test_treasury_copied_curves_weekend_and_holiday_rows() -> None:
             rows[k] = [rows[k][0], *rows[source][1:]]
 
     resp = await _replay(TreasuryAdapter, request, {0: _csv_edit(repeat)})
-    assert len(resp.quarantined) == 6 * len(COLUMNS)
+    assert len(resp.quarantined) == 7 * len(COLUMNS)
     assert any("copied_rows" in w for w in resp.quality.warnings)
 
     def dated(day: str) -> Mutator:
@@ -5079,7 +5080,7 @@ def test_operating_income_above_revenue_holds_the_side_that_slipped() -> None:
 async def test_treasury_near_copies_and_kraken_near_copy_bars_are_held() -> None:
     """The newest three days repeating the day before (no two genuine consecutive days share more than 12 of 14
     tenors), and the newest bars repeating the bar before in open, high, low and volume with the close nudged: copies,
-    held, so the responses are only as fresh as the genuine rows."""
+    held with the row they repeat, so the responses are only as fresh as the rows no copy touches."""
     request = _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE)
 
     def nudge(rows: list[list[str]]) -> None:
@@ -5100,7 +5101,7 @@ async def test_treasury_near_copies_and_kraken_near_copy_bars_are_held() -> None
 
     cassette = Cassette.load(CASSETTES / "kraken_futures" / cassette_name(bars))
     resp = await _replay(KrakenFuturesAdapter, bars, {i: _json_edit(edit) for i in range(len(cassette.interactions))})
-    assert len(resp.quarantined) == 4
+    assert len(resp.quarantined) == 5  # the four copies and the bar they repeat
     assert any(w.startswith("copied_rows") for w in resp.quality.warnings)
 
 
@@ -5164,7 +5165,8 @@ def test_one_quarter_slipped_beside_its_genuine_year_to_date_is_held(concept: st
 async def test_eia_stalled_feed_unit_slip_and_off_cadence_weeks_are_caught(ctx_factory: Any, seed: str) -> None:
     """Crude stocks (thousand barrels, never repeating to the barrel) with the newest week, or three, copied from the
     week before; the whole series in million barrels under the same unit; the newest week dated a Wednesday: copies
-    and the off-cadence week are held, the unit slip falls under the series' floor and is refused."""
+    (with the week they repeat) and the off-cadence week are held, the unit slip falls under the series' floor and is
+    refused."""
     values = _crude()
     if seed.startswith("copy"):
         n = int(seed[-1])
@@ -5189,7 +5191,8 @@ async def test_eia_stalled_feed_unit_slip_and_off_cadence_weeks_are_caught(ctx_f
             return
     finally:
         await adapter.aclose()
-    assert resp.as_of == datetime(2026, 10, 9, tzinfo=UTC)
+    copied = int(seed[-1]) if seed.startswith("copy") else 0
+    assert resp.as_of == datetime(2026, 10, 9, tzinfo=UTC) - timedelta(days=7 * copied)
     assert any(w.startswith(("copied_rows", "cadence_day")) for w in resp.quality.warnings)
 
 
@@ -5402,10 +5405,11 @@ def _column(
 
 def test_a_current_column_copied_from_its_comparatives_is_held_whole() -> None:
     """Every line of the newest 10-K set to its prior-year figure: most lines equal their comparative (genuine columns
-    reach 0.15 at most on 3,058 of them), so the whole current column is held; a genuine one is not."""
+    reach 0.15 at most on 3,058 of them), so the whole current column is held, with the comparatives it repeats; a
+    genuine one is not."""
     prior = [1_000e6 + 37e6 * k for k in range(12)]
     copied = _column(prior, prior)
-    assert {copied[i].period_end for i in sec_scale._copied_columns(copied)} == {date(2025, 12, 31)}
+    assert {copied[i].period_end for i in sec_scale._copied_columns(copied)} == {date(2025, 12, 31), date(2024, 12, 31)}
     genuine = _column([v * 1.07 for v in prior], prior)
     assert not sec_scale._copied_columns(genuine)
 
@@ -5743,7 +5747,8 @@ def _balances(end: date, base: float, step: float, n: int = 12) -> list[tuple[st
 def test_a_balance_sheet_copied_from_its_own_comparative_is_held_while_its_flows_stand() -> None:
     """Synthetic: a 10-Q whose balance sheet is its prior year-end's (every balance line equal to the comparative it
     prints) while its quarter's flows are genuine. The whole column is only half copied, so the column test missed
-    it; each part is judged alone (genuine balance parts reach 0.222 at most), and only the balances are held."""
+    it; each part is judged alone (genuine balance parts reach 0.222 at most), and only the balances are held, with
+    the comparatives they repeat."""
     year_end = date(2025, 12, 31)
     rows = [
         *_balances(_Q3[1], 500e6, 41e6),
@@ -5753,7 +5758,7 @@ def test_a_balance_sheet_copied_from_its_own_comparative_is_held_while_its_flows
     ]  # 12 of 28 lines copied: under half of the whole column
     records = _synthetic_filing("q3", date(2026, 11, 1), rows)
     held = sec_scale._copied_columns(records)
-    assert {(records[i].period_start, records[i].period_end) for i in held} == {(None, _Q3[1])}
+    assert {(records[i].period_start, records[i].period_end) for i in held} == {(None, _Q3[1]), (None, year_end)}
     genuine = _synthetic_filing("q3", date(2026, 11, 1), [*_balances(_Q3[1], 530e6, 43e6), *rows[12:]])
     assert not sec_scale._copied_columns(genuine)
 
@@ -5761,13 +5766,13 @@ def test_a_balance_sheet_copied_from_its_own_comparative_is_held_while_its_flows
 def test_a_quarter_carried_forward_from_the_previous_filing_is_held() -> None:
     """Synthetic: the newest 10-Q's quarter flows equal the previous 10-Q's (the last quarter keyed again) while its
     prior-year comparatives differ. Against the previous filing's current figures genuine quarter parts reach 0.296;
-    the carried part is held, a genuine next quarter is not."""
+    the carried part is held with the quarter it repeats, a genuine next quarter is not."""
     q2 = _synthetic_filing("q2", date(2026, 8, 1), _flows(_Q2, 90e6, 7e6))
     carried = _synthetic_filing("q3", date(2026, 11, 1), [*_flows(_Q3, 90e6, 7e6), *_flows(_Q3_PRIOR, 70e6, 5e6)])
     records = q2 + carried
     held = sec_scale._copied_columns(records)
-    assert {records[i].accession for i in held} == {"q3"}
-    assert all(records[i].period_end == _Q3[1] for i in held)
+    assert {records[i].accession for i in held} == {"q2", "q3"}
+    assert all(records[i].period_end == (_Q3[1] if records[i].accession == "q3" else _Q2[1]) for i in held)
     genuine = _synthetic_filing("q3", date(2026, 11, 1), [*_flows(_Q3, 95e6, 8e6), *_flows(_Q3_PRIOR, 70e6, 5e6)])
     assert not sec_scale._copied_columns(q2 + genuine)
 
@@ -6190,13 +6195,14 @@ def test_the_current_cell_alone_relabelled_out_of_the_reporting_currency_is_held
 def test_a_first_quarter_carried_from_the_last_ten_q_is_held() -> None:
     """Synthetic: a first-quarter 10-Q whose quarter flows equal the last 10-Q's (MSFT's April quarter re-served as
     September's, 71 of 74 lines; NKE and CSCO in part). Its previous original filing is the 10-K, with no quarter
-    flows, so nothing compared them; against the last 10-Q the largest genuine share is 0.333 (2,174 10-Qs)."""
+    flows, so nothing compared them; against the last 10-Q the largest genuine share is 0.333 (2,174 10-Qs). Both
+    quarters are held."""
     q3 = [_quarter_fact(f"Line{k}", 1e9 * (k + 1), date(2025, 9, 30), "q3") for k in range(12)]
     annual = _filing([(f"Line{k}", 2025, 4e9 * (k + 1)) for k in range(12)], accession="k", filed=date(2026, 2, 1))
     copied = [_quarter_fact(f"Line{k}", 1e9 * (k + 1), date(2026, 3, 31), "q1") for k in range(12)]
     genuine = [_quarter_fact(f"Line{k}", 1.1e9 * (k + 1), date(2026, 3, 31), "q1") for k in range(12)]
     held = sec_scale._copied_columns([*q3, *annual, *copied])
-    assert {f.accession for i, f in enumerate([*q3, *annual, *copied]) if i in held} == {"q1"}
+    assert {f.accession for i, f in enumerate([*q3, *annual, *copied]) if i in held} == {"q1", "q3"}
     assert not sec_scale._copied_columns([*q3, *annual, *genuine])
 
 
@@ -8504,13 +8510,13 @@ async def test_a_cot_week_replaying_an_older_week_is_held() -> None:
 
 
 def test_cot_weeks_apart_in_most_figures_are_not_near_copies() -> None:
-    """Synthetic: two weeks sharing 5 of 8 figures (within 2 contracts or 0.1%) are both kept; 6 of 8 make the later
-    one a copy."""
+    """Synthetic: two weeks sharing 5 of 8 figures (within 2 contracts or 0.1%) are both kept; 6 of 8 make them copies
+    of each other, and both are held."""
     week = {f"f{k}": 1000.0 * (k + 1) for k in range(8)}
     apart = {k: v + (50.0 if n >= 5 else 1.0) for n, (k, v) in enumerate(week.items())}
     assert check_near_copies([week, apart], what="week(s)").passed
     close = {k: v + (50.0 if n >= 6 else 1.0) for n, (k, v) in enumerate(week.items())}
-    assert check_near_copies([week, close], what="week(s)").indices == (1,)
+    assert check_near_copies([week, close], what="week(s)").indices == (0, 1)
 
 
 def test_a_seed_in_the_filing_judged_does_not_unlearn_its_sum() -> None:
@@ -8547,3 +8553,102 @@ def test_a_seed_in_the_filing_judged_does_not_unlearn_its_sum() -> None:
 
     assert {pretax, "OperatingIncomeLoss", "OtherNonoperatingIncomeExpense", equity} in lines("a11")
     assert lines("a00") == []  # a00 is left out, the seeded a11 kept: 9 of 11 close, under 0.8
+
+
+# --- review round 69 (P1) ---
+
+
+@pytest.mark.parametrize("report_type", ["tff", "disaggregated", "legacy"])
+async def test_an_earlier_cot_week_overwritten_with_the_next_weeks_figures_is_held_with_it(report_type: str) -> None:
+    """Synthetic (round 69): the week two before the newest given the next week's figures under its own date and id,
+    printed changes made to agree. The copy check held the later, genuine week and served the copy (WTI 1,889,422 for
+    1,878,576 of open interest). Neither week of a copy can be told for the genuine one: both are held."""
+    request = _plan(CftcAdapter, RequestKind.COT, report_type=report_type, futures_only=None)
+
+    def back(body: str) -> str:
+        rows = json.loads(body)  # newest first
+        keep = ("id", "report_date_as_yyyy_mm_dd", "yyyy_report_week_ww")
+        fake = {k: rows[2][k] if k in keep else v for k, v in rows[1].items()}
+        for k in rows[1]:
+            if k.startswith("change_in_"):  # the two weeks' moves now fall in the copy's week
+                fake[k] = str(float(rows[1][k] or 0) + float(rows[2].get(k) or 0))
+                rows[1][k] = "0"
+        rows[2] = fake
+        return json.dumps(rows)
+
+    clean = await _replay(CftcAdapter, request)
+    resp = await _replay(CftcAdapter, request, {0: back})
+    dates = sorted({r.as_of for r in clean.records if isinstance(r, PositioningReport)})
+    served = {r.as_of for r in resp.records if isinstance(r, PositioningReport)}
+    assert not served & {dates[-2], dates[-3]}
+    assert resp.as_of == clean.as_of  # the newest week is untouched and still served
+
+
+async def test_an_earlier_treasury_day_overwritten_with_a_later_curve_is_held_with_it() -> None:
+    """Synthetic (round 69): 10/16's curve overwritten with 10/19's. The copy check held 10/19, the genuine day, and
+    served 10/16's 10Y at 5.15 for 5.09; both days are held, and the newest day stays served."""
+    request = _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE)
+
+    def back(rows: list[list[str]]) -> None:
+        source = next(k for k, r in enumerate(rows) if r and r[0] == "10/19/2026")
+        target = next(k for k, r in enumerate(rows) if r and r[0] == "10/16/2026")
+        rows[target] = [rows[target][0], *rows[source][1:]]
+
+    clean = await _replay(TreasuryAdapter, request)
+    resp = await _replay(TreasuryAdapter, request, {0: _csv_edit(back)})
+    days = {p.ts.date() for p in resp.records if isinstance(p, TreasuryYieldPoint)}
+    assert not days & {date(2026, 10, 16), date(2026, 10, 19)}
+    assert resp.as_of == clean.as_of
+
+
+async def test_a_comparative_column_overwritten_with_the_current_one_is_held_with_it() -> None:
+    """Synthetic (round 69): the newest 10-K's prior-year balance column overwritten with its current balances. The
+    current column, equal to its comparatives, was held and the copies served as the prior year's (AAPL's FY2025
+    assets at 404,548M for 359,241M). The comparatives a copied column repeats are held with it."""
+    changed: set[tuple[str, str]] = set()
+
+    def back(data: dict[str, Any]) -> None:
+        facts = data["facts"]["us-gaap"]
+        for concept, body in facts.items():
+            rows = [f for f in body["units"].get("USD", []) if f["accn"] == NEWEST_10K and "start" not in f]
+            ends = sorted({f["end"] for f in rows})
+            if len(ends) < 2:
+                continue
+            current = next(f["val"] for f in rows if f["end"] == ends[-1])
+            for f in rows:
+                if f["end"] == ends[-2] and f["val"] != current:
+                    f["val"] = current
+                    changed.add((concept, f["end"]))
+
+    resp = await _replay(
+        SecEdgarAdapter,
+        _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+        {0: _json_edit(back)},
+        now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+    )
+    assert len(changed) >= 20
+    served = {
+        (f.concept, f.period_end.isoformat())
+        for f in resp.records
+        if isinstance(f, FundamentalFact) and f.accession == NEWEST_10K and f.period_start is None
+    }
+    assert not served & changed
+
+
+def test_cot_figures_zero_in_both_weeks_do_not_make_a_near_copy() -> None:
+    """Synthetic (round 69): a thin market whose categories report no spreading sat 0 against 0 in most figures, so two
+    genuine weeks read as copies. Figures 0 in both weeks are left out; with the rest apart, neither week is held."""
+    zeros = {f"c{k}.{side}": 0.0 for k in range(6) for side in ("long", "short", "spreading")}  # 18 of 24 figures
+    week = {"open_interest": 1_000.0, "a.long": 400.0, "a.short": 300.0, "b.long": 200.0, "b.short": 90.0, **zeros}
+    later = {"open_interest": 1_090.0, "a.long": 460.0, "a.short": 280.0, "b.long": 240.0, "b.short": 70.0, **zeros}
+    week["a.spreading"], later["a.spreading"] = 50.0, 65.0
+    assert check_near_copies([week, later], what="week(s)").passed
+
+
+@pytest.mark.parametrize("text", ["1_000", "\u0661\u0662", "nan", "NaN", "infinity", "-inf", "1e", "--1", "0x10"])
+def test_a_provider_number_must_be_a_plain_decimal(text: str) -> None:
+    """Synthetic (round 69): Python's float() reads "1_000", Arabic-Indic digits and "nan" or "infinity"; as_float,
+    which reads CFTC's and Kraken's numbers, now takes only a plain ASCII decimal and treats the rest as no number."""
+    assert as_float(text) is None
+    assert as_float(" 12.50 ") == 12.5
+    assert as_float("-3e2") == -300.0

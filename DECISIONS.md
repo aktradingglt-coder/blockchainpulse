@@ -1329,6 +1329,20 @@ company's very first filing has nothing in the response to be compared with, bey
   filer began to report in it (KO's other operating costs, held through the sum of all 12). Seeding each line of
   the learned sums in the newest filing of the 45 filers, x10 and sign-reversed, 147 of 160 are held (146 before);
   the 13 served are in D-039.
+- *A copy written back over the row it copies (P1 review round 69).* The copy checks held the later row of a copy
+  only, on the reading that a copy carries an earlier row forward. An earlier row overwritten with a later row's
+  figures is a copy too, and was served while the genuine row was held: the COT week two before the newest given
+  the next week's figures was served fresh at 6 of 6 series (WTI's open interest 1,889,422 for 1,878,576), Treasury's
+  10/16 given 10/19's curve served its 10Y at 5.15 for 5.09, and AAPL's newest 10-K with its prior-year balance
+  column overwritten by the current one held the genuine FY2026 balances and served the copies as FY2025's (assets
+  404,548M for 359,241M). A copy cannot tell which of its rows is genuine, so every row of it is now held: the COT
+  and bar copies (`check_copied_rows`, `check_near_copies`), Treasury's repeated curves, EIA's repeated weeks, and
+  an SEC part held as copied with the comparatives or previous filing's figures it equals. Figures 0 in both weeks no
+  longer count toward a COT near copy (a thin market's empty categories). A response then ends at the newest row no
+  copy touches, or is refused as stale when that row is too old. On the recorded cassettes nothing more is held (COT
+  60 of 60 weeks served at 6 of 6, Treasury 2,814 points, EIA 60 and 60, Kraken 60 bars, SEC 10 held as before), and
+  the 45-filer baseline holds no genuine fact. `as_float`, which reads CFTC's and Kraken's numbers, now takes only a
+  plain ASCII decimal: "1_000", other scripts' digits and "nan" or "infinity" read as no number.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1469,9 +1483,10 @@ are on 45 filers' company facts to 2026-12-29.
   of 123 filers the learned sums apply to, 228 close within 0.05%, 13 within 0.5% only (9 filers, WMT and BA among
   them) and 5 not at all.
 - The cover page's public float (`dei:EntityPublicFloat`) x10 (round 68: served at 6 of 6 filers, AAPL's $36.47T):
-  it is in no relation, and of 1,463 consecutive genuine 10-K floats of 113 filers 29 already move by a factor of 10
-  or more (CIK 93389 by 10^6 and back, CIK 1921865 from $119.2M to $10.20, then $96M), so a step rule holds genuine
-  floats.
+  it is in no relation, and of 1,463 steps between consecutive genuine 10-K and 10-K/A floats of 113 filers (the
+  first float of each filing, in filing order, over the 123 fetched files) 29 already move by a factor of 10 or more
+  (CIK 93389 by 10^6.1 and back; CIK 1921865's amendments from $119.2M to $10.20, then $96M, 10^7.1); counting 10-Ks
+  alone, 27 of 1,398 steps of 112 filers do, at most 10^6.1. A step rule holds genuine floats.
 - A zero EPS whose filing's net income and income to common for the period are also removed, or set to 0 (rounds 65
   and 66; the zeroed income lines are themselves held): no income
   remains to judge it by, and the filing's other income lines are no anchor, as genuine zero EPS of 123 filers sit
@@ -1629,7 +1644,9 @@ are on 45 filers' company facts to 2026-12-29.
   names for one code are reported; a name alone is the label the source gives a code, with nothing to check it by.
 - A COT week carried forward from an earlier week with over a quarter of its figures moved by more than 2 contracts
   and 0.1% (round 68): genuine weeks repeat up to 3 of 8 of an earlier week's figures that closely (legacy), so a
-  tighter share or a wider tolerance would hold genuine weeks.
+  tighter share or a wider tolerance would hold genuine weeks. That share is measured on 60 weeks of the six recorded
+  series (three large markets); over the 156 weeks asked for by default, or in a thin market, a genuine week nearer
+  an earlier one would be held with it (held, never served; round 69).
 
 - Filers outside the 45 calibrated: the checks are calibrated on 45 large 10-K and 10-Q filers (D-036). On 78
   others fetched on 2026-12-29 (40 reporting zero tax-benefit tables, 38 drawn at random; round 43), none raises an

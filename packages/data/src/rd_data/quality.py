@@ -437,13 +437,15 @@ def check_stale_run(values: Sequence[float], *, run: int = STALE_RUN, market_ope
 def check_copied_rows(rows: Sequence[Hashable], *, what: str) -> CheckResult:
     """Rows identical in every field to the row before them (all but the date): a copy carried forward by a stalled
     feed, never a new observation. A market moves at least one of its figures from one session or week to the next:
-    the recorded COT weeks (6 series), Treasury curves (200 days) and Kraken bars hold no such copy. Each copy is
-    quarantined; the first row of the run is kept."""
-    copies = tuple(i for i in range(1, len(rows)) if rows[i] == rows[i - 1])
+    the recorded COT weeks (6 series), Treasury curves (200 days) and Kraken bars hold no such copy. Every row of
+    the run is quarantined, the first too: the copy cannot tell which of them is the genuine one (round 69: an
+    earlier week overwritten with the next week's figures was served and the genuine week held)."""
+    pairs = [i for i in range(1, len(rows)) if rows[i] == rows[i - 1]]
+    copies = tuple(sorted({k for i in pairs for k in (i - 1, i)}))
     if copies:
         return _fail(
             "copied_rows",
-            f"{len(copies)} {what} identical to the one before quarantined",
+            f"{len(pairs)} {what} identical to the one before quarantined, with the one copied",
             blocking=False,
             indices=copies,
         )
@@ -463,26 +465,27 @@ NEAR_COPY_RELATIVE = 0.001
 
 def check_near_copies(rows: Sequence[dict[str, float]], *, what: str) -> CheckResult:
     """Rows (oldest first) whose figures repeat those of any earlier row, within the NEAR_COPY tolerances, in
-    NEAR_COPY_SHARE of the figures both report: an older week replayed as new, or the week before carried forward
-    with a figure or two moved. Each such row is quarantined."""
-    copies: list[int] = []
+    NEAR_COPY_SHARE of the figures both report, leaving out those 0 in both (a thin market's empty categories would
+    otherwise make its quiet weeks copies): an older week replayed as new, or the week before carried forward
+    with a figure or two moved. Each such row is quarantined with every row it repeats, as neither can be told for
+    the genuine one (round 69: an earlier week overwritten with a later one's figures was served)."""
+    copies: set[int] = set()
     for i, row in enumerate(rows):
-        for before in rows[:i]:
-            shared = row.keys() & before.keys()
+        for j, before in enumerate(rows[:i]):
+            shared = {k for k in row.keys() & before.keys() if row[k] or before[k]}  # 0 against 0 says nothing
             if len(shared) < NEAR_COPY_FIGURES:
                 continue
             close = sum(
                 abs(row[k] - before[k]) <= max(NEAR_COPY_CONTRACTS, NEAR_COPY_RELATIVE * abs(before[k])) for k in shared
             )
             if close >= NEAR_COPY_SHARE * len(shared):
-                copies.append(i)
-                break
+                copies |= {i, j}
     if copies:
         return _fail(
             "near_copied_rows",
-            f"{len(copies)} {what} repeating an earlier one's figures quarantined",
+            f"{len(copies)} {what} repeating one another's figures quarantined",
             blocking=False,
-            indices=tuple(copies),
+            indices=tuple(sorted(copies)),
         )
     return _ok("near_copied_rows", blocking=False)
 

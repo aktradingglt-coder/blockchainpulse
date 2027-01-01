@@ -8,6 +8,7 @@ accounting identities, the company's own size, and the filing's own comparatives
 
 from __future__ import annotations
 
+import functools
 import itertools
 import math
 import re
@@ -2763,7 +2764,11 @@ def _copied_columns(records: list[FundamentalFact]) -> set[int]:
     of its lines equal the comparative the filing prints beside them (the prior period keyed into the current one,
     round 35) or the previous original filing's current figures (a statement carried forward, round 37). Genuine
     figures move between periods; few lines repeat exactly. An original filing whose column ends less than
-    MIN_PERIOD_GAP_DAYS after the previous one's is held whole unless it re-files the same figures (_dated_back)."""
+    MIN_PERIOD_GAP_DAYS after the previous one's is held whole unless it re-files the same figures (_dated_back).
+    The figures a copied part repeats are held with it, as neither can be told for the genuine one (round 69: AAPL's
+    prior-year balance column overwritten with its current one held the genuine FY2026 balances and served the
+    copies as FY2025's)."""
+    pos = {id(f): i for i, f in enumerate(records)}
     lines: dict[_LineKey, list[FundamentalFact]] = {}
     for f in records:
         lines.setdefault((f.accession, f.concept, f.unit, _duration(f)), []).append(f)
@@ -2773,12 +2778,14 @@ def _copied_columns(records: list[FundamentalFact]) -> set[int]:
     last_quarter = _previous_originals(records, columns, forms=("10-Q",))
     out: set[int] = set()
 
-    def carried(i: int, before: str) -> float | None:
+    def carried_fact(i: int, before: str) -> FundamentalFact | None:
         f = records[i]
-        found = [
-            g.value for g in lines.get((before, f.concept, f.unit, _duration(f)), ()) if g.period_end == end[before]
-        ]
-        return found[0] if found and found[0] else None
+        found = [g for g in lines.get((before, f.concept, f.unit, _duration(f)), ()) if g.period_end == end[before]]
+        return found[0] if found and found[0].value else None
+
+    def carried(i: int, before: str) -> float | None:
+        g = carried_fact(i, before)
+        return None if g is None else g.value
 
     for acc, idx in columns.items():
         before = previous.get(acc)
@@ -2798,7 +2805,7 @@ def _copied_columns(records: list[FundamentalFact]) -> set[int]:
                     judged += 1
                     same += own[1] == records[i].value
             if judged >= COPIED_MIN_LINES and same >= COPIED_SHARE * judged:
-                out.update(part)
+                out |= _with_repeated(records, part, pos, lambda i: _own_comparative_fact(records[i], lines))
                 continue
             # quarter flows against the last 10-Q's (a first quarter's previous original is the 10-K), the other
             # parts against the previous original filing's current figures
@@ -2809,7 +2816,22 @@ def _copied_columns(records: list[FundamentalFact]) -> set[int]:
             prior = [(i, v) for i in part if (v := carried(i, source)) is not None]
             share = QUARTER_CARRIED_SHARE if quarter else CARRIED_SHARE
             if len(prior) >= COPIED_MIN_LINES and sum(records[i].value == v for i, v in prior) >= share * len(prior):
-                out.update(part)
+                out |= _with_repeated(records, part, pos, functools.partial(carried_fact, before=source))
+    return out
+
+
+def _with_repeated(
+    records: list[FundamentalFact],
+    part: list[int],
+    pos: dict[int, int],
+    source: Callable[[int], FundamentalFact | None],
+) -> set[int]:
+    """A copied part's facts and the facts they repeat (``source`` of each, where equal to it)."""
+    out = set(part)
+    for i in part:
+        g = source(i)
+        if g is not None and g.value == records[i].value:
+            out.add(pos[id(g)])
     return out
 
 
@@ -3070,12 +3092,18 @@ _LineKey = tuple[str, str, str, int | None]  # accession, concept, unit, duratio
 def _own_comparative(f: FundamentalFact, lines: dict[_LineKey, list[FundamentalFact]]) -> tuple[float, float] | None:
     """(log size, value) of the comparative f's own filing prints beside it: the same line, unit and duration for the
     nearest other period end within PREVIOUS_WINDOW_DAYS; None when the filing prints none."""
+    g = _own_comparative_fact(f, lines)
+    return None if g is None else (math.log10(abs(g.value)), g.value)
+
+
+def _own_comparative_fact(f: FundamentalFact, lines: dict[_LineKey, list[FundamentalFact]]) -> FundamentalFact | None:
+    """The comparative fact _own_comparative reads."""
     best: tuple[int, FundamentalFact] | None = None
     for g in lines.get((f.accession, f.concept, f.unit, _duration(f)), ()):
         gap = abs((g.period_end - f.period_end).days)
         if g.period_end != f.period_end and gap <= PREVIOUS_WINDOW_DAYS and g.value and (best is None or gap < best[0]):
             best = (gap, g)
-    return None if best is None else (math.log10(abs(best[1].value)), best[1].value)
+    return None if best is None else best[1]
 
 
 def current_columns(records: list[FundamentalFact]) -> dict[str, list[int]]:

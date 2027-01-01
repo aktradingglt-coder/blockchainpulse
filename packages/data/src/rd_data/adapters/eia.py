@@ -293,12 +293,16 @@ def _hold_copies_and_off_cadence(
     quality: DataQualityReport, usable: list[MacroObservation], obs: list[MacroObservation], info: SeriesInfo | None
 ) -> tuple[DataQualityReport, list[MacroObservation]]:
     """For catalogue series: hold weeks dated other than the week-ending Friday (not a period EIA reports), and, for
-    counts that never repeat exactly, weeks equal to the week before (a copy carried forward)."""
+    counts that never repeat exactly, weeks equal to the week before (a copy carried forward) with the week they
+    repeat, as neither can be told for the genuine one (round 69)."""
     if info is None:
         return quality, usable
     off = [o for o in obs if o.ts.weekday() != FRIDAY]
     valued = [o for o in obs if o.value is not None and o not in off]
-    copies = [b for a, b in itertools.pairwise(valued) if info.repeats_impossible and a.value == b.value]
+    repeated = [
+        o for a, b in itertools.pairwise(valued) if info.repeats_impossible and a.value == b.value for o in (a, b)
+    ]
+    copies = list({id(o): o for o in repeated}.values())
     if not off and not copies:
         return quality, usable
     checks = [*quality.checks]
@@ -314,7 +318,7 @@ def _hold_copies_and_off_cadence(
                 "copied_rows",
                 passed=False,
                 blocking=False,
-                detail=f"{len(copies)} week(s) equal to the week before held",
+                detail=f"{len(copies)} week(s) equal to the week before or after held",
             )
         )
     held = {id(o) for o in (*off, *copies)}

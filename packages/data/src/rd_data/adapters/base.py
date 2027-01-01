@@ -12,6 +12,8 @@ from __future__ import annotations
 import base64
 import csv
 import hashlib
+import math
+import re
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
@@ -457,11 +459,19 @@ def as_reported_float(value: Any) -> float | None:  # noqa: ANN401 - provider fi
     return float(value)
 
 
+_ASCII_DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", re.ASCII)
+
+
 def as_float(value: Any) -> float | None:  # noqa: ANN401 - provider fields are untyped
-    """Provider numbers often arrive as strings; empty or non-numeric becomes ``None``."""
-    if value is None or value in {"", "."}:
+    """Provider numbers often arrive as strings; empty or non-numeric becomes ``None``. A string must be a plain
+    ASCII decimal: Python's float() also reads "1_000", other scripts' digits and "nan" or "infinity", which no
+    provider writes for a number (round 69)."""
+    if value is None or isinstance(value, bool):
         return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
+    if isinstance(value, str):
+        text = value.strip()
+        return float(text) if _ASCII_DECIMAL.fullmatch(text) else None
+    if isinstance(value, (int, float)):
+        number = float(value)
+        return number if math.isfinite(number) else None
+    return None
