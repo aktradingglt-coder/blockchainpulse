@@ -7357,7 +7357,7 @@
    "status": "ok",
    "freshness": "fresh",
    "as_of": "2026-11-03",
-   "held": 10,
+   "held": 6,
    "held_in_newest_filing": 0,
    "held_facts": [
     {
@@ -7396,39 +7396,11 @@
      "value": 1000000.0
     },
     {
-     "concept": "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
-     "start": "2024-01-01",
-     "end": "2024-09-30",
-     "accession": "0000731766-24-000323",
-     "value": -30000000.0
-    },
-    {
      "concept": "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
      "start": "2024-01-01",
      "end": "2024-03-31",
      "accession": "0000731766-25-000131",
      "value": 1000000.0
-    },
-    {
-     "concept": "NetCashProvidedByUsedInFinancingActivities",
-     "start": "2025-01-01",
-     "end": "2025-03-31",
-     "accession": "0000731766-25-000131",
-     "value": 99000000.0
-    },
-    {
-     "concept": "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
-     "start": "2024-01-01",
-     "end": "2024-09-30",
-     "accession": "0000731766-25-000305",
-     "value": -30000000.0
-    },
-    {
-     "concept": "NetCashProvidedByUsedInFinancingActivities",
-     "start": "2025-01-01",
-     "end": "2025-03-31",
-     "accession": "0000731766-26-000127",
-     "value": 99000000.0
     }
    ]
   },

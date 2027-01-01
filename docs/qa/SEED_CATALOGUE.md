@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–66 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–67 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -239,6 +239,8 @@ its outcome.
 | Synthetic (round 65): the newest filing's EPS set to 0 with its weighted share counts also set to 0, or removed, was served at 10 of 10 filers (AAPL's diluted EPS as 0 for 8.98): the zero check read only its own filing's count. The count is then the latest earlier filing's, else the cover page's: on those, no genuine zero EPS of 123 filers beside $1M or more of income reaches $0.10 a share (the largest $0.092 and $0.097). AMZN's newest 10-K so seeded is held. | `test_a_zero_eps_beside_zeroed_or_removed_share_counts_is_held` (`test_hardening.py`) |
 | Synthetic (round 65): 40% of the current-column facts of the newest filing set to 0 (the first in concept order) were served fresh at AAPL, AMZN and MSFT (74 of AAPL's 82 zeros) while the bound was half: of 6,379 genuine filings of 123 filers with 50 or more current-column facts the largest share of zeros is 0.289, so the bound is 0.35. | `test_a_newest_filing_two_fifths_zeros_is_held` (`test_hardening.py`) |
 | Synthetic (round 66): the newest filing's EPS set to 0 and moved to the unit `pure` was served at 42 of 42 filers (AAPL's diluted EPS as 0 for 8.98): the zero check read only `USD/shares`. All 431 genuine zero EPS of 123 filers are filed in `USD/shares`, and judged in any unit none is held. AMZN's newest 10-K so seeded is held. | `test_a_zero_eps_moved_to_another_unit_is_held` (`test_hardening.py`) |
+| Synthetic (round 67): BA tags no costs and expenses, operating expenses or non-operating income total, so no coded identity reached its operating income: x10 or sign-reversed in its newest 10-Q was served, though its pre-tax income = operating income + other non-operating income - interest and debt expense in 26 of 26 periods. AMZN's facts with those totals removed carry the same sum (pre-tax = operating income + interest income - interest expense + other non-operating income); its newest 10-K's operating income so seeded is held. | `test_operating_income_slipped_where_only_the_filers_own_sum_closes_is_held` (`test_hardening.py`) |
+| Synthetic (round 67): UNH reports two changes in cash; the one including its disposal group's closes its cash-flow statement (22 of 22 periods), the other none of its last six, and only the other was read: operating, investing and financing totals x10 or sign-reversed were served. AMZN's facts given the same two (its change in cash copied as the disposal group's, the original $10B off in its last three filings): the newest 10-K's operating cash flow so seeded is held. | `test_cash_flow_totals_closed_by_the_disposal_groups_cash_change_are_held` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -433,6 +435,7 @@ its outcome.
 | (no docstring) malformed json non finite constants and bad utf8 are refused. | `test_malformed_json_non_finite_constants_and_bad_utf8_are_refused` (`test_jsonio.py`) |
 
 | Synthetic (round 66): a concept's unit rows written as an object ({}) were read as no rows and the response served fresh, while a units map that is not one is refused: every genuine concept's rows are a list. | `test_sec_unit_rows_written_as_an_object_are_rejected` (`test_hardening.py`) |
+| Synthetic (round 67): the newest value written "4.5O", "abc", "-" or "4,1" was read as missing, and the series served fresh one step older with no warning, unlike the missing marker (null, FRED's ".") and unlike NaN. A value that is present but no number is now a rejected row. | `test_a_malformed_eia_or_fred_value_is_a_rejected_row_not_missing` (`test_hardening.py`) |
 
 ## Stated limits
 
@@ -451,7 +454,7 @@ These tests assert a warning, not a hold.
 | A genuine -33% day matches the 3:2 ratio; with no corporate-actions feed it is flagged, not blocking. | `test_split_like_jump_only_warns_without_a_corporate_actions_source` (`test_quality.py`) |
 
 ### SEC EDGAR
-- Filers outside the 45 calibrated: genuine facts of a newest filing may be held (193 at 21 of 78 others); older filings' share figures at small filers whose share counts jumped (294 at 8, D-036 11r).
+- Filers outside the 45 calibrated: genuine facts of a newest filing may be held (189 at 20 of 78 others); older filings' share figures at small filers whose share counts jumped (294 at 8, D-036 11r).
 - A single line slipped by a power of ten with no relation and no stable ratio to anchor it: dividends per share,
   income tax, equity, capex where the genuine ratio rises fast, inventory or long-term debt where the filer's
   genuine ratio moved or no total liabilities is tagged, the balance sheet's shares outstanding, and, with the
@@ -518,6 +521,7 @@ These tests assert a warning, not a hold.
 - Net income and its EPS slipped a decimal together where the filing tags no identity closing on net income (COST: no pre-tax income line); rows above that hold them assume one (round 61).
 - A newest filing re-dated more than 8 days ahead: its facts are left out (point_in_time) and the figures before it keep their own freshness, as a filing dated ahead is not yet a filing (round 60).
 - A filings list with no 10-Q or 10-K on its recent page (a foreign filer's 6-Ks and 20-Fs) with its document column shifted: no other form's document carries a rule its row can be checked by (round 58).
+- A filer's own income-statement sum closing under 0.8 of its last 12 filings' periods, or a line of it renamed in the newest filing: no learned sum anchors its operating lines there (D-039, round 67: 36 of 123 filers learn no operating sum, DIS among them).
 - A zero EPS whose filing's net income and income to common for the period are removed or zeroed too: other income lines sit at up to $2.66 a share beside genuine zero EPS (D-039, round 65).
 - A filing with under 0.35 of its current column set to 0 (genuine filings reach 0.289; D-039, round 65).
 
@@ -638,3 +642,6 @@ These tests assert a warning, not a hold.
 | Round 37: the larger-side search walked every subset of a system's terms before skipping all but those whose held side has at most MAX_GROUP_IN_LARGE_SYSTEM terms, so one large system of a real filer ran for hours. A system with more terms than any such split allows is now left at once; no record or relation is read. | `test_the_larger_side_search_stays_bounded_in_a_large_relation_system` (`test_hardening.py`) |
 | Synthetic: a zero EPS beside $5M of income with no weighted share count in its filing is judged on the latest earlier filing's count (1M: $5 a share, held; 1B: $0.005, kept), else on its own cover page's shares. | `test_a_zero_eps_with_no_share_count_of_its_own_is_judged_on_an_earlier_one` (`test_hardening.py`) |
 | Synthetic: open interest 2,000 or 0.02 times the 24h volume (inside the recorded 0.0127 to 2,814.5) passes; a ticker with no volume, or none open, is not judged. | `test_kraken_open_interest_within_its_volume_band_passes` (`test_hardening.py`) |
+| The same AMZN facts with those totals removed, no line seeded: nothing of the newest 10-K's income statement is newly held by the learned sums. | `test_the_filers_own_sum_removed_totals_alone_hold_nothing` (`test_hardening.py`) |
+| Synthetic: operating income = revenue - cost of goods sold - SG&A in every period is learned (PG's statement); with a fifth of the periods off by a line not in the set it is learned at 0.8, below that it is not. | `test_a_filers_own_operating_sum_is_learned_only_where_it_closes` (`test_hardening.py`) |
+| Synthetic (round 67, COST): revenue from contracts closes operating income in all 12 periods, `Revenues` is reported in 9 of them; operating income x10 in the last 2 broke those and the learner took `Revenues`, which the seeded filing does not report, so the seed was served. The sum over the most periods that closes 0.8 is taken. | `test_a_seed_in_one_filing_does_not_move_the_learned_sum_to_a_base_it_lacks` (`test_hardening.py`) |

@@ -386,6 +386,9 @@ def _absent(*concepts: str) -> _Term:
 _CASH_CHANGE = (
     "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect",
     "CashAndCashEquivalentsPeriodIncreaseDecrease",
+    # including the disposal group's cash: read where the filer's history closes it (_preferred_signed)
+    "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect"
+    "DisposalGroupIncludingDiscontinuedOperations",
 )
 _CASH_CHANGE_BEFORE_FX = (
     "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseExcludingExchangeRateEffect",
@@ -3574,6 +3577,12 @@ def _instances(
     wanted |= {c for pair in CHANGES for c in pair}
     wanted |= {c for terms in SIGNED_IDENTITIES for concepts, _, _ in terms for c in concepts}
     wanted |= {c for terms in CONVENTION_VARIANTS for concepts, _, _ in terms for c in concepts}
+    wanted |= {
+        *_REVENUE_LINES,
+        *_LEARNED_OPERATING_LINES,
+        *_NONOPERATING_LINES,
+        "OperatingIncomeLoss",
+    }  # _learned_statements
     index: dict[tuple[str, str, date | None, date], dict[str, int]] = {}
     rates: dict[tuple[str, date | None, date], float] = {}
     for i, f in enumerate(records):
@@ -3584,11 +3593,13 @@ def _instances(
     out: list[_Instance] = []
     statements: list[_Instance] = []
     conventions: list[_Instance] = []
+    learned, recent = _learned_statements(records, index)
+    with_learned = (*_preferred_signed(records, index, recent), *learned)
     for (accession, unit, start, end), terms in index.items():
         for total, parts in IDENTITIES:
             if total in terms and all(p in terms for p in parts):
                 out.append(((terms[total], 1.0), *((terms[p], -1.0) for p in parts)))
-        _add_signed(terms, statements, conventions)
+        _add_signed(terms, statements, conventions, with_learned if accession in recent else SIGNED_IDENTITIES)
         rate = rates.get((accession, start, end))
         pretax = next((terms[c] for c in PRETAX_TOTALS if c in terms), None)
         if rate and STATUTORY_AMOUNT in terms and pretax is not None:
@@ -3677,9 +3688,196 @@ def _same_filing_or_latest(records: list[FundamentalFact], idx: list[int], acces
     return next((i for i in idx if records[i].accession == accession), max(idx, key=lambda i: records[i].filed))
 
 
-def _add_signed(terms: dict[str, int], statements: list[_Instance], conventions: list[_Instance]) -> None:
-    """One filing's and period's instances of SIGNED_IDENTITIES and CONVENTION_VARIANTS, without duplicates."""
-    for signed in SIGNED_IDENTITIES:
+def _preferred_signed(
+    records: list[FundamentalFact], index: dict[tuple[str, str, date | None, date], dict[str, int]], recent: set[str]
+) -> tuple[tuple[_Term, ...], ...]:
+    """SIGNED_IDENTITIES with each term's alternative concepts put in the order this filer's history closes them: where
+    a filing reports two of a term's concepts for one period, the one that closes the identity in more of the filer's
+    periods (ANCHOR_CELLS or more of them) is read, the declared order deciding ties. The alternatives are not the same
+    figure everywhere: in UNH's last 12 filings its change in cash including its disposal group's closes its cash-flow
+    statement in 22 of 22 cells and the declared one in 18 of 27 (round 67: its operating, investing and financing
+    totals x10 or sign-reversed were served, the relation read being broken already); at the three other filers of 123
+    that report both there, the disposal group's closes in 0 to 3 of 2 to 15 cells and the declared one in 10 to 26 of
+    11 to 27. The order is judged over the filer's last LEARNED_FILINGS filings and read in them only, as the learned
+    sums are (judged over the whole history and read everywhere, it held 17 genuine facts of F's and ACN's 2014 to 2018
+    filings, whose own order differs), so one seeded filing does not decide it."""
+    out: list[tuple[_Term, ...]] = []
+    for identity in SIGNED_IDENTITIES:
+        terms = list(identity)
+        for t, (concepts, coef, optional) in enumerate(identity):
+            cells = [d for (accession, *_), d in index.items() if accession in recent]
+            if coef == 0.0 or len(concepts) < 2 or not any(sum(c in d for c in concepts) > 1 for d in cells):
+                continue
+            share: dict[str, float] = {}
+            for concept in concepts:
+                alone = tuple(((concept,), coef, optional) if j == t else term for j, term in enumerate(identity))
+                hit = total = 0
+                for d in cells:
+                    if concept in d and (inst := _signed_instance(alone, d)) is not None and len(inst) >= 2:
+                        total += 1
+                        hit += _balances(_contributions(records, inst))
+                if total >= ANCHOR_CELLS:
+                    share[concept] = hit / total
+            # every alternative by its share, the declared order breaking ties; one with too few periods to judge last
+            ranked = tuple(sorted(concepts, key=lambda c: -share.get(c, -1.0)))
+            if share and ranked != concepts:
+                terms[t] = (ranked, coef, optional)
+        out.append(tuple(terms))
+    return tuple(out)
+
+
+#: Non-operating lines tried in pre-tax income's own sum: pre-tax income = operating income + some of them (a line named
+#: for an expense or a cost subtracts, unless it is named for income or expense). Interest expense is one line under
+#: any of its names, read as the first a period reports: AMZN tags it InterestExpense until 2024 and
+#: InterestExpenseNonoperating in its newest 10-K.
+_INTEREST_EXPENSE = ("InterestExpense", "InterestExpenseNonoperating", "InterestAndDebtExpense", "InterestExpenseDebt")
+_NONOPERATING_LINES = (
+    "NonoperatingIncomeExpense",
+    "OtherNonoperatingIncomeExpense",
+    "OtherNonoperatingIncome",
+    "OtherNonoperatingExpense",
+    *_INTEREST_EXPENSE,
+    "InvestmentIncomeInterest",
+    "InvestmentIncomeInterestAndDividend",
+    "InvestmentIncomeNonoperating",
+    "InterestIncomeOther",
+    "InterestIncomeExpenseNonoperatingNet",
+    "GainLossOnInvestments",
+    "IncomeLossFromEquityMethodInvestments",
+    "GainsLossesOnExtinguishmentOfDebt",
+    "DefinedBenefitPlanNetPeriodicBenefitCostCreditExcludingServiceCost",
+)
+#: A filer's own income statement as a relation (round 67): operating income = revenue - the operating lines (as
+#: statement_closing tries them), and pre-tax income = operating income + the non-operating lines, the set of lines that
+#: closes the most of the filer's periods (within STATEMENT_CLOSE, LEARNED_STATEMENT_SHARE or more of BREAK_HISTORY or
+#: more periods) is then checked like SIGNED_IDENTITIES. PG tags no gross profit, operating expenses or costs and
+#: expenses, so no coded identity reached its cost of goods sold (x10 was served: revenue - cost of goods sold - SG&A
+#: closes its operating income), nor BA's operating income (pre-tax = operating income + other non-operating income -
+#: interest and debt expense, 26 of 26 periods). On 123 filers the operating sum is learned at 70 or more and the
+#: pre-tax sum at 39 or more (at a share of 0.95). A relation broken in a clean filing holds nothing: a repair must
+#: close it exactly.
+LEARNED_STATEMENT_SHARE = 0.8
+LEARNED_FILINGS = 12
+
+
+def _operating_adds(concept: str) -> bool:
+    """An operating line named for income adds to operating income; any other is subtracted."""
+    return "Income" in concept
+
+
+def _nonoperating_adds(concept: str) -> bool:
+    """A non-operating line adds to pre-tax income unless it is named for an expense or a cost (and not for income or
+    expense)."""
+    return "IncomeExpense" in concept or not ("Expense" in concept or "Cost" in concept)
+
+
+#: The operating lines the learned sum tries: income from equity investees is an operating line at some filers (SBUX:
+#: revenue - costs and expenses + it gives operating income), which the revenue check's _OPERATING_LINES leave out.
+_LEARNED_OPERATING_LINES = (*_OPERATING_LINES, "IncomeLossFromEquityMethodInvestments")
+
+
+def _learned_statements(
+    records: list[FundamentalFact], index: dict[tuple[str, str, date | None, date], dict[str, int]]
+) -> tuple[list[tuple[_Term, ...]], set[str]]:
+    """The filer's operating-income and pre-tax sums (LEARNED_STATEMENT_SHARE) as signed identities, and the filings
+    (its last LEARNED_FILINGS 10-Qs and 10-Ks) they are learned from and applied to."""
+    cells, recent = _recent_periods(records, index)
+    out: list[tuple[_Term, ...]] = []
+    sums: tuple[tuple[str, tuple[str, ...], tuple[str, ...], Callable[[str], bool]], ...] = (
+        ("OperatingIncomeLoss", _REVENUE_LINES, _LEARNED_OPERATING_LINES, _operating_adds),
+        *((pretax, ("OperatingIncomeLoss",), _NONOPERATING_LINES, _nonoperating_adds) for pretax in PRETAX_TOTALS),
+    )
+    for total, bases, lines, adds in sums:
+        found = _best_sum(cells, total, bases, lines, adds)
+        if found is not None:
+            base, chosen = found
+            out.append(
+                (
+                    _term(total, coef=1.0),
+                    _term(base, coef=-1.0),
+                    *(_term(*_line_names(c), coef=-1.0 if adds(c) else 1.0) for c in chosen),
+                )
+            )
+    return out, recent
+
+
+def _line_names(line: str) -> tuple[str, ...]:
+    """A learned line's concepts: interest expense under any of its names (the first a period reports), else itself."""
+    return _INTEREST_EXPENSE if line in _INTEREST_EXPENSE else (line,)
+
+
+def _recent_periods(
+    records: list[FundamentalFact], index: dict[tuple[str, str, date | None, date], dict[str, int]]
+) -> tuple[list[dict[str, float]], set[str]]:
+    """The filer's last LEARNED_FILINGS 10-Qs and 10-Ks, and their periods' figures, one cell per period (a period's
+    comparatives repeat it in later filings; the earliest-indexed figure is kept)."""
+    filed: dict[str, date] = {}
+    for terms in index.values():
+        for i in terms.values():
+            if records[i].form in ("10-K", "10-Q"):
+                filed[records[i].accession] = max(filed.get(records[i].accession, records[i].filed), records[i].filed)
+    recent = set(sorted(filed, key=filed.__getitem__)[-LEARNED_FILINGS:])
+    by_period: dict[tuple[date | None, date], dict[str, float]] = {}
+    for (accession, _, start, end), terms in index.items():
+        if start is not None and accession in recent:
+            cell = by_period.setdefault((start, end), {})
+            for c, i in terms.items():
+                cell.setdefault(c, records[i].value)
+    return list(by_period.values()), recent
+
+
+def _with_line_names(cell: dict[str, float]) -> dict[str, float]:
+    """A period's figures with interest expense under its first name (_line_names), whichever name the period used."""
+    name = next((c for c in _INTEREST_EXPENSE if c in cell), None)
+    return cell if name is None or name == _INTEREST_EXPENSE[0] else {**cell, _INTEREST_EXPENSE[0]: cell[name]}
+
+
+def _best_sum(
+    cells: list[dict[str, float]],
+    total: str,
+    bases: tuple[str, ...],
+    lines: tuple[str, ...],
+    adds: Callable[[str], bool],
+) -> tuple[str, tuple[str, ...]] | None:
+    """The base and set of lines (OPERATING_SET or fewer of the OPERATING_LINES_TRIED most present) whose signed sum
+    gives ``total`` in LEARNED_STATEMENT_SHARE or more of the periods reporting them all, over the most such periods
+    (BREAK_HISTORY or more; the larger share breaking ties); None when no set closes that share."""
+    best: tuple[tuple[bool, int, float], str, tuple[str, ...]] | None = None
+    lines = tuple(dict.fromkeys(_line_names(c)[0] for c in lines))  # one line per group, under its first name
+    cells = [_with_line_names(d) for d in cells]
+    for base in bases:
+        rows = [d for d in cells if d.get(base) and total in d]
+        if len(rows) < BREAK_HISTORY:
+            continue
+        present = Counter(line for d in rows for line in lines if line in d)
+        common = [line for line, n in present.most_common(OPERATING_LINES_TRIED) if 2 * n >= len(rows)]
+        for chosen in (s for size in range(1, OPERATING_SET + 1) for s in itertools.combinations(common, size)):
+            hit = n = 0
+            for d in rows:
+                if all(line in d for line in chosen):
+                    n += 1
+                    v = [d[base], -d[total], *(d[c] if adds(c) else -d[c] for c in chosen)]
+                    hit += abs(sum(v)) <= STATEMENT_CLOSE * max(abs(x) for x in v)
+            # of the sums that close LEARNED_STATEMENT_SHARE, the one over the most periods: a seed breaking one
+            # filing's cells must not hand the sum to a base or line that filing does not report (round 67: COST's
+            # operating income x10 made `Revenues`, absent from its newest 10-Q, beat the revenue it reports)
+            key = (hit >= LEARNED_STATEMENT_SHARE * n, n, hit / n)
+            if n >= BREAK_HISTORY and (best is None or key > best[0]):
+                best = (key, base, chosen)
+    if best is None or not best[0][0]:
+        return None
+    return best[1], best[2]
+
+
+def _add_signed(
+    terms: dict[str, int],
+    statements: list[_Instance],
+    conventions: list[_Instance],
+    identities: tuple[tuple[_Term, ...], ...] = SIGNED_IDENTITIES,
+) -> None:
+    """One filing's and period's instances of SIGNED_IDENTITIES (as ordered for the filer) and CONVENTION_VARIANTS,
+    without duplicates."""
+    for signed in identities:
         if (instance := _signed_instance(signed, terms)) is not None and instance not in statements:
             statements.append(instance)
     for variant in CONVENTION_VARIANTS:

@@ -21,7 +21,7 @@ from rd_data.adapters.base import (
     ParseResult,
     RawPayload,
     RequestKind,
-    as_float,
+    as_reported_float,
     require_param,
 )
 from rd_data.errors import DataQualityError, InvalidArgs, NotFound, ProviderDown
@@ -105,7 +105,11 @@ class FredAdapter(BaseAdapter):
                     continue
                 obs.append(
                     MacroObservation(
-                        series_id=series, ts=ts, value=as_float(row.get("value")), unit=unit, frequency=frequency
+                        series_id=series,
+                        ts=ts,
+                        value=as_reported_float(row.get("value")),
+                        unit=unit,
+                        frequency=frequency,
                     )
                 )
             except (KeyError, TypeError, ValueError):

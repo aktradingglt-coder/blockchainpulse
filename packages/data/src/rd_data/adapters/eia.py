@@ -21,7 +21,7 @@ from rd_data.adapters.base import (
     ParseResult,
     RawPayload,
     RequestKind,
-    as_float,
+    as_reported_float,
     require_param,
 )
 from rd_data.errors import DataQualityError, InvalidArgs, NotFound, ProviderDown, RateLimited
@@ -168,7 +168,7 @@ class EiaAdapter(BaseAdapter):
                     MacroObservation(
                         series_id=series,
                         ts=ts,
-                        value=as_float(row.get("value")),
+                        value=as_reported_float(row.get("value")),
                         unit=unit,
                         frequency=frequency,
                         note=row.get("series-description"),

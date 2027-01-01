@@ -1292,6 +1292,28 @@ company's very first filing has nothing in the response to be compared with, bey
   `USD/shares`, and none is held in any unit). A Kraken open interest 10^4 beyond its recorded range against 24h
   volume (0.0127 to 2,814.5 on 209 traded perpetuals) is held. A company-facts unit whose rows are an object, not a
   list, is a rejected row, as a units map that is not one already was.
+- *A filer's own income statement; its own change in cash; malformed series values (P1 review round 67).* PG tags
+  no gross profit, operating expenses or costs and expenses, and BA no non-operating total, so no coded identity
+  reached PG's cost of goods sold or operating income, nor BA's operating income: x10, x100, /10 and sign-reversed
+  were served (PG's cost of goods sold 116.78B for 11.678B, not even flagged), though revenue - cost of goods sold -
+  SG&A gives PG's operating income and operating income + other non-operating income - interest and debt expense
+  gives BA's pre-tax income. Each filer's operating sum (revenue - the operating lines) and pre-tax sum (operating
+  income + the non-operating lines, interest expense under any of its names) are now learned over its last 12
+  10-Qs and 10-Ks, one cell per period: the set of lines that closes the most periods within 0.5%, when it closes
+  0.8 or more of 4 or more, joins the statement identities for those filings (`_learned_statements`; PG's own sum
+  closes 0.77 of its cells, one fiscal-2024 charge of $1,341M on a line of its own repeating as a comparative, and
+  21 of its 25 periods, 0.84). Of 123 filers 87 have an operating sum and 57 a pre-tax sum so learned (income from equity investees is tried as an operating line: SBUX's sum adds it). Of the sums that close 0.8, the one over the most periods is taken, so a seed breaking one filing's cells cannot hand the sum to a base that filing does not report (COST's operating income x10 made `Revenues`, absent from its newest 10-Q, the base). A relation broken in a
+  clean filing holds nothing: a repair must close it exactly. UNH reports two changes in cash: the one including its
+  disposal group's closes its cash-flow statement in 22 of 22 cells of its last 12 filings, the declared first in
+  18 of 27, and only that one was read, so operating, investing and financing totals x10 or sign-reversed were
+  served. Where a recent filing reports two of a statement term's concepts for one period, the one that closes more
+  of the filer's last 12 filings' cells (4 or more) is now read in them (`_preferred_signed`; at the three other
+  filers of 123 that report both changes in cash there, the disposal group's closes 0 to 3 of 2 to 15 cells and the
+  declared one 10 to 26 of 11 to 27, so theirs is unchanged; judged over the whole history and read in every filing,
+  it held 17 genuine facts of F's and ACN's 2014 to 2018 filings). Four genuine UNH cash-flow facts of 2024 and 2025
+  that the declared change in cash had held are now served, the baseline's only change. EIA and FRED read a value that is present but no number ("4.5O", "4,1", "-") as
+  missing, serving the series a step older with no warning; it is now a rejected row (the recordings carry no
+  missing marker but FRED's ".").
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1362,7 +1384,8 @@ are on 45 filers' company facts to 2026-12-29.
   line with itself, so other lines' whole histories are caught only through their relations). Covers dividends per
   share (a special dividend is 10× the regular one), income tax and equity where no identity of their filing ties
   them (genuine swings and buybacks reach 10× on both counts: 82 and 4 genuine facts within 10^0.3; BA and MCD 2016;
-  operating cash flow is tied by the change in cash and held), cash-flow lines in no relation whose own history
+  operating cash flow is tied by the change in cash and held where a change in cash the filer reports closes its
+  statement: of two reported, the one its own history closes is read, round 67), cash-flow lines in no relation whose own history
   swings by a decimal (debt issued and repaid, short-term borrowings: held only beside their statement's held total
   when within 10^0.25 of its step, round 36), and capex where the
   genuine ratio rises fast (ORCL moved 10^0.6 in a year). D-036 rule 11a holds 12 lines this way. Inventory or
@@ -1376,7 +1399,10 @@ are on 45 filers' company facts to 2026-12-29.
   (served/seeded: receivables 1/11, accrued liabilities 6/6, accumulated depreciation 3/5, depreciation and
   amortization 7/8, employee liabilities 7/7, goodwill 4/10, intangibles 5/6, current liabilities 2/12, lease
   right-of-use assets 10/10, other noncurrent assets 11/12 and liabilities 11/11, PP&E 2/7, retained earnings 2/12,
-  share-based compensation 10/11; current assets, cost of revenue, gross profit and operating income all held). The comparative the filing prints does not
+  share-based compensation 10/11; current assets, cost of revenue, gross profit and operating income all held at
+  those 12 filers; round 67 found cost of goods sold and operating income served at PG and BA, whose statements
+  close only through sums no coded identity names, and those sums are now learned from the filer's own filings,
+  D-036 round 67). The comparative the filing prints does not
   anchor such a line: on 25,274 genuine current-against-year-earlier pairs of those 14 lines at 123 filers, 371 move
   10^0.75 or more (share-based compensation 127 of 5,386, goodwill 36 of 1,647, retained earnings 40 of 1,858), so a
   bound tight enough to catch x10 holds genuine figures. Current assets x10 landing between 1 and 2 times total
@@ -1408,6 +1434,10 @@ are on 45 filers' company facts to 2026-12-29.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD tags its shares in millions).
 - A share count relabelled to the unit `pure`, its value kept (round 63): 17 genuine share-count facts of 123 filers
   are filed in `pure`, so the unit alone does not mark a slip; the value served is the filed count.
+- A filer's own income-statement sum that closes under 0.8 of its last 12 filings' periods, or a line of its sum
+  renamed in the newest filing (interest expense under any of its names excepted): no sum is learned for it, or none
+  applies to that filing, and its operating lines are anchored only by the coded identities, their own history and
+  the operating-income bound (round 67: 36 of 123 filers learn no operating sum, 66 no pre-tax sum; DIS, whose operating income is its segments' total, is one: its sign reversed is served).
 - A zero EPS whose filing's net income and income to common for the period are also removed, or set to 0 (rounds 65
   and 66; the zeroed income lines are themselves held): no income
   remains to judge it by, and the filing's other income lines are no anchor, as genuine zero EPS of 123 filers sit
@@ -1567,9 +1597,9 @@ are on 45 filers' company facts to 2026-12-29.
 - Filers outside the 45 calibrated: the checks are calibrated on 45 large 10-K and 10-Q filers (D-036). On 78
   others fetched on 2026-12-29 (40 reporting zero tax-benefit tables, 38 drawn at random; round 43), none raises an
   untyped error (two divisions by zero, at 10 of them, are fixed and an arithmetic error in the checks is now a typed
-  refusal); 63 are served fresh, the rest refused as stale (filers that stopped filing) or foreign (D-040), and 21
-  have genuine facts of their newest filing held (193 in all; Z Squared 76, Zura Bio 53, STRATEGY 16, its operating
-  income among them), and 294 share and per-share facts of older filings at 8 of them are held by 11r (19 filings
+  refusal); 63 are served fresh, the rest refused as stale (filers that stopped filing) or foreign (D-040), and 20
+  have genuine facts of their newest filing held (189 in all since round 67, 193 at 21 before; Z Squared 76, Zura
+  Bio 53, STRATEGY 16, its operating income among them), and 294 share and per-share facts of older filings at 8 of them are held by 11r (19 filings
   whose share counts moved 10^0.75 or more against their own comparatives). Held facts are withheld, never served
   wrong; calibrating small filers belongs with the universe the resolver serves (P2).
 - One line keyed by a power of ten across its whole history where 11u has no anchor: revenue at a filer whose

@@ -446,6 +446,17 @@ def require_param(request: DataRequest, name: str, provider: str) -> ParamValue:
     return request.params[name]
 
 
+def as_reported_float(value: Any) -> float | None:  # noqa: ANN401 - provider fields are untyped
+    """A series value as reported: ``None`` for the missing markers (null, empty, FRED's "."), else a number; a value
+    that is neither raises ValueError (TypeError for no string or number), a rejected row (round 67: "4.5O" or "4,1"
+    read as missing dated the series back a step with no warning)."""
+    if value is None or value in {"", "."}:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise TypeError(f"not a number: {value!r}")
+    return float(value)
+
+
 def as_float(value: Any) -> float | None:  # noqa: ANN401 - provider fields are untyped
     """Provider numbers often arrive as strings; empty or non-numeric becomes ``None``."""
     if value is None or value in {"", "."}:

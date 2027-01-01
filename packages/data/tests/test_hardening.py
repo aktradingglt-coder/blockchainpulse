@@ -8283,3 +8283,159 @@ async def test_sec_unit_rows_written_as_an_object_are_rejected() -> None:
 
     with pytest.raises(DataQualityError, match="schema"):
         await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)})
+
+
+# --- review round 67 (P1) ---
+
+_UNANCHORED = ("CostsAndExpenses", "OperatingExpenses", "GrossProfit", "NonoperatingIncomeExpense")
+
+
+@pytest.mark.parametrize("factor", [10.0, -1.0])
+async def test_operating_income_slipped_where_only_the_filers_own_sum_closes_is_held(factor: float) -> None:
+    """Synthetic (round 67): BA tags no costs and expenses, operating expenses or non-operating income total, so no
+    coded identity reached its operating income: x10 or sign-reversed in its newest 10-Q was served, though its pre-tax
+    income = operating income + other non-operating income - interest and debt expense in 26 of 26 periods. AMZN's
+    facts with those totals removed carry the same sum (pre-tax = operating income + interest income - interest
+    expense + other non-operating income); its newest 10-K's operating income so seeded is held."""
+
+    def edit(data: dict[str, Any]) -> None:
+        gaap = data["facts"]["us-gaap"]
+        for name in _UNANCHORED:
+            gaap.pop(name, None)
+        for f in gaap["OperatingIncomeLoss"]["units"]["USD"]:
+            if f["accn"] == NEWEST_10K:
+                f["val"] = f["val"] * factor
+
+    resp = await _replay(
+        SecEdgarAdapter,
+        _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+        {0: _json_edit(edit)},
+        now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+    )
+    assert not [
+        f
+        for f in resp.records
+        if isinstance(f, FundamentalFact) and f.concept == "OperatingIncomeLoss" and f.accession == NEWEST_10K
+    ]
+
+
+async def test_the_filers_own_sum_removed_totals_alone_hold_nothing() -> None:
+    """The same AMZN facts with those totals removed, no line seeded: nothing of the newest 10-K's income statement is
+    newly held by the learned sums."""
+
+    def edit(data: dict[str, Any]) -> None:
+        for name in _UNANCHORED:
+            data["facts"]["us-gaap"].pop(name, None)
+
+    request = _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS)
+    now = datetime(2026, 2, 20, 12, tzinfo=UTC)
+    resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)}, now=now)
+    statement = {"OperatingIncomeLoss", "InterestExpense", "InvestmentIncomeInterest", "OtherNonoperatingIncomeExpense"}
+    assert not [
+        f
+        for f in resp.quarantined
+        if isinstance(f, FundamentalFact) and f.concept in statement and f.accession == NEWEST_10K
+    ]
+
+
+def test_a_filers_own_operating_sum_is_learned_only_where_it_closes() -> None:
+    """Synthetic: operating income = revenue - cost of goods sold - SG&A in every period is learned (PG's statement);
+    with a fifth of the periods off by a line not in the set it is learned at 0.8, below that it is not."""
+    rows = [
+        {"Revenues": 100.0 + k, "CostOfGoodsAndServicesSold": 50.0, "SellingGeneralAndAdministrativeExpense": 20.0}
+        for k in range(10)
+    ]
+    for d in rows:
+        d["OperatingIncomeLoss"] = d["Revenues"] - 70.0
+    args = ("OperatingIncomeLoss", sec_scale._REVENUE_LINES, sec_scale._OPERATING_LINES, sec_scale._operating_adds)
+    assert sec_scale._best_sum(rows, *args) == (
+        "Revenues",
+        ("CostOfGoodsAndServicesSold", "SellingGeneralAndAdministrativeExpense"),
+    )
+    for d in rows[:2]:
+        d["OperatingIncomeLoss"] -= 13.0  # a charge on a line of its own
+    assert sec_scale._best_sum(rows, *args) is not None
+    rows[2]["OperatingIncomeLoss"] -= 13.0
+    assert sec_scale._best_sum(rows, *args) is None
+
+
+def test_a_seed_in_one_filing_does_not_move_the_learned_sum_to_a_base_it_lacks() -> None:
+    """Synthetic (round 67, COST): revenue from contracts closes operating income in all 12 periods, `Revenues` is
+    reported in 9 of them; operating income x10 in the last 2 broke those and the learner took `Revenues`, which the
+    seeded filing does not report, so the seed was served. The sum over the most periods that closes 0.8 is taken."""
+    contract = "RevenueFromContractWithCustomerExcludingAssessedTax"
+    rows = [
+        {contract: 100.0 + k, "CostOfGoodsAndServicesSold": 50.0, "SellingGeneralAndAdministrativeExpense": 20.0}
+        for k in range(12)
+    ]
+    for k, d in enumerate(rows):
+        d["OperatingIncomeLoss"] = d[contract] - 70.0
+        if k < 9:
+            d["Revenues"] = d[contract]
+    for d in rows[-2:]:
+        d["OperatingIncomeLoss"] *= 10.0
+    args = ("OperatingIncomeLoss", sec_scale._REVENUE_LINES, sec_scale._OPERATING_LINES, sec_scale._operating_adds)
+    assert sec_scale._best_sum(rows, *args) == (
+        contract,
+        ("CostOfGoodsAndServicesSold", "SellingGeneralAndAdministrativeExpense"),
+    )
+
+
+_CASH_CHANGE = (
+    "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect"
+)
+
+
+@pytest.mark.parametrize("factor", [10.0, -1.0])
+async def test_cash_flow_totals_closed_by_the_disposal_groups_cash_change_are_held(factor: float) -> None:
+    """Synthetic (round 67): UNH reports two changes in cash; the one including its disposal group's closes its
+    cash-flow statement (22 of 22 periods), the other none of its last six, and only the other was read: operating,
+    investing and financing totals x10 or sign-reversed were served. AMZN's facts given the same two (its change in
+    cash copied as the disposal group's, the original $10B off in its last three filings): the newest 10-K's operating
+    cash flow so seeded is held."""
+    disposal = _CASH_CHANGE + "DisposalGroupIncludingDiscontinuedOperations"
+
+    def edit(data: dict[str, Any]) -> None:
+        gaap = data["facts"]["us-gaap"]
+        rows = gaap[_CASH_CHANGE]["units"]["USD"]
+        gaap[disposal] = {"units": {"USD": [dict(f) for f in rows]}}
+        filed = {f["accn"]: f["filed"] for f in rows if f["filed"] <= "2026-02-06"}  # through the newest 10-K
+        recent = sorted(filed, key=filed.__getitem__)[-3:]
+        for f in rows:
+            if f["accn"] in recent:
+                f["val"] = f["val"] + 1e10  # $10B off: beyond the relation's 1% of operating cash flow
+        for f in gaap["NetCashProvidedByUsedInOperatingActivities"]["units"]["USD"]:
+            if f["accn"] == NEWEST_10K:
+                f["val"] = f["val"] * factor
+
+    resp = await _replay(
+        SecEdgarAdapter,
+        _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+        {0: _json_edit(edit)},
+        now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+    )
+    assert not [
+        f
+        for f in resp.records
+        if isinstance(f, FundamentalFact)
+        and f.concept == "NetCashProvidedByUsedInOperatingActivities"
+        and f.accession == NEWEST_10K
+    ]
+
+
+@pytest.mark.parametrize("bad", ["4.5O", "abc", "-", "4,1"])
+async def test_a_malformed_eia_or_fred_value_is_a_rejected_row_not_missing(bad: str) -> None:
+    """Synthetic (round 67): the newest value written "4.5O", "abc", "-" or "4,1" was read as missing, and the series
+    served fresh one step older with no warning, unlike the missing marker (null, FRED's ".") and unlike NaN. A value
+    that is present but no number is now a rejected row."""
+
+    def eia(data: dict[str, Any]) -> None:
+        data["response"]["data"][0]["value"] = bad
+
+    def fred(data: dict[str, Any]) -> None:
+        data["observations"][-1]["value"] = bad
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(EiaAdapter, _plan(EiaAdapter, RequestKind.MACRO_SERIES, series="WCESTUS1"), {0: _json_edit(eia)})
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(FredAdapter, _plan(FredAdapter, RequestKind.MACRO_SERIES), {1: _json_edit(fred)})
