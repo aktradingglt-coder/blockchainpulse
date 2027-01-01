@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–69 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–70 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -243,6 +243,8 @@ its outcome.
 | Synthetic (round 67): UNH reports two changes in cash; the one including its disposal group's closes its cash-flow statement (22 of 22 periods), the other none of its last six, and only the other was read: operating, investing and financing totals x10 or sign-reversed were served. AMZN's facts given the same two (its change in cash copied as the disposal group's, the original $10B off in its last three filings): the newest 10-K's operating cash flow so seeded is held. | `test_cash_flow_totals_closed_by_the_disposal_groups_cash_change_are_held` (`test_hardening.py`) |
 | Synthetic (round 68, F): the pre-tax sum closes 10 of 12 quarters (two charges on a line of their own), equity income x10 in the newest 10-Q breaks an eleventh, 9 of 12 is under 0.8, and the sum learned from all 12 filings is gone, so the seed was served. The newest filing is also judged by the sum its 11 other filings give (10 of 11). | `test_a_seed_in_the_filing_judged_does_not_unlearn_its_sum` (`test_hardening.py`) |
 | Synthetic (round 69): the newest 10-K's prior-year balance column overwritten with its current balances. The current column, equal to its comparatives, was held and the copies served as the prior year's (AAPL's FY2025 assets at 404,548M for 359,241M). The comparatives a copied column repeats are held with it. | `test_a_comparative_column_overwritten_with_the_current_one_is_held_with_it` (`test_hardening.py`) |
+| Synthetic (round 70): in the newest 10-K the year-back and two-years-back annual flow columns exchanged, the two-years-back column given the current year's figures, or the year-back column given the two-years-back's. Each was served at 43 of 43 filers (AAPL's FY2025 revenue 391,035M for 416,161M): the copy checks compared the current column only. A comparative column mostly equal to another column of the filing, or to what earlier filings gave for another period, is held (genuine 10-Ks of 45 filers: at most 0.144 of lines equal between two columns). | `test_a_comparative_flow_column_carrying_another_periods_figures_is_held` (`test_hardening.py`) |
+| Synthetic (round 70): a 10-Q whose year-end comparative balances are the previous 10-Q's quarter-end balances (served at 5 of 5 filers, MSFT's receivables 60,041M for 80,876M). Against what earlier filings gave, the column repeats the last quarter-end and not its own year-end: those cells are held; a genuine comparative is not. | `test_a_year_end_comparative_given_the_last_quarters_balances_is_held` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -443,6 +445,7 @@ its outcome.
 | Synthetic (round 66): a concept's unit rows written as an object ({}) were read as no rows and the response served fresh, while a units map that is not one is refused: every genuine concept's rows are a list. | `test_sec_unit_rows_written_as_an_object_are_rejected` (`test_hardening.py`) |
 | Synthetic (round 67): the newest value written "4.5O", "abc", "-" or "4,1" was read as missing, and the series served fresh one step older with no warning, unlike the missing marker (null, FRED's ".") and unlike NaN. A value that is present but no number is now a rejected row. | `test_a_malformed_eia_or_fred_value_is_a_rejected_row_not_missing` (`test_hardening.py`) |
 | Synthetic (round 69): Python's float() reads "1_000", Arabic-Indic digits and "nan" or "infinity"; as_float, which reads CFTC's and Kraken's numbers, now takes only a plain ASCII decimal and treats the rest as no number. | `test_a_provider_number_must_be_a_plain_decimal` (`test_hardening.py`) |
+| Synthetic (round 70): FRED's newest value written in Arabic-Indic digits was served, fresh, as 3.71; round 69's plain-decimal rule covered CFTC's and Kraken's tickers only. FRED, EIA, Twelve Data and Kraken candles now read numbers through `provider_number`, so such a value is a malformed value, as "4.5O" is (round 67). | `test_a_fred_value_in_another_spelling_is_a_rejected_row` (`test_hardening.py`) |
 
 ## Stated limits
 
@@ -461,7 +464,7 @@ These tests assert a warning, not a hold.
 | A genuine -33% day matches the 3:2 ratio; with no corporate-actions feed it is flagged, not blocking. | `test_split_like_jump_only_warns_without_a_corporate_actions_source` (`test_quality.py`) |
 
 ### SEC EDGAR
-- Filers outside the 45 calibrated: genuine facts of a newest filing may be held (189 at 20 of 78 others); older filings' share figures at small filers whose share counts jumped (294 at 8, D-036 11r).
+- Filers outside the 45 calibrated: genuine facts of a newest filing may be held (248 at 21 of 78 others, 59 of them Trio-Tech's misdated year-end column); older filings' share figures at small filers whose share counts jumped (294 at 8, D-036 11r).
 - A single line slipped by a power of ten with no relation and no stable ratio to anchor it: dividends per share,
   income tax, equity, capex where the genuine ratio rises fast, inventory or long-term debt where the filer's
   genuine ratio moved or no total liabilities is tagged, the balance sheet's shares outstanding, and, with the
@@ -474,7 +477,8 @@ These tests assert a warning, not a hold.
 - Non-decimal factors on some lines or on a current column alone (×2, ×1.25, assets ×1.5 against liabilities and equity), and two lines of one filing
   exchanging values: flagged where an identity breaks, not held; a swap inside one sum breaks nothing.
 - A copy or carry-forward of fewer than 10 lines of a part, or of under half of them (60% against the previous
-  filing): served (MSFT's 2 carried quarter lines).
+  filing): served (MSFT's 2 carried quarter lines); the same for a comparative column against another column of its
+  filing or what earlier filings gave for another period (round 70).
 - A filing date moved earlier but still 7 days or more after its period end, or later but within the filing window
   (200 days for a 10-Q, 150 for a 10-K), and a filing's dates moved back a month (the same lag; held only where its quarter ends under 60 days after the
   filing before).
@@ -504,7 +508,7 @@ These tests assert a warning, not a hold.
 - A Form 3, 4 or schedule relabelled as its amendment with its core type rewritten to match (a row without XBRL carries its form in its core type, round 59), however it is described.
 - A lone figure under a never-used sibling tag moved under 3.16 times, or with no earlier period of its sign within 400 days (BA's cash flow after a negative year); long-term debt tags are not judged as siblings.
 - A newest line keyed x10 under its own tag with its comparatives removed, when no other check sees it (9 of 160 seeds: PG, SBUX, COST, DIS revenue; UNH, HAS, AT&T, CSCO, MMM cash flow).
-- A filing's current and comparative columns exchanged for a few lines only (under 10 of a kind, or under three-quarters).
+- A filing's current and comparative columns exchanged for a few lines only (under 10 of a kind, or under three-quarters); two comparative columns exchanged in under 10 currency lines or under half of them (round 70).
 - A filing dated forward with a transition report filed between it and the last 10-K.
 - A filing re-dated about a year on with fewer than 20 current cells that have a year-earlier value, or with under half of them equal to last year's.
 - A whole history rescaled with its per-share figures, leaving total assets under 50 trillion and revenue under 10 trillion dollars.

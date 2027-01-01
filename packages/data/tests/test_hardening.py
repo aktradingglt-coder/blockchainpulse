@@ -24,7 +24,15 @@ import pytest
 from rd_core.clock import FixedClock
 from rd_core.settings import Settings
 from rd_data.adapters import cftc, kraken_futures, sec_edgar, sec_scale, treasury
-from rd_data.adapters.base import AdapterContext, BaseAdapter, DataRequest, DataResponse, RequestKind, as_float
+from rd_data.adapters.base import (
+    AdapterContext,
+    BaseAdapter,
+    DataRequest,
+    DataResponse,
+    RequestKind,
+    as_float,
+    provider_number,
+)
 from rd_data.adapters.cftc import FIELDS, CftcAdapter, check_changes
 from rd_data.adapters.eia import EiaAdapter
 from rd_data.adapters.fred import FredAdapter
@@ -8652,3 +8660,88 @@ def test_a_provider_number_must_be_a_plain_decimal(text: str) -> None:
     assert as_float(text) is None
     assert as_float(" 12.50 ") == 12.5
     assert as_float("-3e2") == -300.0
+
+
+# --- review round 70 (P1) ---
+
+
+def _annual_columns(data: dict[str, Any], accession: str) -> dict[str, dict[str, dict[str, Any]]]:
+    """A filing's year-long USD flows by period end and concept (the raw company-facts rows, to edit in place)."""
+    out: dict[str, dict[str, dict[str, Any]]] = {}
+    for concept, body in data["facts"]["us-gaap"].items():
+        for f in body["units"].get("USD", []):
+            if f["accn"] == accession and "start" in f:
+                days = (date.fromisoformat(f["end"]) - date.fromisoformat(f["start"])).days
+                if 350 <= days <= 380:
+                    out.setdefault(f["end"], {})[concept] = f
+    return out
+
+
+@pytest.mark.parametrize("seed", ["exchanged", "two_back_from_current", "year_back_from_two_back"])
+async def test_a_comparative_flow_column_carrying_another_periods_figures_is_held(seed: str) -> None:
+    """Synthetic (round 70): in the newest 10-K the year-back and two-years-back annual flow columns exchanged, the
+    two-years-back column given the current year's figures, or the year-back column given the two-years-back's. Each
+    was served at 43 of 43 filers (AAPL's FY2025 revenue 391,035M for 416,161M): the copy checks compared the current
+    column only. A comparative column mostly equal to another column of the filing, or to what earlier filings gave
+    for another period, is held (genuine 10-Ks of 45 filers: at most 0.144 of lines equal between two columns)."""
+    changed: set[tuple[str, str]] = set()
+
+    def edit(data: dict[str, Any]) -> None:
+        columns = _annual_columns(data, NEWEST_10K)
+        current, back, two_back = sorted(columns, reverse=True)[:3]
+        source = {"exchanged": two_back, "two_back_from_current": current, "year_back_from_two_back": two_back}[seed]
+        target = back if seed != "two_back_from_current" else two_back
+        pairs = [(target, source)] + ([(two_back, back)] if seed == "exchanged" else [])
+        original = {end: {c: f["val"] for c, f in columns[end].items()} for end in columns}
+        for into, of in pairs:
+            for concept, f in columns[into].items():
+                v = original[of].get(concept)
+                if v is not None and v != f["val"]:
+                    f["val"] = v
+                    changed.add((concept, into))
+
+    resp = await _replay(
+        SecEdgarAdapter,
+        _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+        {0: _json_edit(edit)},
+        now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+    )
+    assert len(changed) >= 20
+    served = {
+        (f.concept, f.period_end.isoformat())
+        for f in resp.records
+        if isinstance(f, FundamentalFact) and f.accession == NEWEST_10K and f.period_start is not None
+    }
+    assert not served & changed
+
+
+def test_a_year_end_comparative_given_the_last_quarters_balances_is_held() -> None:
+    """Synthetic (round 70): a 10-Q whose year-end comparative balances are the previous 10-Q's quarter-end balances
+    (served at 5 of 5 filers, MSFT's receivables 60,041M for 80,876M). Against what earlier filings gave, the column
+    repeats the last quarter-end and not its own year-end: those cells are held; a genuine comparative is not."""
+    year_end, q2_end = date(2025, 12, 31), _Q2[1]
+    annual = _synthetic_filing("k", date(2026, 2, 10), _balances(year_end, 500e6, 41e6), form="10-K")
+    q2 = _synthetic_filing("q2", date(2026, 8, 1), [*_balances(q2_end, 530e6, 43e6), *_balances(year_end, 500e6, 41e6)])
+    carried = _balances(year_end, 530e6, 43e6)  # the year-end column holding the last quarter-end's balances
+    q3 = _synthetic_filing("q3", date(2026, 11, 1), [*_balances(_Q3[1], 560e6, 45e6), *carried])
+    records = [*annual, *q2, *q3]
+    held = sec_scale._period_copies(records)
+    assert {(records[i].accession, records[i].period_end) for i in held} == {("q3", year_end)}
+    genuine = _synthetic_filing(
+        "q3", date(2026, 11, 1), [*_balances(_Q3[1], 560e6, 45e6), *_balances(year_end, 500e6, 41e6)]
+    )
+    assert not sec_scale._period_copies([*annual, *q2, *genuine])
+
+
+@pytest.mark.parametrize("text", ["\u0663.71", "3_71", "nan", "Infinity"])
+async def test_a_fred_value_in_another_spelling_is_a_rejected_row(text: str) -> None:
+    """Synthetic (round 70): FRED's newest value written in Arabic-Indic digits was served, fresh, as 3.71; round 69's
+    plain-decimal rule covered CFTC's and Kraken's tickers only. FRED, EIA, Twelve Data and Kraken candles now read
+    numbers through `provider_number`, so such a value is a malformed value, as "4.5O" is (round 67)."""
+
+    def fred(data: dict[str, Any]) -> None:
+        data["observations"][-1]["value"] = text
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(FredAdapter, _plan(FredAdapter, RequestKind.MACRO_SERIES), {1: _json_edit(fred)})
+    assert provider_number(" 3.71 ") == 3.71

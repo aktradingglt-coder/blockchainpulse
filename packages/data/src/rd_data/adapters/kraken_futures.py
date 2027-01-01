@@ -29,6 +29,7 @@ from rd_data.adapters.base import (
     RawPayload,
     RequestKind,
     as_float,
+    provider_number,
     require_param,
 )
 from rd_data.errors import InvalidArgs, NotFound, ProviderDown, RateLimited
@@ -338,10 +339,10 @@ class KrakenFuturesAdapter(BaseAdapter):
                         symbol=symbol,
                         interval=tf,
                         ts=ts,
-                        open=float(row[1]),
-                        high=float(row[2]),
-                        low=float(row[3]),
-                        close=float(row[4]),
+                        open=provider_number(row[1]),
+                        high=provider_number(row[2]),
+                        low=provider_number(row[3]),
+                        close=provider_number(row[4]),
                         volume=as_float(row[5]),
                     )
                 )

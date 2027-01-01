@@ -1343,6 +1343,23 @@ company's very first filing has nothing in the response to be compared with, bey
   60 of 60 weeks served at 6 of 6, Treasury 2,814 points, EIA 60 and 60, Kraken 60 bars, SEC 10 held as before), and
   the 45-filer baseline holds no genuine fact. `as_float`, which reads CFTC's and Kraken's numbers, now takes only a
   plain ASCII decimal: "1_000", other scripts' digits and "nan" or "infinity" read as no number.
+- *A comparative column carrying another period's figures (P1 review round 70).* The copy checks judged a filing's
+  current column only, so its comparatives could carry any other period's figures: the newest 10-K's year-back and
+  two-years-back annual flow columns exchanged were served at 43 of 43 filers (AAPL's FY2025 revenue 391,035M for
+  416,161M, net income 93,736M for 112,010M), as were the two-years-back column given the current year's figures
+  and the year-back column given the two-years-back's; a 10-Q's year-end balances given the last 10-Q's, or the
+  year-end before, at 5 of 5 (MSFT's receivables 60,041M for 80,876M), and a 10-Q's prior-year quarter given the last
+  10-Q's at 3 of 3. Columns are now compared by kind (balances, or flows of one length) as `_period_copies`: two
+  columns of one filing with half or more of 10 or more shared currency lines equal have every equal cell held;
+  a comparative column with half or more of its lines equal to what earlier filings (filed before its day) gave for
+  one other period, and more of them than equal what they gave for its own, is held whole. Against earlier filings
+  figures match within 0.2%, as a filer can round afresh (LLY's FY2025 10-K gives its comparatives to the million,
+  646M where the 10-K before gave 645.6M). On the 45 filers it holds nothing in any filing (genuine 10-Ks repeat at
+  most 0.144 of their lines between two columns, as the round-70 review measured). On the 78 others it holds 220 facts at 5 filers, each a column the
+  filer dated as another period: Trio-Tech's newest 10-Q tags its June 2026 year-end balances as 2025-12-31 (assets
+  60,687,000 where its previous 10-Q gave 45,729,000), the only newest-filing case (59 facts), and older filings of 4
+  filers print one quarter's flows under two quarter ends. FRED, EIA, Twelve Data and Kraken candles now read numbers
+  through `provider_number`, the plain-decimal rule of round 69.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1449,7 +1466,10 @@ are on 45 filers' company facts to 2026-12-29.
   them equal to their comparative (60% to the previous filing's figures, 50% for a quarter's flows against the last
   10-Q, QUARTER_CARRIED_SHARE). Genuine parts repeat up to 0.25 of their
   lines against the comparative and 0.413 against the previous filing (D-036 11c); MSFT's newest 10-Q carries 2
-  quarter lines its 10-K also reports, so 2 carried lines are served.
+  quarter lines its 10-K also reports, so 2 carried lines are served. A comparative column is judged the same way
+  (round 70): under 10 currency lines, or under half of them equal to another column of its filing or to what
+  earlier filings gave for another period, it is served; genuine 10-Ks of 45 filers repeat at most 0.144 of their
+  lines between two columns.
 - A filing date moved earlier but still 7 days or more after its period end, or later but within the filing window
   (200 days for a 10-Q, 150 for a 10-K; genuine lags reach 133 and 66 days), and a filing's dates moved back a
   month, which leaves a quarter about 60 days after the filing before it (held under 60, D-036 11g) and amounts to
@@ -1542,7 +1562,9 @@ are on 45 filers' company facts to 2026-12-29.
 - A filing dated forward with a transition report (10-KT or 10-QT) filed between it and the last 10-K: a change of
   fiscal year genuinely leaves the old year end behind (D-036 11p).
 - Columns exchanged for a few lines only (fewer than 10 of a kind, or under three-quarters of them): one line's current
-  and comparative exchanged is a line slipped within its bounds (D-036 11p measures whole columns). A filing moved
+  and comparative exchanged is a line slipped within its bounds (D-036 11p measures a current and a comparative
+  column exchanged whole; comparative columns exchanged with each other are judged by what earlier filings gave for
+  each period, D-036 round 70, and with under 10 lines of a kind, or under half of them, are served). A filing moved
   forward more than 450 days past the previous 10-K's year end is not judged by the year-end touch of 11p (a move of
   about a year, which touches a year end again, is judged by the year-back share of 11p); for a newest filing,
   whose lag is kept, the filing date then lies after retrieval, and facts filed more than 8 days after today are
@@ -1651,8 +1673,9 @@ are on 45 filers' company facts to 2026-12-29.
 - Filers outside the 45 calibrated: the checks are calibrated on 45 large 10-K and 10-Q filers (D-036). On 78
   others fetched on 2026-12-29 (40 reporting zero tax-benefit tables, 38 drawn at random; round 43), none raises an
   untyped error (two divisions by zero, at 10 of them, are fixed and an arithmetic error in the checks is now a typed
-  refusal); 63 are served fresh, the rest refused as stale (filers that stopped filing) or foreign (D-040), and 20
-  have genuine facts of their newest filing held (189 in all since round 67, 193 at 21 before; Z Squared 76, Zura
+  refusal); 63 are served fresh, the rest refused as stale (filers that stopped filing) or foreign (D-040), and 21
+  have genuine facts of their newest filing held (248 at 21 since round 70, where Trio-Tech's newest 10-Q dates its
+  year-end balances 2025-12-31, 59 facts; 189 at 20 since round 67, 193 at 21 before; Z Squared 76, Zura
   Bio 53, STRATEGY 16, its operating income among them), and 294 share and per-share facts of older filings at 8 of them are held by 11r (19 filings
   whose share counts moved 10^0.75 or more against their own comparatives). Held facts are withheld, never served
   wrong; calibrating small filers belongs with the universe the resolver serves (P2).

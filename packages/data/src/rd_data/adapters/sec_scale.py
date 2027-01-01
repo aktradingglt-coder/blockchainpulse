@@ -993,7 +993,7 @@ def _scale_errors(
     held |= _operating_above_revenue(records)
     held |= _turnover_slips(records)
     held |= _thousand_slips(records)
-    held |= _copied_columns(records)
+    held |= _copied_columns(records) | _period_copies(records)
     held |= _split_filings(records)
     held |= _unit_slips(records) | unit_class_slips(records)
     held |= _disguised_cells(records) | sibling_slips(records)
@@ -1239,6 +1239,17 @@ CARRIED_SHARE = 0.6
 #: the 10-K with no quarter flows, carried MSFT's April quarter whole, and NKE's and CSCO's in part). Largest genuine
 #: share on the 45 filers: 0.333, 0.276 after a 10-K.
 QUARTER_CARRIED_SHARE = 0.5
+#: Two columns of one kind (balances, or flows of one length) are copies of one another when at least this share of
+#: their shared currency lines, over at least COPIED_MIN_LINES, are equal: within a filing (round 70: a 10-K's
+#: two-years-back column given the current year's figures, or the year-back one given the two-years-back, served at
+#: 43 of 43 filers), or a comparative column against what earlier filings gave for another period, when it agrees
+#: less with what they gave for its own (the year-back and two-years-back columns exchanged; a 10-Q's year-end
+#: balances given the last 10-Q's). Periods under SAME_PERIOD_DAYS apart are one period.
+PERIOD_COPY_SHARE = 0.5
+SAME_PERIOD_DAYS = 20
+#: Against earlier filings a figure matches within this share: a filer can round afresh (LLY's FY2025 10-K gives its
+#: comparatives to the million, 646M where the 10-K before gave 645.6M).
+PERIOD_COPY_ROUNDING = 0.002
 #: An original 10-Q or 10-K whose current column ends less than MIN_PERIOD_GAP_DAYS after the previous original
 #: filing's (or before it) had its periods dated back (round 37: a newest filing's dates moved back a quarter, serving
 #: the next quarter's figures as the last one's, at 43 of 43 filers; DIS's 53-week year moved back three months still
@@ -2818,6 +2829,105 @@ def _copied_columns(records: list[FundamentalFact]) -> set[int]:
             if len(prior) >= COPIED_MIN_LINES and sum(records[i].value == v for i, v in prior) >= share * len(prior):
                 out |= _with_repeated(records, part, pos, functools.partial(carried_fact, before=source))
     return out
+
+
+_Column = dict[tuple[str, str], list[int]]
+
+
+def _period_copies(records: list[FundamentalFact]) -> set[int]:
+    """Columns carrying another period's figures (PERIOD_COPY_SHARE): a filing's two columns of one kind mostly
+    equal, whose equal cells are all held (either may be the copy), and a comparative column mostly equal to what
+    earlier filings gave for another period and less to what they gave for its own, which is held whole. A filing's
+    current column is left to _copied_columns."""
+    columns: dict[tuple[str, int | None, date], _Column] = {}
+    for i, f in enumerate(records):
+        column = columns.setdefault((f.accession, _duration(f), f.period_end), {})
+        column.setdefault((f.concept, f.unit), []).append(i)
+    by_filing: dict[str, list[tuple[int | None, date]]] = defaultdict(list)
+    for acc, kind, end in columns:
+        by_filing[acc].append((kind, end))
+    return _paired_columns(records, columns, by_filing) | _other_periods(records, columns, by_filing)
+
+
+def _money(records: list[FundamentalFact], column: _Column) -> dict[tuple[str, str], float]:
+    """A column's nonzero currency lines (zeros repeat between genuine periods and judge nothing)."""
+    return {
+        k: records[ix[0]].value
+        for k, ix in column.items()
+        if _CURRENCY.match(k[1]) and len(ix) == 1 and records[ix[0]].value
+    }
+
+
+def _paired_columns(
+    records: list[FundamentalFact],
+    columns: dict[tuple[str, int | None, date], _Column],
+    by_filing: dict[str, list[tuple[int | None, date]]],
+) -> set[int]:
+    """Two columns of one filing and kind whose currency lines are mostly equal: every equal cell of both."""
+    out: set[int] = set()
+    for acc, keys in by_filing.items():
+        for (kind, a), (other, b) in itertools.combinations(keys, 2):
+            if kind != other or abs((a - b).days) < SAME_PERIOD_DAYS:
+                continue
+            left, right = columns[(acc, kind, a)], columns[(acc, kind, b)]
+            ma, mb = _money(records, left), _money(records, right)
+            shared = ma.keys() & mb.keys()
+            same = sum(ma[k] == mb[k] for k in shared)
+            if len(shared) < COPIED_MIN_LINES or same < PERIOD_COPY_SHARE * len(shared):
+                continue
+            for k in left.keys() & right.keys():
+                if len(left[k]) == len(right[k]) == 1 and records[left[k][0]].value == records[right[k][0]].value:
+                    out |= {left[k][0], right[k][0]}
+    return out
+
+
+def _other_periods(
+    records: list[FundamentalFact],
+    columns: dict[tuple[str, int | None, date], _Column],
+    by_filing: dict[str, list[tuple[int | None, date]]],
+) -> set[int]:
+    """A comparative column whose currency lines mostly equal, within PERIOD_COPY_ROUNDING, what earlier filings
+    (filed before its day) gave for one other period, and fewer of them what they gave for its own: the whole
+    column."""
+    main = {acc: records[idx[0]].period_end for acc, idx in current_columns(records).items()}
+    filed = {f.accession: f.filed for f in records}
+    seen: defaultdict[tuple[str, str, int | None], list[tuple[float, date]]] = defaultdict(list)
+    out: set[int] = set()
+    order = sorted(by_filing, key=lambda acc: (filed[acc], acc))
+    for _, group in itertools.groupby(order, key=lambda acc: filed[acc]):
+        accessions = list(group)
+        for acc in accessions:
+            for kind, end in by_filing[acc]:
+                column = columns[(acc, kind, end)]
+                if end != main.get(acc) and _carried_from(records, column, kind, end, seen):
+                    out |= {i for ix in column.values() for i in ix}
+        for acc in accessions:  # filings of one day are not each other's history
+            for kind, end in by_filing[acc]:
+                for (concept, unit), ix in columns[(acc, kind, end)].items():
+                    seen[(concept, unit, kind)].extend((records[i].value, end) for i in ix if records[i].value)
+    return out
+
+
+def _carried_from(
+    records: list[FundamentalFact],
+    column: _Column,
+    kind: int | None,
+    end: date,
+    seen: defaultdict[tuple[str, str, int | None], list[tuple[float, date]]],
+) -> bool:
+    judged = {k: v for k, v in _money(records, column).items() if (k[0], k[1], kind) in seen}
+    if len(judged) < COPIED_MIN_LINES:
+        return False
+    own = 0
+    others: Counter[date] = Counter()
+    for (concept, unit), v in judged.items():
+        ends = {e for w, e in seen[(concept, unit, kind)] if abs(w - v) <= PERIOD_COPY_ROUNDING * max(abs(w), abs(v))}
+        own += any(abs((e - end).days) < SAME_PERIOD_DAYS for e in ends)
+        others.update({e for e in ends if abs((e - end).days) >= SAME_PERIOD_DAYS})
+    if not others:
+        return False
+    count = others.most_common(1)[0][1]
+    return count >= PERIOD_COPY_SHARE * len(judged) and count > own
 
 
 def _with_repeated(

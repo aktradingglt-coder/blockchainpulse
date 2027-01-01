@@ -454,9 +454,22 @@ def as_reported_float(value: Any) -> float | None:  # noqa: ANN401 - provider fi
     read as missing dated the series back a step with no warning)."""
     if value is None or value in {"", "."}:
         return None
+    return provider_number(value)
+
+
+def provider_number(value: Any) -> float:  # noqa: ANN401 - provider fields are untyped
+    """A number a provider sent, as a float: a JSON number, or a string that is a plain ASCII decimal. Python's
+    float() also reads "1_000", other scripts' digits and "nan" or "infinity", which no provider writes for a number
+    (round 70: FRED's newest value written in Arabic-Indic digits was served). ValueError for any other string or a
+    non-finite number, TypeError for anything that is no string or number."""
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise TypeError(f"not a number: {value!r}")
-    return float(value)
+    if isinstance(value, str) and not _ASCII_DECIMAL.fullmatch(value.strip()):
+        raise ValueError(f"not a plain decimal: {value!r}")
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"not a finite number: {value!r}")
+    return number
 
 
 _ASCII_DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", re.ASCII)

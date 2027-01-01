@@ -20,6 +20,7 @@ from rd_data.adapters.base import (
     ParseResult,
     RawPayload,
     RequestKind,
+    provider_number,
     require_param,
 )
 from rd_data.errors import DataQualityError, InvalidArgs, LicenceBlocked, NotFound, ProviderDown, RateLimited
@@ -138,11 +139,11 @@ class TwelveDataAdapter(BaseAdapter):
                         symbol=symbol,
                         interval=interval,
                         ts=ts,
-                        open=float(row["open"]),
-                        high=float(row["high"]),
-                        low=float(row["low"]),
-                        close=float(row["close"]),
-                        volume=float(row["volume"]) if row.get("volume") not in (None, "") else None,
+                        open=provider_number(row["open"]),
+                        high=provider_number(row["high"]),
+                        low=provider_number(row["low"]),
+                        close=provider_number(row["close"]),
+                        volume=provider_number(row["volume"]) if row.get("volume") not in (None, "") else None,
                     )
                 )
             except (KeyError, TypeError, ValueError):
