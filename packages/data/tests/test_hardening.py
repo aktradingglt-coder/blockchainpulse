@@ -592,7 +592,10 @@ def test_ordinary_params_are_not_redacted(name: str) -> None:
 async def test_echoed_key_is_scrubbed_from_recorded_body_and_cache(ctx_factory: Any) -> None:
     key = "eia-" + "s3cr3tvalue" * 2
     echo = {
-        "response": {"frequency": "weekly", "data": [{"period": "2026-10-16", "series": "WCESTUS1", "value": 4e5}]},
+        "response": {
+            "frequency": "weekly",
+            "data": [{"period": "2026-10-16", "series": "WCESTUS1", "value": 4e5, "units": "MBBL"}],
+        },
         "request": {"params": {"api_key": key}},
     }
     recording = RecordingTransport(httpx.MockTransport(lambda _r: httpx.Response(200, json=echo)))
@@ -725,7 +728,7 @@ async def test_eia_future_period_and_mixed_units_are_refused() -> None:
         row = data["response"]["data"][0]
         row.update(units="MMBBL", value=row["value"] / 1000)
 
-    with pytest.raises(DataQualityError, match="mixed units"):
+    with pytest.raises(DataQualityError, match="schema"):  # not the series' own unit: a rejected row
         await _replay(EiaAdapter, request, {0: _json_edit(other_unit)})
 
 
@@ -2095,6 +2098,7 @@ async def test_eia_weekly_change_hold_is_in_the_report(ctx_factory: Any) -> None
 # ------------------------------------------------------------------------------------- review round 8 (P1)
 
 NEWEST_10K = "0001018724-26-000004"
+NEWEST_10Q = "0001018724-26-000026"  # filed 2026-07-31
 
 
 @pytest.mark.parametrize("factor", [0.001, 1000.0])
@@ -8926,3 +8930,156 @@ def test_a_line_relabelled_across_its_history_is_held_in_a_filing_of_that_line_a
     held = unit_class_slips(records)
     assert {i for i, f in enumerate(records) if f.concept == "NetIncomeLoss"} <= held
     assert not unit_class_slips([*k, *amendment])
+
+
+@pytest.mark.parametrize("row", [1, 11])
+async def test_a_treasury_row_a_field_long_or_short_anywhere_is_refused(row: int) -> None:
+    """Synthetic: an empty cell inserted after the date of the 2026 file's 11th row (16 fields) served its tenors on
+    their neighbours (2Y 4.46 for 4.74, 20Y 5.09 for 5.47), fresh with no warning: only the last row was checked for
+    its field count. Every one of the file's 201 rows has the header's 15 fields: a row one field long or short
+    anywhere is a rejected row, and the response is refused."""
+
+    def longer(rows: list[list[str]]) -> None:
+        rows[row].insert(1, "")
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(TreasuryAdapter, _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE), {0: _csv_edit(longer)})
+
+    def shorter(rows: list[list[str]]) -> None:
+        del rows[row][5]
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(TreasuryAdapter, _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE), {0: _csv_edit(shorter)})
+
+
+@pytest.mark.parametrize(("row", "at"), [(11, 1), (11, 9), (1, 1)])
+async def test_a_treasury_row_with_its_cells_moved_along_is_held(row: int, at: int) -> None:
+    """Synthetic: an empty cell inserted in a row and its last field dropped keeps the field count, and 11 to 13 of
+    the day's tenors were served on their neighbours' values, up to 0.39 off, fresh. A tenor starts or stops for good,
+    so its blanks run from a file's end: a blank between two days that carry the tenor (or, on the newest day, one the
+    day before carries) is a cell left out, and the whole day is held. None of the 201 days of the 2026 file has a
+    blank tenor."""
+
+    def moved(rows: list[list[str]]) -> None:
+        rows[row] = [*rows[row][:at], "", *rows[row][at:-1]]
+
+    date = None
+
+    def remember(rows: list[list[str]]) -> None:
+        nonlocal date
+        date = datetime.strptime(rows[row][0], "%m/%d/%Y").replace(tzinfo=UTC)
+        moved(rows)
+
+    resp = await _replay(TreasuryAdapter, _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE), {0: _csv_edit(remember)})
+    assert date is not None
+    assert not [p for p in resp.records if isinstance(p, TreasuryYieldPoint) and p.ts == date]
+    assert resp.quality is not None
+    assert any(c.name == "gapped_rows" and not c.passed for c in resp.quality.checks)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("units", "MMBBL"),
+        ("units", "BBL"),
+        ("units", None),
+        ("series-description", "U.S. Ending Stocks (Million Barrels)"),
+    ],
+)
+async def test_an_eia_row_in_another_unit_than_its_series_is_rejected(field: str, value: str | None) -> None:
+    """Synthetic (schema-derived cassette): every row's unit changed to MMBBL or BBL, or removed, was served fresh as
+    "400000.0 MMBBL" or with no unit beside a description still reading "(Thousand Barrels)". A catalogued series
+    carries one unit code, and a row's code must be its series' own and name the unit its description ends with: a row
+    that does not is rejected, and the response refused."""
+
+    def relabel(data: dict[str, Any]) -> None:
+        for row in data["response"]["data"]:
+            if value is None:
+                row.pop(field, None)
+            else:
+                row[field] = value
+
+    with pytest.raises(DataQualityError, match="schema"):
+        await _replay(
+            EiaAdapter, _plan(EiaAdapter, RequestKind.MACRO_SERIES, series="WCESTUS1"), {0: _json_edit(relabel)}
+        )
+
+
+@pytest.mark.parametrize(("report_type", "category"), [("legacy", "noncomm")])
+async def test_a_cot_week_swapped_in_its_all_years_columns_alone_is_held(report_type: str, category: str) -> None:
+    """Synthetic: the newest week's long and short exchanged with their shares and printed changes (the exchanged week
+    still closes every all-years relation) was served fresh at 6 of 6 cassettes. Legacy and disaggregated reports
+    restate each position in its old and other crop years (2,040 of 2,040 position pairs on the 360 recorded rows add
+    up exactly): a week whose all-years figures no longer equal its crop years' added is held, and the response is
+    dated by the week before (the disaggregated cassettes, whose field names are irregular, were measured the same
+    way)."""
+    request = _plan(CftcAdapter, RequestKind.COT, report_type=report_type, futures_only=None)
+
+    def swapped(body: str) -> str:
+        rows = json.loads(body)
+        row = rows[0]  # newest first
+        assert any(k.startswith(category) for k in row)
+        for long in [k for k in row if k.endswith("_long_all")]:
+            short = long.replace("_long_all", "_short_all")
+            if short in row:  # every category, with its share and printed change: coherent in all-years terms
+                row[long], row[short] = row[short], row[long]
+        return json.dumps(rows)
+
+    clean = await _replay(CftcAdapter, request)
+    resp = await _replay(CftcAdapter, request, {0: swapped})
+    assert resp.as_of is not None
+    assert clean.as_of is not None
+    assert resp.as_of < clean.as_of
+    assert resp.quality is not None
+    assert any(c.name == "crop_years" and not c.passed for c in resp.quality.checks)
+
+
+async def test_a_newest_current_column_relabelled_into_another_currency_is_held() -> None:
+    """Synthetic: every USD fact of MSFT's newest 10-Q at its current period relabelled EUR, values kept, its
+    comparatives left in USD, was served fresh (revenue 92,279M EUR, EPS 4.92 EUR a share) and the 23 USD comparatives
+    held: the column's most common unit was taken as the filing's currency. A filing changing its reporting currency
+    restates its comparatives in the new one; of 6,534 filings of 123 filers none has a current column in another
+    currency than most of its comparatives. AMZN's newest 10-Q so relabelled serves none of its euro facts."""
+
+    def relabel(data: dict[str, Any]) -> None:
+        usd = [f for body in data["facts"]["us-gaap"].values() for f in body["units"].get("USD", [])]
+        end = max(f["end"] for f in usd if f.get("accn") == NEWEST_10Q)  # its current period end
+        count = 0
+        for body in data["facts"]["us-gaap"].values():
+            units = body["units"]
+            for unit in [u for u in units if u in ("USD", "USD/shares")]:
+                moved = [f for f in units[unit] if f.get("accn") == NEWEST_10Q and f["end"] == end]
+                if moved:
+                    count += len(moved)
+                    units[unit] = [f for f in units[unit] if f not in moved]
+                    units.setdefault(unit.replace("USD", "EUR"), []).extend(moved)
+        assert count > 100
+
+    try:
+        resp = await _replay(
+            SecEdgarAdapter,
+            _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+            {0: _json_edit(relabel)},
+            now=datetime(2026, 8, 12, 12, tzinfo=UTC),
+        )
+    except DataQualityError:
+        return  # refused outright: nothing served
+    assert not [f for f in resp.records if isinstance(f, FundamentalFact) and f.unit.startswith("EUR")]
+
+
+def test_a_quarters_income_that_its_year_to_date_adds_up_to_is_confirmed() -> None:
+    """Synthetic: JNJ's genuine Q3 2026 net income of 210M (a charge quarter, far below its history) was held with its
+    statement when both EPS were seeded x10, and the 0.90 EPS served for 0.09. A quarter's income that equals its
+    filing's nine months less the earlier half year, within rounding, adds up with two figures reported apart: it is
+    not blamed for an EPS ratio off its level. The same quarter keyed a decimal off does not add up."""
+    from rd_data.adapters.sec_scale import _period_confirmed  # noqa: PLC0415 - local to this test
+
+    half = _synthetic_filing(
+        "q2", date(2026, 7, 25), [("NetIncomeLoss", date(2026, 1, 1), date(2026, 6, 30), 10_769e6)]
+    )
+    rows = [("NetIncomeLoss", date(2026, 1, 1), date(2026, 9, 30), 10_979e6)]
+    genuine = _synthetic_filing("q3", date(2026, 10, 24), [*rows, ("NetIncomeLoss", *_Q3, 210e6)])
+    slipped = _synthetic_filing("q3", date(2026, 10, 24), [*rows, ("NetIncomeLoss", *_Q3, 21e6)])
+    quarter = len(half) + 1  # the quarter's row, after the nine months
+    assert quarter in _period_confirmed([*half, *genuine])
+    assert quarter not in _period_confirmed([*half, *slipped])

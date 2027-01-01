@@ -270,10 +270,13 @@ async def test_treasury_curve(ctx_factory: Any) -> None:
     )
     resp = await TreasuryAdapter(ctx).fetch(DataRequest(kind=RequestKind.TREASURY_CURVE, params={"year": 2026}))
     assert [r.url.path.rsplit("/", 2)[-2] for r in rec.requests] == ["2026", "2025"]
-    assert len(resp.records) == 27  # 4M missing on 2026-01-05
+    # 4M blank on 2026-01-05 though the day before carries it: its columns may have moved, so the day is held and
+    # the response dated by the day before
+    assert len(resp.records) == 14
+    assert len(resp.quarantined) == 13
     tenyr = [p for p in of_type(resp.records, TreasuryYieldPoint) if p.tenor == "10Y"]
-    assert [p.yield_pct for p in tenyr] == [3.86, 3.85]
-    assert resp.as_of == datetime(2026, 1, 5, tzinfo=UTC)
+    assert [p.yield_pct for p in tenyr] == [3.86]
+    assert resp.as_of == datetime(2026, 1, 2, tzinfo=UTC)
     assert "field_tdr_date_value=2026" in str(rec.requests[0].url)
     ctx, _ = ctx_factory(lambda _r: httpx.Response(200, text=CSV), now=datetime(2026, 1, 5, 23, tzinfo=UTC))
     with pytest.raises(DataQualityError):

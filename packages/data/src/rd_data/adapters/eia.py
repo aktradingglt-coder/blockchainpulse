@@ -59,6 +59,9 @@ class SeriesInfo:
     #: the week before is a copy carried forward by a stalled feed. Natural gas storage is reported in whole Bcf, and
     #: a week with no net change is possible, so it is not checked.
     repeats_impossible: bool = False
+    #: The unit code every row of the series carries (round 73: rows relabelled MMBBL or BBL, or with no unit, were
+    #: served as "400000.0 MMBBL" beside a description still reading "(Thousand Barrels)").
+    unit: str | None = None
 
 
 _WPSR = timedelta(days=5, hours=15, minutes=30)  # Weekly Petroleum Status Report: the following Wednesday
@@ -71,15 +74,15 @@ SERIES: Mapping[str, SeriesInfo] = {
     # The lower bounds are a small fraction of what U.S. storage holds in any week (an operating minimum lies far
     # above them): a value under them is the series keyed in another unit (thousand barrels as million barrels).
     "WCESTUS1": SeriesInfo(
-        "petroleum/stoc/wstk", _WPSR, 10_000.0, 800_000.0, max_step=40_000.0, repeats_impossible=True
+        "petroleum/stoc/wstk", _WPSR, 10_000.0, 800_000.0, max_step=40_000.0, repeats_impossible=True, unit="MBBL"
     ),
     "WGTSTUS1": SeriesInfo(
-        "petroleum/stoc/wstk", _WPSR, 10_000.0, 400_000.0, max_step=25_000.0, repeats_impossible=True
+        "petroleum/stoc/wstk", _WPSR, 10_000.0, 400_000.0, max_step=25_000.0, repeats_impossible=True, unit="MBBL"
     ),
     "WDISTUS1": SeriesInfo(
-        "petroleum/stoc/wstk", _WPSR, 10_000.0, 300_000.0, max_step=25_000.0, repeats_impossible=True
+        "petroleum/stoc/wstk", _WPSR, 10_000.0, 300_000.0, max_step=25_000.0, repeats_impossible=True, unit="MBBL"
     ),
-    "NW2_EPG0_SWO_R48_BCF": SeriesInfo("natural-gas/stor/wkly", _WNGSR, 50.0, 6_000.0, max_step=500.0),
+    "NW2_EPG0_SWO_R48_BCF": SeriesInfo("natural-gas/stor/wkly", _WNGSR, 50.0, 6_000.0, max_step=500.0, unit="BCF"),
 }
 SERIES_ROUTES: Mapping[str, str] = {k: v.route for k, v in SERIES.items()}
 #: Release lag assumed for weekly series outside the catalogue: the earliest weekly schedule (Wednesday 15:30 UTC
@@ -87,6 +90,26 @@ SERIES_ROUTES: Mapping[str, str] = {k: v.route for k, v in SERIES.items()}
 #: series released on Thursday is at worst labelled stale a day early.
 DEFAULT_RELEASE_LAG: Mapping[str, timedelta] = {"weekly": _WPSR}
 _PERIODS: Mapping[str, timedelta] = {"weekly": timedelta(days=7)}
+#: EIA unit codes and the words a series description ends with for them, "(Thousand Barrels)" for MBBL: a row whose
+#: code and description disagree was relabelled.
+UNIT_WORDS: Mapping[str, str] = {
+    "BBL": "barrels",
+    "MBBL": "thousand barrels",
+    "MMBBL": "million barrels",
+    "MCF": "thousand cubic feet",
+    "MMCF": "million cubic feet",
+    "BCF": "billion cubic feet",
+}
+_DESCRIBED_UNIT = re.compile(r"\(([^()]*)\)\s*$")
+
+
+def unit_agrees(unit: str, description: object, expected: str | None) -> bool:
+    """A row's unit code is present, is the catalogued series' own, and agrees with the unit its description names."""
+    if not unit or (expected is not None and unit != expected):
+        return False
+    words = _DESCRIBED_UNIT.search(str(description or ""))
+    known = UNIT_WORDS.get(unit)
+    return words is None or known is None or words.group(1).strip().lower() == known
 
 
 class EiaAdapter(BaseAdapter):
@@ -150,32 +173,7 @@ class EiaAdapter(BaseAdapter):
             raise NotFound(f"eia: no data for series {series}", provider=self.name)
         frequency = str(request.params.get("frequency", "weekly"))
         info = SERIES.get(series)
-        obs: list[MacroObservation] = []
-        raw_times: list[datetime] = []
-        rejected = 0
-        for row in rows:
-            if str(row.get("series")) != series:
-                rejected += 1  # a row for a different (or unnamed) series: never relabel another series' data
-                continue
-            try:
-                ts = datetime.strptime(str(row["period"])[:10], "%Y-%m-%d").replace(tzinfo=UTC)
-                raw_times.append(ts)
-                if ts > raw.retrieved_at:
-                    rejected += 1  # a period that has not happened yet
-                    continue
-                unit = str(row.get("units") or row.get("value-units") or "")
-                obs.append(
-                    MacroObservation(
-                        series_id=series,
-                        ts=ts,
-                        value=as_reported_float(row.get("value")),
-                        unit=unit,
-                        frequency=frequency,
-                        note=row.get("series-description"),
-                    )
-                )
-            except (KeyError, TypeError, ValueError):
-                rejected += 1
+        obs, raw_times, rejected = _read_rows(rows, series, info, frequency, raw.retrieved_at)
         obs.sort(key=lambda o: o.ts)
         report, usable = check_series(
             obs,
@@ -327,3 +325,39 @@ def _hold_copies_and_off_cadence(
         quality.subject, tuple(checks), tuple(sorted({*quality.quarantined, *indices})), quality.record_count
     )
     return report, [o for o in usable if id(o) not in held]
+
+
+def _read_rows(
+    rows: list[Any], series: str, info: SeriesInfo | None, frequency: str, retrieved_at: datetime
+) -> tuple[list[MacroObservation], list[datetime], int]:
+    """The observations read from the response rows, every period date read, and the count of rows rejected."""
+    obs: list[MacroObservation] = []
+    raw_times: list[datetime] = []
+    rejected = 0
+    for row in rows:
+        if str(row.get("series")) != series:
+            rejected += 1  # a row for a different (or unnamed) series: never relabel another series' data
+            continue
+        try:
+            ts = datetime.strptime(str(row["period"])[:10], "%Y-%m-%d").replace(tzinfo=UTC)
+            raw_times.append(ts)
+            if ts > retrieved_at:
+                rejected += 1  # a period that has not happened yet
+                continue
+            unit = str(row.get("units") or row.get("value-units") or "")
+            if not unit_agrees(unit, row.get("series-description"), info.unit if info else None):
+                rejected += 1  # a unit missing, not the series' own, or not the one its description names
+                continue
+            obs.append(
+                MacroObservation(
+                    series_id=series,
+                    ts=ts,
+                    value=as_reported_float(row.get("value")),
+                    unit=unit,
+                    frequency=frequency,
+                    note=row.get("series-description"),
+                )
+            )
+        except (KeyError, TypeError, ValueError):
+            rejected += 1
+    return obs, raw_times, rejected

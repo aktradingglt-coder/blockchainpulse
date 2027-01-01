@@ -1343,6 +1343,25 @@ company's very first filing has nothing in the response to be compared with, bey
   60 of 60 weeks served at 6 of 6, Treasury 2,814 points, EIA 60 and 60, Kraken 60 bars, SEC 10 held as before), and
   the 45-filer baseline holds no genuine fact. `as_float`, which reads CFTC's and Kraken's numbers, now takes only a
   plain ASCII decimal: "1_000", other scripts' digits and "nan" or "infinity" read as no number.
+- *A column relabelled, a charge quarter, a row moved along and a unit changed (P1 review round 73).* Every USD
+  fact of a newest 10-Q's current column relabelled EUR, its comparatives left in USD, was served fresh (MSFT
+  revenue 92,279M EUR) and the genuine USD comparatives held: the column's most common unit was taken as the
+  filing's currency. A filing names its currency only when its comparatives' most common currency is the current
+  column's; else the company's currency judges it and every current-column fact in the relabelled unit is held (of
+  6,534 filings of 123 filers none has a current column in another currency than most of its comparatives; AMZN's
+  newest 10-Q so relabelled: 226 euro facts served before, 261 of 261 held after, stale). An EPS in a currency per
+  share other than the filing's is held. JNJ's Q3 2026 EPS x10 was served (0.90 for 0.09) and its genuine 210M
+  income held: a charge quarter far below its history looked like the slipped figure. A quarter's income that its
+  filing's year to date less the earlier filing's shorter period adds up to, within rounding (at most 1M), is
+  confirmed, and so is an income of the same filing, period and value (AT&T's diluted income to common); the
+  seeded EPS is now held at JNJ and AT&T, beside the genuine share counts of that quarter (safe side), and the 45-
+  and 78-filer baselines are unchanged. A Treasury row a field long or short anywhere in the file is now rejected
+  (the response refused), not only the last; a row with a blank tenor that the days on both sides carry, or on the
+  newest day one the day before carries, is held with a warning, as its cells may have moved along (22 of 22 days
+  of the reviewer's shifted rows served wrong before, all held after; the 201 genuine rows of 2026 carry 0 blanks).
+  An EIA row whose unit is not its series' own (MBBL, BCF), or whose series description names another, is rejected.
+  A legacy or disaggregated COT week whose all-years figures are not its old plus other crop years is held (2,040 of
+  2,040 genuine position pairs add up); a financial futures report has no crop years, which stays a limit (D-039).
 - *A filing left with its cover page, and a filing of one line (P1 review round 72).* A newest 10-Q or 10-K whose
   us-gaap facts were removed, given another form or moved to another taxonomy, its cover (dei) facts kept, left the
   older figures served fresh with no note at 28 of 40 filers: the cover facts kept the filing's date as the latest
@@ -1677,7 +1696,11 @@ are on 45 filers' company facts to 2026-12-29.
   shares, and printed changes recomputed or removed: round 61 served it fresh at 6 of 6 cassettes),
   a week scaled coherently by a factor the open-interest bounds accept (×1.15, ×2: flagged as a large move), or
   positions and open interest scaled together across the whole window: every in-source relation (shares of open
-  interest, printed changes, open-interest moves) still holds, so the source carries no anchor. The same holds for
+  interest, printed changes, open-interest moves) still holds, so the source carries no anchor. That is so in a
+  financial futures (TFF) report, which has no crop-year columns, and in a legacy or disaggregated report only when
+  the old and other crop years are rewritten to match: they restate every position (2,040 of 2,040 position pairs of
+  the 360 recorded rows add up exactly), and a week rewritten in its all-years columns alone is held since round 73
+  (the round-61 swap at 4 of the 6 cassettes; the 2 TFF cassettes still serve it). The same holds for
   two categories exchanged coherently across the whole window (round 57: managed money and other reportables
   exchanged in every column of all 60 weeks of the crude cassette were served, 172,680 long for 171,973), a column
   mapping slip with no relation in the source to break; exchanged in the newest week alone, the week is held as a

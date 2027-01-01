@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–72 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–73 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -249,6 +249,8 @@ its outcome.
 | Synthetic: AAPL's newest DEF 14A given the form S-8 (its meeting date, which no S-8 carries, cleared): served as an S-8. A description naming a proxy statement is on 14A forms only (2,889 rows of 122 filers' lists): held. | `test_a_proxy_statement_relabelled_another_form_is_held` (`test_hardening.py`) |
 | Synthetic: AMZN's, MSFT's and KO's newest 10-Q with its us-gaap facts removed, given the form 8-K or moved to another taxonomy, its cover facts kept: the cover facts kept the filing's date as the latest filed, the older figures were served fresh with no note (28 of 40 filers). Of 6,480 original 10-Qs and 10-Ks of 123 filers, 2 carry no figure and neither is its filer's newest: AMZN's newest 10-K so stripped supersedes the figures, stale a week after it, with a note. | `test_a_newest_filing_left_with_its_cover_page_alone_turns_the_figures_stale` (`test_hardening.py`) |
 | Synthetic: DIS's net income relabelled EUR across its whole history: its 10-K/A 0001744489-24-000064 carries three net income cells alone, so EUR became that filing's reporting currency and the three were served. A filing names its own currency only with three or more currency lines (of the 45 filers' filings only that one has fewer): the company's currency judges it, and every relabelled cell is held. | `test_a_line_relabelled_across_its_history_is_held_in_a_filing_of_that_line_alone` (`test_hardening.py`) |
+| Synthetic: every USD fact of MSFT's newest 10-Q at its current period relabelled EUR, values kept, its comparatives left in USD, was served fresh (revenue 92,279M EUR, EPS 4.92 EUR a share) and the 23 USD comparatives held: the column's most common unit was taken as the filing's currency. A filing changing its reporting currency restates its comparatives in the new one; of 6,534 filings of 123 filers none has a current column in another currency than most of its comparatives. AMZN's newest 10-K so relabelled serves none of its euro facts. | `test_a_newest_current_column_relabelled_into_another_currency_is_held` (`test_hardening.py`) |
+| Synthetic: JNJ's genuine Q3 2026 net income of 210M (a charge quarter, far below its history) was held with its statement when both EPS were seeded x10, and the 0.90 EPS served for 0.09. A quarter's income that equals its filing's nine months less the earlier half year, within rounding, adds up with two figures reported apart: it is not blamed for an EPS ratio off its level. The same quarter keyed a decimal off does not add up. | `test_a_quarters_income_that_its_year_to_date_adds_up_to_is_confirmed` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -278,6 +280,7 @@ its outcome.
 | Synthetic (round 68): the newest week is the week before with non-reportable long and short and open interest moved by one contract and its printed changes made to match; it was served fresh (the exact-copy check compares the week before only, in every figure). On the recorded series no week has more than 3 of 8 of its figures within 2 contracts or 0.1% of any earlier week's. | `test_a_cot_week_nearly_copying_the_week_before_is_held` (`test_hardening.py`) |
 | Synthetic (round 68): the newest week is the week two before it, its printed changes recomputed against the week before; it was served fresh. Any earlier week's figures repeated is held, as Treasury's curves are. | `test_a_cot_week_replaying_an_older_week_is_held` (`test_hardening.py`) |
 | Synthetic (round 69): the week two before the newest given the next week's figures under its own date and id, printed changes made to agree. The copy check held the later, genuine week and served the copy (WTI 1,889,422 for 1,878,576 of open interest). Neither week of a copy can be told for the genuine one: both are held. | `test_an_earlier_cot_week_overwritten_with_the_next_weeks_figures_is_held_with_it` (`test_hardening.py`) |
+| Synthetic: the newest week's long and short exchanged with their shares and printed changes (the exchanged week still closes every all-years relation) was served fresh at 6 of 6 cassettes. Legacy and disaggregated reports restate each position in its old and other crop years (2,040 of 2,040 position pairs on the 360 recorded rows add up exactly): a week whose all-years figures no longer equal its crop years' added is held, and the response is dated by the week before (the disaggregated cassettes, whose field names are irregular, were measured the same way). | `test_a_cot_week_swapped_in_its_all_years_columns_alone_is_held` (`test_hardening.py`) |
 
 ### Treasury yield curve
 
@@ -310,6 +313,8 @@ its outcome.
 | Synthetic (round 66): the 5 Yr header written "5 Yr " passed the required-column check, which strips names, and was then read raw: the 5Y (4.94 on 2026-10-20) was missing on every day with no warning. Rows are now read by the names as checked, so the tenor is served whole. | `test_a_treasury_header_padded_with_space_is_read_by_its_name` (`test_hardening.py`) |
 | Synthetic (round 66): the 5 Yr column headed "5 Year" and the 7 Yr headed "5 Yr" served the 7Y as the 5Y (5.02 for 4.94) without a repeated name. A header name no Treasury file carries, or tenor columns out of the files' maturity order (two headers exchanged), is schema drift. | `test_a_treasury_column_renamed_or_exchanged_is_schema_drift` (`test_hardening.py`) |
 | Synthetic (round 69): 10/16's curve overwritten with 10/19's. The copy check held 10/19, the genuine day, and served 10/16's 10Y at 5.15 for 5.09; both days are held, and the newest day stays served. | `test_an_earlier_treasury_day_overwritten_with_a_later_curve_is_held_with_it` (`test_hardening.py`) |
+| Synthetic: an empty cell inserted after the date of the 2026 file's 11th row (16 fields) served its tenors on their neighbours (2Y 4.46 for 4.74, 20Y 5.09 for 5.47), fresh with no warning: only the last row was checked for its field count. Every one of the file's 201 rows has the header's 15 fields: a row one field long or short anywhere is a rejected row, and the response is refused. | `test_a_treasury_row_a_field_long_or_short_anywhere_is_refused` (`test_hardening.py`) |
+| Synthetic: an empty cell inserted in a row and its last field dropped keeps the field count, and 11 to 13 of the day's tenors were served on their neighbours' values, up to 0.39 off, fresh. A tenor starts or stops for good, so its blanks run from a file's end: a blank between two days that carry the tenor (or, on the newest day, one the day before carries) is a cell left out, and the whole day is held. None of the 201 days of the 2026 file has a blank tenor. | `test_a_treasury_row_with_its_cells_moved_along_is_held` (`test_hardening.py`) |
 
 ### Kraken Futures (bars and derivatives)
 
@@ -369,6 +374,7 @@ its outcome.
 | Crude stocks of several weeks divided by 10 or 100, halved or nearly doubled, either the newest weeks or a block inside the window: the move into them is beyond the series' largest possible weekly change, so every week of the block is held, not only the newest: held newest weeks leave the response too old to serve, and a held block inside the window leaves the newest weeks served. | `test_eia_weeks_keyed_in_another_unit_are_held_wherever_they_sit` (`test_hardening.py`) |
 | Crude stocks (thousand barrels, never repeating to the barrel) with the newest week, or three, copied from the week before; the whole series in million barrels under the same unit; the newest week dated a Wednesday: copies (with the week they repeat) and the off-cadence week are held, the unit slip falls under the series' floor and is refused. | `test_eia_stalled_feed_unit_slip_and_off_cadence_weeks_are_caught` (`test_hardening.py`) |
 | (no docstring) eia requires key then parses. | `test_eia_requires_key_then_parses` (`test_adapters_unit.py`) |
+| Synthetic (schema-derived cassette): every row's unit changed to MMBBL or BBL, or removed, was served fresh as "400000.0 MMBBL" or with no unit beside a description still reading "(Thousand Barrels)". A catalogued series carries one unit code, and a row's code must be its series' own and name the unit its description ends with: a row that does not is rejected, and the response refused. | `test_an_eia_row_in_another_unit_than_its_series_is_rejected` (`test_hardening.py`) |
 
 ### FRED macro series
 
@@ -556,7 +562,9 @@ These tests assert a warning, not a hold.
 ### CFTC
 - A combined report relabelled futures only with each row's id rewritten to the futures-only kind too (round 62).
 - Every week, or the newest week alone, swapped coherently, a week scaled coherently by a factor the open-interest bounds accept, or positions
-  and open interest scaled together across the whole window.
+  and open interest scaled together across the whole window, in a financial futures report (no crop-year columns) or, in a legacy or
+  disaggregated report, with the old and other crop years rewritten to match (rewritten in the all-years columns alone, the week is held
+  since round 73).
 - Two categories exchanged coherently in every column across the whole window (round 57: managed money and other reportables); exchanged in the newest week alone, the week is held.
 - A dataset without `change_in_*` columns; a row with no `id` (its date is not checked by one).
 - A market's name changed coherently on every row, with its code, commodity code and commodity name kept.

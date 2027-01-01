@@ -2469,8 +2469,9 @@ REPORTING_COLUMN_LINES = 3
 
 def unit_class_slips(records: list[FundamentalFact]) -> set[int]:
     """A fact in a unit its concept never carries: a share count in a currency, EPS in a currency or in shares, or a
-    money headline in anything but its filing's reporting currency (its current column's most common unit, when the
-    column has REPORTING_COLUMN_LINES currency lines, else the company's most common currency). Only long-term debt
+    money headline or EPS in anything but its filing's reporting currency (its current column's most common unit, when
+    the column has REPORTING_COLUMN_LINES currency lines and its filing's comparatives are mostly in the same unit,
+    else the company's most common currency). Only long-term debt
     is reported in another currency beside its total, and then
     only with a fact of the reporting currency for the same period (PEP's current debt in euros and Canadian dollars
     is a detail of its dollar total: the only 5 of 302,749 genuine money-headline cells of 123 filers in two units;
@@ -2481,11 +2482,27 @@ def unit_class_slips(records: list[FundamentalFact]) -> set[int]:
     currency per share or, at 10 filers' 2009-2010 filings, 'pure'; no share count carries a currency, and every money
     headline is in its filing's reporting currency, long-term debt also beside it."""
     columns = current_columns(records)
-    reporting = {
-        acc: Counter(records[i].unit for i in idx).most_common(1)[0][0]
-        for acc, idx in columns.items()
-        if len({records[i].concept for i in idx}) >= REPORTING_COLUMN_LINES
-    }
+    in_column = {i for idx in columns.values() for i in idx}
+    comparatives: dict[str, Counter[str]] = {}
+    for i, f in enumerate(records):
+        if i not in in_column and _is_currency(f.unit):
+            comparatives.setdefault(f.accession, Counter())[f.unit] += 1
+    reporting: dict[str, str] = {}
+    relabelled: set[int] = set()
+    for acc, idx in columns.items():
+        if len({records[i].concept for i in idx}) < REPORTING_COLUMN_LINES:
+            continue
+        own = Counter(records[i].unit for i in idx).most_common(1)[0][0]
+        beside = comparatives.get(acc)
+        # a filing changing its reporting currency restates its comparatives in the new one; a current column alone in
+        # another currency was relabelled, and all of it in that currency is held (round 73: MSFT's newest 10-Q's
+        # current facts as EUR, its comparatives in USD, served revenue 92,279M EUR and held the 23 USD
+        # comparatives). Of 6,534 filings of 123 filers, none has a current column in another currency than most of
+        # its comparatives.
+        if beside is None or beside.most_common(1)[0][0] == own:
+            reporting[acc] = own
+        else:
+            relabelled |= {i for i in idx if records[i].unit == own}
     currencies = Counter(f.unit for f in records if _is_currency(f.unit))
     usual = currencies.most_common(1)[0][0] if currencies else None
     in_reporting = {
@@ -2493,12 +2510,17 @@ def unit_class_slips(records: list[FundamentalFact]) -> set[int]:
         for f in records
         if f.concept in _MONEY_HEADLINES and f.unit == reporting.get(f.accession, usual)
     }
-    held: set[int] = set()
+    held: set[int] = set(relabelled)
     for i, f in enumerate(records):
         if f.concept in _SHARE_COUNTS:
             wrong = _is_currency(f.unit)
         elif f.concept in ("EarningsPerShareBasic", "EarningsPerShareDiluted"):
-            wrong = _is_currency(f.unit) or f.unit == "shares"
+            money, _, per = f.unit.partition("/")
+            wrong = (
+                _is_currency(f.unit)
+                or f.unit == "shares"
+                or (per == "shares" and _is_currency(money) and money != reporting.get(f.accession, usual))
+            )
         elif f.concept in _MONEY_HEADLINES:
             wrong = f.unit != reporting.get(f.accession, usual) and (
                 f.concept not in _DEBT_IN_CURRENCIES
@@ -4298,7 +4320,7 @@ def _ratio_errors(records: list[FundamentalFact], held: set[int], neighbours: _N
 
     # an income another EPS of its period agrees with did not move, the EPS that disagrees did: neither blamed nor
     # taken for a slipped statement (AMZN's genuine 2026 income sits 10^0.5-0.7 above its history, as one would)
-    vouched = _vouched_incomes(records, index)
+    vouched = _vouched_incomes(records, index) | _period_confirmed(records)
     for num, den, min_move in RATIOS:
         levels = _ratio_levels(records, index, num, den)
         if len(levels) < MIN_RATIO_INSTANCES:
@@ -4388,6 +4410,64 @@ def _weighed(
         out.add(idx[-1])
         return level, idx
     return level + _log_ratio(records[idx[-1]].value, records[ni].value), [*idx[:-1], ni]  # income: denominator
+
+
+#: Largest rounding unit a filer's figures are read to when checking a quarter against its year to date.
+PERIOD_ROUNDING_MAX = 1e6
+
+
+def _rounding(value: float) -> float:
+    """The largest power of ten up to PERIOD_ROUNDING_MAX that divides the value (1 for a value with decimals)."""
+    unit = 1.0
+    while unit < PERIOD_ROUNDING_MAX and value and math.isclose(value % (unit * 10), 0.0, abs_tol=1e-6):
+        unit *= 10
+    return unit
+
+
+def _period_confirmed(records: list[FundamentalFact]) -> set[int]:
+    """Incomes (the EPS ratios' denominators) of a quarter that equal, within rounding, their filing's longer period to
+    the same end less an earlier filing's period from the same start to the quarter's eve: the quarter's figure adds up
+    with two others reported apart, so a ratio off its level is not blamed on it (round 73: JNJ's genuine Q3 2026 net
+    income of 210M, a charge quarter, is its 10,979M for nine months less 10,769M for the half year; with both EPS
+    x10, the income's statement was held and the 0.90 EPS served for 0.09)."""
+    incomes = {*_DILUTED_INCOME, *_BASIC_INCOME}
+    spans: dict[tuple[str, str, date, date], list[tuple[date, float, str]]] = {}
+    for f in records:
+        if f.concept in incomes and f.period_start is not None:
+            spans.setdefault((f.concept, f.unit, f.period_start, f.period_end), []).append(
+                (f.filed, f.value, f.accession)
+            )
+    starts: dict[tuple[str, str, date], list[date]] = {}
+    for concept, unit, start, end in spans:
+        starts.setdefault((concept, unit, end), []).append(start)
+    out: set[int] = set()
+    for i, f in enumerate(records):
+        if f.concept not in incomes or f.period_start is None:
+            continue
+        concept, unit = f.concept, f.unit
+        for start in starts.get((concept, unit, f.period_end), []):
+            if start >= f.period_start:
+                continue
+            longer = spans[(concept, unit, start, f.period_end)]
+            total = next((v for _, v, acc in longer if acc == f.accession), None)
+            eve = f.period_start - timedelta(days=1)
+            before = [(filed, v) for filed, v, acc in spans.get((concept, unit, start, eve), []) if filed < f.filed]
+            if total is None or not before:
+                continue
+            part = max(before)[1]
+            tolerance = 1.5 * min(_rounding(total), _rounding(part), _rounding(f.value))
+            if abs(total - part - f.value) <= tolerance and abs(f.value) > tolerance:
+                out.add(i)
+                break
+    # an income of the same filing and period equal to a confirmed one is that figure under another name (AT&T's
+    # diluted income to common, 855M, has no half year to subtract from, and equals its confirmed basic one)
+    same = {(records[i].accession, records[i].period_start, records[i].period_end, records[i].value) for i in out}
+    out |= {
+        i
+        for i, f in enumerate(records)
+        if f.concept in incomes and (f.accession, f.period_start, f.period_end, f.value) in same
+    }
+    return out
 
 
 def _vouched_incomes(

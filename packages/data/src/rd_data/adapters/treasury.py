@@ -155,6 +155,9 @@ class TreasuryAdapter(BaseAdapter):
         # middle tenors (which barely move) must not then pass as an untwisted curve
         twisted = _twisted_days(all_points, exclude=set(range_check.indices), held=held)
         held |= set(twisted)
+        gapped_days = {d for f in files for d in f.gapped}
+        gapped = [i for i, p in enumerate(all_points) if p.ts in gapped_days]
+        held |= set(gapped)
         points = [p for p in all_points if p.ts.year == year]  # context from the previous year is never returned
         quarantined = [p for i, p in enumerate(all_points) if i in held and p.ts.year == year]
         usable = [p for i, p in enumerate(all_points) if i not in held and p.ts.year == year]
@@ -205,6 +208,16 @@ class TreasuryAdapter(BaseAdapter):
                 indices=tuple(twisted),
             ),
             CheckResult(
+                "gapped_rows",
+                passed=not gapped,
+                blocking=False,
+                detail=f"{len(gapped_days)} day(s) with a tenor left blank that the days beside them carry: their "
+                f"columns may have moved, {len(gapped)} yield(s) quarantined"
+                if gapped
+                else "ok",
+                indices=tuple(gapped),
+            ),
+            CheckResult(
                 "large_moves",
                 passed=not jumps,
                 blocking=False,
@@ -253,6 +266,8 @@ class _File:
     missing_columns: list[str] = field(default_factory=list)
     header_problems: list[str] = field(default_factory=list)
     rejected: int = 0
+    #: days with a tenor blank that the days beside them carry: the row's columns may have moved (see _gapped_days)
+    gapped: set[datetime] = field(default_factory=set)
 
 
 REPEATED = "(repeated)"
@@ -290,9 +305,17 @@ def _read_file(body: bytes, *, expected_year: int) -> _File:
     )
     rows = list(reader)
     if rows and not _complete_row(rows[-1]):
-        # the body was cut off mid-row: its last fields are missing, or a number stops short ("4." for 4.45)
+        # the body was cut off mid-row: its last fields are missing, or a number stops short ("4." for 4.45); a
+        # malformed row elsewhere is a rejected row
         raise ProviderDown("us_treasury: truncated response (incomplete last row)", provider="us_treasury")
+    blanks: list[tuple[datetime, set[str], set[str]]] = []  # each day read: its blank and its carried tenors
     for row in rows:
+        if not _complete_row(row):
+            # a row one field short or long anywhere in the file shifts its tenors onto their neighbours (round 73:
+            # an empty cell after the date served the 2Y as 4.46 for 4.74, the 20Y as 5.09 for 5.47, fresh); every
+            # one of the 201 rows of the 2026 file has the header's 15 fields
+            out.rejected += 1
+            continue
         try:
             ts = datetime.strptime(row["Date"], "%m/%d/%Y").replace(tzinfo=UTC)
         except (KeyError, TypeError, ValueError):
@@ -302,6 +325,8 @@ def _read_file(body: bytes, *, expected_year: int) -> _File:
         if ts.year != expected_year:
             out.rejected += 1  # a row from another year in this year's file: the response is not what we asked for
             continue
+        blank = {c for c in COLUMNS if c in row and not (row.get(c) or "").strip()}
+        blanks.append((ts, blank, {c for c in COLUMNS if c in row} - blank))
         for column, tenor in COLUMNS.items():
             value = (row.get(column) or "").strip()
             if not value:
@@ -310,6 +335,7 @@ def _read_file(body: bytes, *, expected_year: int) -> _File:
                 out.points.append(TreasuryYieldPoint(ts=ts, tenor=tenor, yield_pct=float(value)))
             except ValueError:
                 out.rejected += 1
+    out.gapped = _gapped_days(blanks)
     first = min((d for d in out.raw_dates if d.year == expected_year), default=None)
     if first is not None and first > datetime(expected_year, 1, FIRST_SESSION_BY, tzinfo=UTC):
         # newest day first: a body cut off between rows loses the year's oldest days, so it starts after January's
@@ -317,6 +343,24 @@ def _read_file(body: bytes, *, expected_year: int) -> _File:
         raise ProviderDown(
             f"us_treasury: truncated response ({expected_year} file starts {first:%m/%d})", provider="us_treasury"
         )
+    return out
+
+
+def _gapped_days(days: list[tuple[datetime, set[str], set[str]]]) -> set[datetime]:
+    """Days (newest first, as the file lists them) with a tenor blank that the day on each side carries, or, for the
+    newest day, that the day before it carries. A tenor starts or stops for good, so its blanks run from a file's end
+    (the 4M before October 2022, the 1.5 Month before February 2025); one blank between two days that carry it is a
+    cell left out, and with the row's field count kept, its later tenors have moved onto their neighbours (round 73:
+    an empty cell after the date, the last field dropped, served 11 to 13 tenors of a mid-file day up to 0.39 off,
+    fresh). None of the 201 days of the 2026 file has a blank tenor."""
+    out: set[datetime] = set()
+    for i, (ts, blank, _) in enumerate(days):
+        if not blank:
+            continue
+        older = days[i + 1][2] if i + 1 < len(days) else None
+        newer = days[i - 1][2] if i > 0 else None
+        if older is not None and blank & older and (newer is None or blank & older & newer):
+            out.add(ts)
     return out
 
 

@@ -171,6 +171,42 @@ CHANGE_TOLERANCE = 1.5
 CONSECUTIVE_DAYS = 10
 
 
+def crop_years_agree(row: Mapping[str, Any]) -> bool:
+    """Every position and the open interest equal their old and other crop years' figures added (legacy and
+    disaggregated reports restate each in its crop-year columns: 2,040 of 2,040 position pairs on the 360 recorded
+    rows add up exactly; financial futures carry none). A week rewritten in its all-years columns alone breaks this
+    (round 73: long and short exchanged, shares and printed changes recomputed, were served fresh at 6 of 6
+    cassettes)."""
+    for key, value in row.items():
+        if not key.endswith("_all") or not ("positions" in key or key == "open_interest_all"):
+            continue
+        old, other = row.get(key[:-4] + "_old"), row.get(key[:-4] + "_other")
+        if old is None or other is None:
+            continue
+        try:
+            if abs(float(value) - float(old) - float(other)) > CROP_YEAR_TOLERANCE:
+                return False
+        except (TypeError, ValueError):
+            return False
+    return True
+
+
+def check_crop_years(agree: list[bool]) -> CheckResult:
+    """The weeks (oldest first) whose positions differ from their crop years' added, held (see crop_years_agree)."""
+    apart = tuple(k for k, ok in enumerate(agree) if not ok)
+    return CheckResult(
+        "crop_years",
+        passed=not apart,
+        blocking=False,
+        detail=f"{len(apart)} week(s) whose positions differ from their crop years' added held" if apart else "ok",
+        indices=apart,
+    )
+
+
+#: Contracts are whole numbers: a sum of crop years off by more than this is not rounding.
+CROP_YEAR_TOLERANCE = 0.5
+
+
 def _change_field(position_field: str) -> str:
     """``m_money_positions_long_all`` -> ``change_in_m_money_long_all`` (and the ``swap__positions`` quirk)."""
     return "change_in_" + position_field.replace("__positions_", "_").replace("_positions_", "_")
@@ -342,7 +378,8 @@ class CftcAdapter(BaseAdapter):
                 f"cftc: no {report_type} rows for market {request.params['market_code']}", provider=self.name
             )
         records: list[PositioningReport] = []
-        changes: list[dict[str, tuple[float, float | None]]] = []  # per record: field -> (position, printed change)
+        # per record: field -> (position, printed change), and whether its crop years add up to its all-years figures
+        changes: list[tuple[dict[str, tuple[float, float | None]], bool]] = []
         rejected = 0
         asked = str(request.params["market_code"])
         kind = "FutOnly" if futures_only else "Combined"
@@ -358,7 +395,7 @@ class CftcAdapter(BaseAdapter):
                 continue
             try:
                 records.append(self._row(row, report_type, futures_only=futures_only))
-                changes.append(_changes(row, report_type))
+                changes.append((_changes(row, report_type), crop_years_agree(row)))
             except (KeyError, ValueError, TypeError):
                 rejected += 1
         # a row released after we retrieved it is mislabelled or fabricated, held copy or not: the response is refused
@@ -374,7 +411,9 @@ class CftcAdapter(BaseAdapter):
         order = check_provider_order([r.as_of for r in records], descending=True)  # requested newest first
         paired = sorted(zip(records, changes, strict=True), key=lambda rc: rc[0].as_of)
         records = [r for r, _ in paired]
-        unexplained = check_changes([r.as_of for r in records], [c for _, c in paired])
+        unexplained = check_changes([r.as_of for r in records], [c for _, (c, _) in paired])
+        crop_years = check_crop_years([agree for _, (_, agree) in paired])
+        apart = crop_years.indices
         base = check_positioning(records, subject=f"cftc:{report_type}:{request.params['market_code']}")
         # Missing weeks are judged on the weeks asked for, not on the extra QA history behind them.
         cadence = check_cadence(
@@ -397,11 +436,11 @@ class CftcAdapter(BaseAdapter):
             blocking=False,
             detail="ok" if len(labels) <= 1 else f"{len(labels)} names for one market code: {', '.join(labels)}",
         )
-        withheld = tuple(sorted({*oi_outliers.indices, *copied.indices, *near.indices, *unexplained.indices}))
+        withheld = tuple(sorted({*oi_outliers.indices, *copied.indices, *near.indices, *unexplained.indices, *apart}))
         quality = with_schema_rejections(
             DataQualityReport(
                 base.subject,
-                (order, *base.checks, cadence, oi_outliers, oi_moves, copied, near, unexplained, names),
+                (order, *base.checks, cadence, oi_outliers, oi_moves, copied, near, unexplained, crop_years, names),
                 withheld,
                 len(records),
             ),
