@@ -36,7 +36,7 @@ from rd_data.cassette import Cassette, RecordingTransport, ReplayTransport
 from rd_data.errors import DataQualityError, InvalidArgs, LicenceBlocked, NotFound, ProviderDown, RateLimited, Stale
 from rd_data.freshness import ExchangeCalendar, Freshness
 from rd_data.http import HttpFetcher, redact_params
-from rd_data.quality import QA_CONTEXT, check_cadence, check_interval_gaps
+from rd_data.quality import QA_CONTEXT, check_cadence, check_interval_gaps, check_near_copies
 from rd_data.recording import cassette_name
 from rd_data.registry import provider_statuses
 from rd_data.resilience import (
@@ -8439,3 +8439,111 @@ async def test_a_malformed_eia_or_fred_value_is_a_rejected_row_not_missing(bad: 
         await _replay(EiaAdapter, _plan(EiaAdapter, RequestKind.MACRO_SERIES, series="WCESTUS1"), {0: _json_edit(eia)})
     with pytest.raises(DataQualityError, match="schema"):
         await _replay(FredAdapter, _plan(FredAdapter, RequestKind.MACRO_SERIES), {1: _json_edit(fred)})
+
+
+# --- review round 68 (P1) ---
+
+
+@pytest.mark.parametrize("report_type", ["tff", "disaggregated", "legacy"])
+async def test_a_cot_week_nearly_copying_the_week_before_is_held(report_type: str) -> None:
+    """Synthetic (round 68): the newest week is the week before with non-reportable long and short and open interest
+    moved by one contract and its printed changes made to match; it was served fresh (the exact-copy check compares
+    the week before only, in every figure). On the recorded series no week has more than 3 of 8 of its figures
+    within 2 contracts or 0.1% of any earlier week's."""
+    request = _plan(CftcAdapter, RequestKind.COT, report_type=report_type, futures_only=None)
+    clean = await _replay(CftcAdapter, request)
+
+    def nudged(body: str) -> str:
+        rows = json.loads(body)  # newest first
+        new = {**rows[1], "report_date_as_yyyy_mm_dd": rows[0]["report_date_as_yyyy_mm_dd"]}
+        new.update({k: "0" for k in new if k.startswith("change_in_")})
+        for k in ("open_interest_all", "nonrept_positions_long_all", "nonrept_positions_short_all"):
+            new[k] = str(int(float(new[k])) + 1)
+        for k in ("change_in_open_interest_all", "change_in_nonrept_long_all", "change_in_nonrept_short_all"):
+            if k in new:
+                new[k] = "1"
+        new["id"] = _cot_id(new)
+        rows[0] = new
+        return json.dumps(rows)
+
+    try:
+        resp = await _replay(CftcAdapter, request, {0: nudged})
+    except Stale:
+        return
+    assert clean.as_of is not None
+    assert resp.as_of is not None
+    assert resp.as_of < clean.as_of
+    assert any("near_copied_rows" in w for w in resp.quality.warnings)
+
+
+async def test_a_cot_week_replaying_an_older_week_is_held() -> None:
+    """Synthetic (round 68): the newest week is the week two before it, its printed changes recomputed against the
+    week before; it was served fresh. Any earlier week's figures repeated is held, as Treasury's curves are."""
+    request = _plan(CftcAdapter, RequestKind.COT, report_type="tff", futures_only=None)
+    clean = await _replay(CftcAdapter, request)
+
+    def older(body: str) -> str:
+        rows = json.loads(body)  # newest first
+        new = {**rows[2], "report_date_as_yyyy_mm_dd": rows[0]["report_date_as_yyyy_mm_dd"]}
+        for k in new:
+            if k.startswith("change_in_") and k.removeprefix("change_in_") in new:
+                figure = k.removeprefix("change_in_")
+                new[k] = str(float(new[figure]) - float(rows[1][figure]))
+        new["id"] = _cot_id(new)
+        rows[0] = new
+        return json.dumps(rows)
+
+    try:
+        resp = await _replay(CftcAdapter, request, {0: older})
+    except Stale:
+        return
+    assert clean.as_of is not None
+    assert resp.as_of is not None
+    assert resp.as_of < clean.as_of
+    assert any("near_copied_rows" in w for w in resp.quality.warnings)
+
+
+def test_cot_weeks_apart_in_most_figures_are_not_near_copies() -> None:
+    """Synthetic: two weeks sharing 5 of 8 figures (within 2 contracts or 0.1%) are both kept; 6 of 8 make the later
+    one a copy."""
+    week = {f"f{k}": 1000.0 * (k + 1) for k in range(8)}
+    apart = {k: v + (50.0 if n >= 5 else 1.0) for n, (k, v) in enumerate(week.items())}
+    assert check_near_copies([week, apart], what="week(s)").passed
+    close = {k: v + (50.0 if n >= 6 else 1.0) for n, (k, v) in enumerate(week.items())}
+    assert check_near_copies([week, close], what="week(s)").indices == (1,)
+
+
+def test_a_seed_in_the_filing_judged_does_not_unlearn_its_sum() -> None:
+    """Synthetic (round 68, F): the pre-tax sum closes 10 of 12 quarters (two charges on a line of their own), equity
+    income x10 in the newest 10-Q breaks an eleventh, 9 of 12 is under 0.8, and the sum learned from all 12 filings is
+    gone, so the seed was served. The newest filing is also judged by the sum its 11 other filings give (10 of 11)."""
+    pretax = sec_scale.PRETAX_TOTALS[1]
+    equity = "IncomeLossFromEquityMethodInvestments"
+    records: list[FundamentalFact] = []
+    index: dict[tuple[str, str, date | None, date], dict[str, int]] = {}
+    for k in range(12):
+        start, end, accession = (
+            date(2024, 1, 1) + timedelta(days=91 * k),
+            date(2024, 3, 31) + timedelta(days=91 * k),
+            f"a{k:02}",
+        )
+        figures = {"OperatingIncomeLoss": 1000.0 + k, "OtherNonoperatingIncomeExpense": 50.0, equity: 200.0}
+        figures[pretax] = figures["OperatingIncomeLoss"] + 250.0 + (300.0 if k in (2, 5) else 0.0)
+        if k == 11:
+            figures[equity] *= 10.0
+        for concept, value in figures.items():
+            index.setdefault((accession, "USD", start, end), {})[concept] = len(records)
+            records.append(
+                FundamentalFact(
+                    cik="0000000001", concept=concept, taxonomy="us-gaap", unit="USD", value=value, period_start=start,
+                    period_end=end, form="10-Q", filed=end + timedelta(days=30), accession=accession,
+                )
+            )  # fmt: skip
+    learned, recent = sec_scale._learned_statements(records, index)
+    assert recent == {f"a{k:02}" for k in range(12)}
+
+    def lines(accession: str) -> list[set[str]]:
+        return [{c for concepts, _, _ in identity for c in concepts} for identity in learned[accession]]
+
+    assert {pretax, "OperatingIncomeLoss", "OtherNonoperatingIncomeExpense", equity} in lines("a11")
+    assert lines("a00") == []  # a00 is left out, the seeded a11 kept: 9 of 11 close, under 0.8

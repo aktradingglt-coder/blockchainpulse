@@ -32,6 +32,7 @@ from rd_data.quality import (
     DataQualityReport,
     check_cadence,
     check_copied_rows,
+    check_near_copies,
     check_open_interest_moves,
     check_positioning,
     check_provider_order,
@@ -173,6 +174,17 @@ CONSECUTIVE_DAYS = 10
 def _change_field(position_field: str) -> str:
     """``m_money_positions_long_all`` -> ``change_in_m_money_long_all`` (and the ``swap__positions`` quirk)."""
     return "change_in_" + position_field.replace("__positions_", "_").replace("_positions_", "_")
+
+
+def _figures(report: PositioningReport) -> dict[str, float]:
+    """A week's open interest and every category's long, short and spreading positions, by name."""
+    out = {"open_interest": report.open_interest}
+    for name, counts in report.categories.items():
+        for side in ("long", "short", "spreading"):
+            value = getattr(counts, side)
+            if value is not None:
+                out[f"{name}.{side}"] = value
+    return out
 
 
 def _changes(row: Mapping[str, Any], report_type: ReportType) -> dict[str, tuple[float, float | None]]:
@@ -377,6 +389,7 @@ class CftcAdapter(BaseAdapter):
             ],
             what="week(s)",
         )
+        near = check_near_copies([_figures(r) for r in records], what="week(s)")
         labels = sorted({r.market_name for r in records})
         names = CheckResult(
             "market_names",
@@ -384,11 +397,11 @@ class CftcAdapter(BaseAdapter):
             blocking=False,
             detail="ok" if len(labels) <= 1 else f"{len(labels)} names for one market code: {', '.join(labels)}",
         )
-        withheld = tuple(sorted({*oi_outliers.indices, *copied.indices, *unexplained.indices}))
+        withheld = tuple(sorted({*oi_outliers.indices, *copied.indices, *near.indices, *unexplained.indices}))
         quality = with_schema_rejections(
             DataQualityReport(
                 base.subject,
-                (order, *base.checks, cadence, oi_outliers, oi_moves, copied, unexplained, names),
+                (order, *base.checks, cadence, oi_outliers, oi_moves, copied, near, unexplained, names),
                 withheld,
                 len(records),
             ),

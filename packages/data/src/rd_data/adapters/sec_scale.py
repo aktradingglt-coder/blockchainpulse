@@ -3594,12 +3594,17 @@ def _instances(
     statements: list[_Instance] = []
     conventions: list[_Instance] = []
     learned, recent = _learned_statements(records, index)
-    with_learned = (*_preferred_signed(records, index, recent), *learned)
+    preferred = _preferred_signed(records, index, recent)
     for (accession, unit, start, end), terms in index.items():
         for total, parts in IDENTITIES:
             if total in terms and all(p in terms for p in parts):
                 out.append(((terms[total], 1.0), *((terms[p], -1.0) for p in parts)))
-        _add_signed(terms, statements, conventions, with_learned if accession in recent else SIGNED_IDENTITIES)
+        _add_signed(
+            terms,
+            statements,
+            conventions,
+            (*preferred, *learned[accession]) if accession in recent else SIGNED_IDENTITIES,
+        )
         rate = rates.get((accession, start, end))
         pretax = next((terms[c] for c in PRETAX_TOTALS if c in terms), None)
         if rate and STATUTORY_AMOUNT in terms and pretax is not None:
@@ -3778,27 +3783,48 @@ _LEARNED_OPERATING_LINES = (*_OPERATING_LINES, "IncomeLossFromEquityMethodInvest
 
 def _learned_statements(
     records: list[FundamentalFact], index: dict[tuple[str, str, date | None, date], dict[str, int]]
-) -> tuple[list[tuple[_Term, ...]], set[str]]:
-    """The filer's operating-income and pre-tax sums (LEARNED_STATEMENT_SHARE) as signed identities, and the filings
-    (its last LEARNED_FILINGS 10-Qs and 10-Ks) they are learned from and applied to."""
-    cells, recent = _recent_periods(records, index)
-    out: list[tuple[_Term, ...]] = []
+) -> tuple[dict[str, list[tuple[_Term, ...]]], set[str]]:
+    """Per filing of the filer's last LEARNED_FILINGS 10-Qs and 10-Ks, its operating-income and pre-tax sums
+    (LEARNED_STATEMENT_SHARE) as signed identities: those learned from all of them, and those learned from the other
+    filings only, which the filing judged cannot move (round 68: VZ's equity income x10 in its newest 10-Q moved its
+    pre-tax sum to a set without that line; learned from the others only, a line the filer began to report in the
+    filing judged is not learned, as KO's other operating costs). Also the filings themselves."""
+    periods, recent = _recent_periods(records, index)
     sums: tuple[tuple[str, tuple[str, ...], tuple[str, ...], Callable[[str], bool]], ...] = (
         ("OperatingIncomeLoss", _REVENUE_LINES, _LEARNED_OPERATING_LINES, _operating_adds),
         *((pretax, ("OperatingIncomeLoss",), _NONOPERATING_LINES, _nonoperating_adds) for pretax in PRETAX_TOTALS),
     )
-    for total, bases, lines, adds in sums:
-        found = _best_sum(cells, total, bases, lines, adds)
-        if found is not None:
-            base, chosen = found
-            out.append(
+    learned: dict[str, list[tuple[_Term, ...]]] = {}
+    memo: dict[tuple[tuple[str, str, tuple[str, ...]], ...], list[tuple[_Term, ...]]] = {}
+
+    def found(cells: list[dict[str, float]]) -> list[tuple[str, str, tuple[str, ...]]]:
+        return [(t, *f) for t, bases, lines, adds in sums if (f := _best_sum(cells, t, bases, lines, adds))]
+
+    everywhere = found([_cell_without(cell, "") for cell in periods])
+    for judged in recent:
+        key = tuple(dict.fromkeys([*everywhere, *found([m for cell in periods if (m := _cell_without(cell, judged))])]))
+        if key not in memo:
+            adds_of = {total: adds for total, _, _, adds in sums}
+            memo[key] = [
                 (
                     _term(total, coef=1.0),
                     _term(base, coef=-1.0),
-                    *(_term(*_line_names(c), coef=-1.0 if adds(c) else 1.0) for c in chosen),
+                    *(_term(*_line_names(c), coef=-1.0 if adds_of[total](c) else 1.0) for c in chosen),
                 )
-            )
-    return out, recent
+                for total, base, chosen in key
+            ]
+        learned[judged] = memo[key]
+    return learned, recent
+
+
+def _cell_without(cell: list[tuple[str, dict[str, float]]], judged: str) -> dict[str, float]:
+    """A period's figures as the filings other than ``judged`` report them (the earliest-indexed figure kept)."""
+    out: dict[str, float] = {}
+    for accession, figures in cell:
+        if accession != judged:
+            for c, v in figures.items():
+                out.setdefault(c, v)
+    return out
 
 
 def _line_names(line: str) -> tuple[str, ...]:
@@ -3808,21 +3834,20 @@ def _line_names(line: str) -> tuple[str, ...]:
 
 def _recent_periods(
     records: list[FundamentalFact], index: dict[tuple[str, str, date | None, date], dict[str, int]]
-) -> tuple[list[dict[str, float]], set[str]]:
-    """The filer's last LEARNED_FILINGS 10-Qs and 10-Ks, and their periods' figures, one cell per period (a period's
-    comparatives repeat it in later filings; the earliest-indexed figure is kept)."""
+) -> tuple[list[list[tuple[str, dict[str, float]]]], set[str]]:
+    """The filer's last LEARNED_FILINGS 10-Qs and 10-Ks, and their periods' figures, one cell per period, each filing's
+    figures for it in index order (a period's comparatives repeat it in later filings)."""
     filed: dict[str, date] = {}
     for terms in index.values():
         for i in terms.values():
             if records[i].form in ("10-K", "10-Q"):
                 filed[records[i].accession] = max(filed.get(records[i].accession, records[i].filed), records[i].filed)
     recent = set(sorted(filed, key=filed.__getitem__)[-LEARNED_FILINGS:])
-    by_period: dict[tuple[date | None, date], dict[str, float]] = {}
+    by_period: dict[tuple[date | None, date], list[tuple[str, dict[str, float]]]] = {}
     for (accession, _, start, end), terms in index.items():
         if start is not None and accession in recent:
-            cell = by_period.setdefault((start, end), {})
-            for c, i in terms.items():
-                cell.setdefault(c, records[i].value)
+            figures = {c: records[i].value for c, i in terms.items()}
+            by_period.setdefault((start, end), []).append((accession, figures))
     return list(by_period.values()), recent
 
 

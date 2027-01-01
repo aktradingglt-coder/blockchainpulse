@@ -1302,7 +1302,7 @@ company's very first filing has nothing in the response to be compared with, bey
   10-Qs and 10-Ks, one cell per period: the set of lines that closes the most periods within 0.5%, when it closes
   0.8 or more of 4 or more, joins the statement identities for those filings (`_learned_statements`; PG's own sum
   closes 0.77 of its cells, one fiscal-2024 charge of $1,341M on a line of its own repeating as a comparative, and
-  21 of its 25 periods, 0.84). Of 123 filers 87 have an operating sum and 57 a pre-tax sum so learned (income from equity investees is tried as an operating line: SBUX's sum adds it). Of the sums that close 0.8, the one over the most periods is taken, so a seed breaking one filing's cells cannot hand the sum to a base that filing does not report (COST's operating income x10 made `Revenues`, absent from its newest 10-Q, the base). A relation broken in a
+  21 of its 25 periods, 0.84). Of 123 filers 87 have an operating sum and 57 a pre-tax sum so learned (income from equity investees is tried as an operating line: SBUX's sum adds it). Of the sums that close 0.8, the one over the most periods is taken, so a seed breaking one filing's cells cannot hand the sum to a base that filing does not report (COST's operating income x10 made `Revenues`, absent from its newest 10-Q, the base). That protects the base only: a seed could still unlearn the sum or change its lines (round 68). A relation broken in a
   clean filing holds nothing: a repair must close it exactly. UNH reports two changes in cash: the one including its
   disposal group's closes its cash-flow statement in 22 of 22 cells of its last 12 filings, the declared first in
   18 of 27, and only that one was read, so operating, investing and financing totals x10 or sign-reversed were
@@ -1314,6 +1314,21 @@ company's very first filing has nothing in the response to be compared with, bey
   that the declared change in cash had held are now served, the baseline's only change. EIA and FRED read a value that is present but no number ("4.5O", "4,1", "-") as
   missing, serving the series a step older with no warning; it is now a rejected row (the recordings carry no
   missing marker but FRED's ".").
+- *A week carried forward with a figure moved; a sum learned from the filing it judges (P1 review round 68).* The
+  newest COT week copied from the week before with non-reportable long and short and open interest each moved by a
+  contract, its printed changes made to agree, was served fresh at 6 of 6 recorded series, and a copy of the week two
+  before at the 3 futures-only ones: the copy check compared the week before only, and only for equality. A week
+  now is held when 0.75 or more of its figures (open interest and every category's long, short and spreading, 6 or
+  more of them) are within 2 contracts or 0.1% of the same figure in any earlier week of the window
+  (`check_near_copies`); on the six recorded series of 60 weeks no genuine week has more than 3 of 8 of its figures
+  so close to an earlier week's (legacy; 0.375), nor more than 1 of 15 equal to one. A filer's learned sums
+  (round 67) were learned from its last 12 filings including the one judged, so a seed in that filing could move
+  them: VZ's equity income x10 in its newest 10-Q made a set without that line the best, and the seed was served.
+  Each of those filings is now also judged by the sums its 11 others give (`_learned_statements`), which its own
+  cells cannot move; the sums of all 12 still apply, as a sum learned without the filing judged drops a line the
+  filer began to report in it (KO's other operating costs, held through the sum of all 12). Seeding each line of
+  the learned sums in the newest filing of the 45 filers, x10 and sign-reversed, 147 of 160 are held (146 before);
+  the 13 served are in D-039.
 - *Duplicates and bounds (P1 review round 31).* One filing reports a fact once: a second value for the same
   concept, unit, period and filing is refused whatever its `frame` (the check had keyed on the frame, so a copy
   without one served both values; there is no duplicate of any kind in 1.31 million facts of 45 filers). Positive
@@ -1430,7 +1445,8 @@ are on 45 filers' company facts to 2026-12-29.
   income statements with every sign reversed (a genuine loss reverses a whole statement: C and BRK 2009; held through
   negative revenue only at filers that report a revenue line, which C does not); historical
   as-of statements the relations cannot reach (GE's first-quarter 2017 income statement, TSLA's 2015 cash flows); and
-  lines outside any relation (non-operating, minority-interest and loan-loss lines). D-036 limits.
+  lines outside any relation (minority-interest and loan-loss lines, and non-operating lines at a filer that learns
+  no pre-tax sum; where one is learned, the limits below). D-036 limits.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD tags its shares in millions).
 - A share count relabelled to the unit `pure`, its value kept (round 63): 17 genuine share-count facts of 123 filers
   are filed in `pure`, so the unit alone does not mark a slip; the value served is the filed count.
@@ -1438,6 +1454,24 @@ are on 45 filers' company facts to 2026-12-29.
   renamed in the newest filing (interest expense under any of its names excepted): no sum is learned for it, or none
   applies to that filing, and its operating lines are anchored only by the coded identities, their own history and
   the operating-income bound (round 67: 36 of 123 filers learn no operating sum, 66 no pre-tax sum; DIS, whose operating income is its segments' total, is one: its sign reversed is served).
+- A learned sum that closes 0.8 of its periods only with the judged filing's own (round 68): F's pre-tax sum, its
+  interest line renamed in its 2026 10-K, closes 12 of 15 periods with its newest 10-Q and 8 of 11 without it, so a
+  seed there unlearns it, and F's interest expense x10 and its non-operating and equity income sign-reversed in that
+  10-Q are served. The 0.8 has no margin; a lower share would learn sums a genuine filer's charges break.
+- A line moved within a learned sum's tolerance, or a sum that closes the judged period only loosely (round 68).
+  Seeding each line of the learned sums in the newest filing of the 45 filers, x10 and sign-reversed, 13 of 160 are
+  served: small lines whose move stays under 1% of the relation (MSFT's non-operating income x10 and reversed, KO's
+  other operating costs reversed, VZ's equity income reversed, ADBE's non-operating income reversed), PG's other
+  non-operating and interest income (its newest 10-Q reports no other line of its pre-tax sum, so the sum does not
+  apply), F's two above, and WMT's non-operating income x10 (flagged a scale outlier) and reversed: WMT's newest
+  quarter closes its pre-tax sum within 0.48%, inside the 0.5% a sum is learned at, and a repair by a power of ten
+  or a sign must close a relation exactly, as a looser repair holds genuine facts. Of the 246 newest-filing periods
+  of 123 filers the learned sums apply to, 228 close within 0.05%, 13 within 0.5% only (9 filers, WMT and BA among
+  them) and 5 not at all.
+- The cover page's public float (`dei:EntityPublicFloat`) x10 (round 68: served at 6 of 6 filers, AAPL's $36.47T):
+  it is in no relation, and of 1,463 consecutive genuine 10-K floats of 113 filers 29 already move by a factor of 10
+  or more (CIK 93389 by 10^6 and back, CIK 1921865 from $119.2M to $10.20, then $96M), so a step rule holds genuine
+  floats.
 - A zero EPS whose filing's net income and income to common for the period are also removed, or set to 0 (rounds 65
   and 66; the zeroed income lines are themselves held): no income
   remains to judge it by, and the filing's other income lines are no anchor, as genuine zero EPS of 123 filers sit
@@ -1593,6 +1627,9 @@ are on 45 filers' company facts to 2026-12-29.
 - A market's name changed coherently on every row with its code, commodity code and commodity name kept. Rows of
   another commodity are rejected (a market code begins with its commodity code on every recorded row), and several
   names for one code are reported; a name alone is the label the source gives a code, with nothing to check it by.
+- A COT week carried forward from an earlier week with over a quarter of its figures moved by more than 2 contracts
+  and 0.1% (round 68): genuine weeks repeat up to 3 of 8 of an earlier week's figures that closely (legacy), so a
+  tighter share or a wider tolerance would hold genuine weeks.
 
 - Filers outside the 45 calibrated: the checks are calibrated on 45 large 10-K and 10-Q filers (D-036). On 78
   others fetched on 2026-12-29 (40 reporting zero tax-benefit tables, 38 drawn at random; round 43), none raises an

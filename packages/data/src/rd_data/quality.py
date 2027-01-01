@@ -450,6 +450,43 @@ def check_copied_rows(rows: Sequence[Hashable], *, what: str) -> CheckResult:
     return _ok("copied_rows", blocking=False)
 
 
+#: A week that repeats an earlier week's figures, nudged or not: NEAR_COPY_SHARE or more of its figures (of at least
+#: NEAR_COPY_FIGURES compared) within NEAR_COPY_CONTRACTS contracts or NEAR_COPY_RELATIVE of that week's. On the six
+#: recorded COT series (60 weeks each), no week has more than 3 of 8 figures (legacy) so close to any earlier week's,
+#: and no more than 1 of 15 equal to one (round 68: the week before copied with three figures moved by a contract was
+#: served fresh at 6 of 6 series, the exact-copy check comparing the week before only).
+NEAR_COPY_SHARE = 0.75
+NEAR_COPY_FIGURES = 6
+NEAR_COPY_CONTRACTS = 2.0
+NEAR_COPY_RELATIVE = 0.001
+
+
+def check_near_copies(rows: Sequence[dict[str, float]], *, what: str) -> CheckResult:
+    """Rows (oldest first) whose figures repeat those of any earlier row, within the NEAR_COPY tolerances, in
+    NEAR_COPY_SHARE of the figures both report: an older week replayed as new, or the week before carried forward
+    with a figure or two moved. Each such row is quarantined."""
+    copies: list[int] = []
+    for i, row in enumerate(rows):
+        for before in rows[:i]:
+            shared = row.keys() & before.keys()
+            if len(shared) < NEAR_COPY_FIGURES:
+                continue
+            close = sum(
+                abs(row[k] - before[k]) <= max(NEAR_COPY_CONTRACTS, NEAR_COPY_RELATIVE * abs(before[k])) for k in shared
+            )
+            if close >= NEAR_COPY_SHARE * len(shared):
+                copies.append(i)
+                break
+    if copies:
+        return _fail(
+            "near_copied_rows",
+            f"{len(copies)} {what} repeating an earlier one's figures quarantined",
+            blocking=False,
+            indices=tuple(copies),
+        )
+    return _ok("near_copied_rows", blocking=False)
+
+
 def frozen_runs(values: Sequence[float], *, run: int = STALE_RUN) -> tuple[int, ...]:
     """Positions inside a run of at least ``run`` identical values (after the run's first), anywhere in the series."""
     out: list[int] = []
