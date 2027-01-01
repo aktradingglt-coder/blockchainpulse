@@ -47,12 +47,7 @@ def _tff_row(day: str, oi: float = 1000.0, shift: int = 0) -> dict[str, str]:
     """A synthetic TFF row; ``shift`` contracts move to dealers from asset managers (longs) and leveraged funds
     (shorts), and to other reportables from non-reportables on both sides (totals unchanged), so two weeks are not
     copies of each other, near or exact."""
-    return {
-        "report_date_as_yyyy_mm_dd": f"{day}T00:00:00.000",
-        "cftc_contract_market_code": "099741",
-        "futonly_or_combined": "FutOnly",
-        "market_and_exchange_names": "EURO FX - CHICAGO MERCANTILE EXCHANGE",
-        "open_interest_all": str(oi),
+    positions = {
         "dealer_positions_long_all": str(100 + shift),
         "dealer_positions_short_all": str(200 + shift),
         "dealer_positions_spread_all": "50",
@@ -67,6 +62,20 @@ def _tff_row(day: str, oi: float = 1000.0, shift: int = 0) -> dict[str, str]:
         "other_rept_positions_spread": "0",
         "nonrept_positions_long_all": str(100 - shift),
         "nonrept_positions_short_all": str(200 - shift),
+    }
+    printed = {}  # the CFTC prints each position's share of open interest and its change (here left blank)
+    for name, value in positions.items():
+        base = name.replace("_positions_", "_")
+        printed["pct_of_oi_" + base] = str(round(100 * float(value) / oi, 1))
+        printed["change_in_" + base] = ""
+    return {
+        "report_date_as_yyyy_mm_dd": f"{day}T00:00:00.000",
+        "cftc_contract_market_code": "099741",
+        "futonly_or_combined": "FutOnly",
+        "market_and_exchange_names": "EURO FX - CHICAGO MERCANTILE EXCHANGE",
+        "open_interest_all": str(oi),
+        **positions,
+        **printed,
     }
 
 

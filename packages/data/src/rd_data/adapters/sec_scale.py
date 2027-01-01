@@ -1322,7 +1322,22 @@ def _disguised_cells(records: list[FundamentalFact]) -> set[int]:
         | _lonely_periods(records)
         | _moved_tags(records)
         | _moved_back(records)
+        | _odd_eps_units(records)
     )
+
+
+def _odd_eps_units(records: list[FundamentalFact]) -> set[int]:
+    """EPS in a unit other than a currency per share (``USD/shares``) or ``pure``: a figure written under another
+    spelling is out of reach of every check that pairs EPS with its unit (round 76: diluted EPS x10 copied beside the
+    genuine figure as ``USD/share`` was served fresh at 5 of 5 filers, COST's 56.6 for 5.66). Of the 123 genuine
+    files' EPS units, 241 are ``USD/shares`` and 20 ``pure`` (judged by the zero-EPS checks); none is another."""
+    return {
+        i
+        for i, f in enumerate(records)
+        if f.concept in {"EarningsPerShareBasic", "EarningsPerShareDiluted"}
+        and f.unit != "pure"
+        and not (f.unit.endswith("/shares") and _is_currency(f.unit.removesuffix("/shares")))
+    }
 
 
 #: Days after the previous original 10-K's period end within which an original 10-Q or 10-K must still touch that

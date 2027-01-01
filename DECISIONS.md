@@ -1343,6 +1343,21 @@ company's very first filing has nothing in the response to be compared with, bey
   60 of 60 weeks served at 6 of 6, Treasury 2,814 points, EIA 60 and 60, Kraken 60 bars, SEC 10 held as before), and
   the 45-filer baseline holds no genuine fact. `as_float`, which reads CFTC's and Kraken's numbers, now takes only a
   plain ASCII decimal: "1_000", other scripts' digits and "nan" or "infinity" read as no number.
+- *Other column spellings, any filler and EPS under another unit (P1 review round 76).* A COT position written under
+  the other spelling `FIELDS` accepts (``prod_merc_positions_long_all`` for ``prod_merc_positions_long``) had its
+  share, printed-change and crop-year columns looked up from that spelling, found none and was not judged: two
+  categories' longs and shorts so exchanged in the newest week were served fresh at 4 of 4 disaggregated and TFF
+  cassettes (producer/merchant long 172,680 for 660,971). The companion columns are now found from either spelling
+  (`_SPELLINGS`), and a position under two names, or with no share or printed change, is refused; every one of the
+  4,080 positions of the recorded rows is spelled the first way, once, with both. A Treasury row moved along with a
+  filler neither blank nor repeated (the midpoint of the neighbours, the day before's value, a nudged cell, an
+  extrapolated end) was not judged (13 of 14 tenors wrong on the newest day): such a row is now judged against the
+  days within three either way (`_moved_any_days`), a day taken as moved when it reads so against more of them than
+  it agrees with; of 3,780 days seeded so in runs of one to three (five fillers, one and two cells) all are held, with
+  about two clean days beside the run held too. On the 2026 file no genuine day is held, and the blank and repeated-cell
+  seeds held rise to 20,628 of 21,276 (D-039). Diluted and basic EPS x10 copied beside the genuine figures under the
+  unit ``USD/share`` was served fresh at 5 of 5 filers (COST 56.6 for 5.66): EPS in a unit other than a currency per
+  share (``<currency>/shares``) or ``pure`` is now held (241 and 20 of the 123 genuine files' EPS units; none other).
 - *Rows moved alike, a move of two cells and crop-year cells left out (P1 review round 75).* Two or three newest
   Treasury days moved alike vouched for each other: blank-shifted at the 4M, 10/20/2026 served 9 of 13 tenors wrong,
   fresh (the 2Y as 4.51 for 4.79), as the blank rule read the other seeded day as a tenor stopping and the shift rule
@@ -1731,12 +1746,14 @@ are on 45 filers' company facts to 2026-12-29.
   the old and other crop years are rewritten to match: they restate every position (2,880 of 2,880 position pairs and
   240 of 240 open interests of the 360 recorded rows add up exactly, the disaggregated report's positions named
   without ``_all``, whose crop years are ``_1`` and ``_2``, included), and a week rewritten in its all-years columns
-  alone is held since round 73, or in the disaggregated report's irregularly named columns since round 74 (the
-  round-61 swap at 4 of the 6 cassettes; the 2 TFF cassettes still serve it). The same holds for
-  two categories exchanged coherently across the whole window (round 57: managed money and other reportables
-  exchanged in every column of all 60 weeks of the crude cassette were served, 172,680 long for 171,973), a column
-  mapping slip with no relation in the source to break; exchanged in the newest week alone, the week is held as a
-  large move against the weeks before.
+  alone is held since round 73, or in the disaggregated report's irregularly named columns since round 74, or under
+  the other spellings `FIELDS` accepts since round 76 (the round-61 swap at 4 of the 6 cassettes; the 2 TFF cassettes
+  still serve it). The same holds for two categories exchanged coherently (round 57: managed money and other
+  reportables exchanged in every column of all 60 weeks of the crude cassette were served, 172,680 long for 171,973;
+  round 76: in the newest week alone, printed changes recomputed and crop years exchanged too, served at 6 of 6
+  cassettes, legacy noncommercial long 1,421,756 for 224,804), a column mapping slip with no relation in the source
+  to break. With the printed changes left as they were, the newest week so exchanged is held (`printed_changes`); no
+  check bounds a category's week-on-week move, as only open-interest moves are bounded.
 - A combined report relabelled futures only with every row's id rewritten to the futures-only kind too (round 62):
   the id is then exactly what a futures-only row's would be, and the positions and open interest carry no mark of
   the options they include.
@@ -1863,11 +1880,13 @@ are on 45 filers' company facts to 2026-12-29.
   day, served fresh), and the check needs a run of at least 3 moved tenors (2 after a blank), at least twice as close
   to their neighbours' yields on a day within five as to their own and 0.03 off their own, so one tenor given its
   neighbour's value (a cell repeated at the 30Y) is the close-tenor case above. A run of days longer than five moved
-  alike two cells, where the run's own ends judge poorly: of 21,276 seeded days on the 201 days of 2026, 889 are
-  served, 849 of them two blanks at the 20Y in runs of 10 or 40 days (like a tenor starting or stopping, with only
-  the 30Y moved after them) and 40 in 40-day runs moved two cells from the 1M. The bounds were measured on that one year
-  alone (the host cannot be reached for others): no genuine day is held, and the nearest a genuine run comes to the
-  factor of 2 is 1.03.
+  alike two cells, where the run's own ends judge poorly: of 21,276 seeded days on the 201 days of 2026 (blank and
+  repeated fillers), 648 are served, every one two blanks at the 20Y in runs of 10 or 40 days (like a tenor starting
+  or stopping, with only the 30Y moved after them). A row moved with any other filler (round 76) is judged against
+  the days within three: of 3,780 and 6,300 days seeded in runs of 6 and 10 days moved alike (five fillers, one
+  and two cells), 231 and 1,412 are served, as the run's days agree with each other; runs of one to three are all
+  held, and about two clean days beside a moved run are held with it (five beside a run of 6 or 10). The bounds were measured on that one year alone (the host cannot be
+  reached for others): no genuine day is held, and the nearest a genuine run comes to the factor of 2 is 1.03.
 
 *Any weekly or daily series.*
 - A whole stale series re-stamped forward, every date moved by the same days and every value kept (round 47: Kraken

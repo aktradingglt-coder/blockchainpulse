@@ -379,14 +379,18 @@ def _moved_days(days: list[tuple[datetime, list[float | None]]]) -> set[datetime
     is at least `SHIFT_RATIO` times nearer its neighbours' yields than its own on a day within `SHIFT_REACH`, or (b)
     it leaves blank a tenor that a day within reach on each side carries (on a day within reach of the file's newest
     or oldest end, one side), as a tenor starts or stops for good; and (c) a day beside a held one with the same
-    filler is held too, so a run of days moved alike is held from a clean day at either end. Measured on the 2026
+    filler is held too, so a run of days moved alike is held from a clean day at either end; and (d) a row moved with
+    any other filler is judged by `_moved_any_days`, against the days within `ANY_FILL_REACH`. Measured on the 2026
     file: 0 of 201 genuine days held; of 21,276 seeded days (right and left, one and two cells, blank and repeated
-    fillers, runs of 1 to 40 days) 20,387 held; the rest are in runs of 10 or 40 days moved two cells, mostly two
-    blanks at the 20Y, which look like a tenor starting or stopping (D-039)."""
+    fillers, runs of 1 to 40 days) 20,628 held, the rest two blanks at the 20Y in runs of 10 or 40 days, which look
+    like a tenor starting or stopping; with any other filler, all of 3,780 in runs of one to three days (D-039)."""
     held: dict[int, set[Seam]] = {}
+    moved_any = _moved_any_days([values for _, values in days])
     for i, (_, values) in enumerate(days):
         seams = _seams_against(values, [days[j][1] for j in _around(i, len(days))])
         blanks = _lone_blanks(days, i)
+        if i in moved_any:
+            seams.add(("any", 0, 0))  # no filler to match a neighbour by
         if seams or blanks:
             held[i] = seams | {("blank", t, 0) for t in blanks}
     grown = True
@@ -394,16 +398,90 @@ def _moved_days(days: list[tuple[datetime, list[float | None]]]) -> set[datetime
         grown = False
         for i in list(held):
             for j in (i - 1, i + 1):
-                if 0 <= j < len(days) and j not in held:
-                    same = _fillers(days[j][1]) & held[i]
-                    if same:
-                        held[j] = same
+                if 0 <= j < len(days):
+                    same = (_fillers(days[j][1]) & held[i]) - held.get(j, set())
+                    if same:  # also into a day another rule held, so the filler passes on through it
+                        held[j] = held.get(j, set()) | same
                         grown = True
     return {days[i][0] for i in held}
 
 
-def _around(i: int, count: int) -> list[int]:
-    return [j for d in range(1, SHIFT_REACH + 1) for j in (i + d, i - d) if 0 <= j < count]
+def _around(i: int, count: int, reach: int = SHIFT_REACH) -> list[int]:
+    return [j for d in range(1, reach + 1) for j in (i + d, i - d) if 0 <= j < count]
+
+
+#: A row moved along with any filler where the move starts, or at its end (round 76: the midpoint of the neighbours,
+#: the day before's value, a nudged cell or an extrapolated end: 13 of 14 tenors served wrong, fresh) is judged
+#: against the days within this many either way ...
+ANY_FILL_REACH = 3
+#: ... its moved run at least this many times nearer its neighbours' yields than its own. On the 201 days of 2026 the
+#: nearest genuine run comes to a factor 1.96 within three days (3.13 within five, on the late-September move, so the
+#: reach stays at three).
+ANY_FILL_RATIO = 3.0
+
+
+#: ... and a day agrees with another when no run is even this many times nearer the other's neighbours than its own.
+ANY_FILL_AGREE = 2.0
+
+
+def _moved_any_days(days: list[list[float | None]]) -> set[int]:
+    """Days whose row sits on its neighbours' yields of a day within `ANY_FILL_REACH` by `ANY_FILL_RATIO` or more
+    (`_along_ratio`). A clean day beside a moved one reads as moved against it too, so a day is taken as moved when it
+    reads so against more days around it than it agrees with, and so is a day beside one taken so that agrees with it
+    and reads as moved against any day; then any other day reading as moved against a day not taken so is held too (a
+    run of days that agrees with the days on one side and not the other cannot be told apart from them). On the 201
+    days of 2026 none is held; of 3,780 seeded days in runs of one to three (five fillers, one and two cells) all are,
+    with about two clean days beside the run; of runs of 6 and 10 days, 231 of 3,780 and 1,412 of 6,300 are served,
+    as the run's days agree with each other (D-039)."""
+    count = len(days)
+    ratio = {(i, j): _along_ratio(days[i], days[j]) for i in range(count) for j in _around(i, count, ANY_FILL_REACH)}
+    moved = {i: {j for j in _around(i, count, ANY_FILL_REACH) if ratio[i, j] >= ANY_FILL_RATIO} for i in range(count)}
+    agree = {i: {j for j in _around(i, count, ANY_FILL_REACH) if ratio[i, j] < ANY_FILL_AGREE} for i in range(count)}
+    taken = {i for i in range(count) if len(moved[i]) > len(agree[i])}
+    grown = True
+    while grown:
+        grown = False
+        for i in list(taken):
+            for j in (i - 1, i + 1):
+                if 0 <= j < count and j not in taken and moved[j] and i in agree[j] and j in agree[i]:
+                    taken.add(j)
+                    grown = True
+    return taken | {i for i in range(count) if moved[i] - taken}
+
+
+def _along_ratio(values: list[float | None], ref: list[float | None]) -> float:
+    """The most times nearer a run of `values` to the end of the row (right: after any one or two filler cells; left:
+    up to any one or two filled at the end) sits to `ref`'s neighbouring yields than to its own, over runs of at least
+    `SHIFT_MIN_RUN` tenors at least `SHIFT_FLOOR` off their own."""
+    n = len(values)
+    if len(ref) != n:
+        return 0.0
+    best = 0.0
+    for s in range(1, SHIFT_MAX_CELLS + 1):
+        # right: cells k >= p + s came from k - s; left: cells q <= k < n - s came from k + s. Each run is a suffix
+        # of its range, so suffix sums give every start at once.
+        for starts, cells, source in (
+            (range(1 + s, n - SHIFT_MIN_RUN + 1), range(s, n), -s),
+            (range(n - s - SHIFT_MIN_RUN + 1), range(n - s), s),
+        ):
+            own_sum = along_sum = 0.0
+            valid = 0
+            suffix: dict[int, tuple[float, float, int]] = {}
+            for k in reversed(cells):
+                v, r, a = values[k], ref[k], ref[k + source]
+                if v is not None and r is not None and a is not None:
+                    own_sum += abs(v - r)
+                    along_sum += abs(v - a)
+                    valid += 1
+                suffix[k] = (own_sum, along_sum, valid)
+            for start in starts:
+                own_total, along_total, count = suffix[start]
+                if count < SHIFT_MIN_RUN:
+                    continue
+                own, along = own_total / count, along_total / count
+                if own >= SHIFT_FLOOR:
+                    best = max(best, own / along if along > 0 else float("inf"))
+    return best
 
 
 def _runs(values: list[float | None]) -> list[tuple[Seam, list[tuple[int, int]]]]:

@@ -8961,7 +8961,16 @@ async def test_a_treasury_row_a_field_long_or_short_anywhere_is_refused(row: int
     + [((1, 2), 12, "blank", 1)]  # repeated at the 30Y, one tenor takes its neighbour's value: the close-tenor limit
     + [((1, 2, 3), 1, "repeat", 1), ((-1, -2), 1, "repeat", 1), ((1, 2), 0, "left", 1)]
     + [((1,), at, fill, 2) for at in (1, 7) for fill in ("blank", "repeat")]
-    + [(tuple(range(1, 41)), 1, "repeat", 1), (tuple(range(60, 100)), 7, "repeat", 2)],
+    + [(tuple(range(1, 41)), 1, "repeat", 1), (tuple(range(60, 100)), 7, "repeat", 2)]
+    + [
+        ((r,), at, fill, c)
+        for r in (1, 50)
+        for at in (1, 7)
+        for fill in ("midpoint", "day_before", "nudged")
+        for c in (1, 2)
+    ]
+    + [((1, 2), 1, "midpoint", 1), ((1, 2, 3), 7, "day_before", 1), ((-1,), 1, "nudged", 1)]
+    + [((r,), at, "left_extrapolated", 1) for r in (1, 50) for at in (0, 5)],
 )
 async def test_a_treasury_row_with_its_cells_moved_along_is_held(
     rows: tuple[int, ...], at: int, fill: str, cells: int
@@ -8975,7 +8984,9 @@ async def test_a_treasury_row_with_its_cells_moved_along_is_held(
     the day's yields then sit on their neighbours' of a day around it, and it is held too. Round 75: the two or three
     newest days moved alike vouched for each other (blank at the 4M: 9 of 13 wrong, fresh), and a move of two cells
     was not judged; each day is now judged against the days within five either way, and a day beside a held one with
-    the same filler is held too, so a run of 40 days moved alike is held from the clean day at its end."""
+    the same filler is held too, so a run of 40 days moved alike is held from the clean day at its end. Round 76: with
+    any other filler (the midpoint of the neighbours, the day before's value, a nudged cell, an extrapolated end) the
+    newest day served 13 of 14 tenors wrong, fresh; such a row is judged against the days within three either way."""
     moved_days: list[datetime] = []
 
     def moved(table: list[list[str]]) -> None:
@@ -8984,6 +8995,22 @@ async def test_a_treasury_row_with_its_cells_moved_along_is_held(
             moved_days.append(datetime.strptime(cells_[0], "%m/%d/%Y").replace(tzinfo=UTC))
             if fill == "left":
                 table[row] = [cells_[0], *cells_[1 + cells :], *[cells_[-1]] * cells]
+            elif fill == "left_extrapolated":  # moved left from ``at``, the end carried on by the last step
+                step = float(cells_[-1]) - float(cells_[-2])
+                table[row] = [
+                    *cells_[: at + 1],
+                    *cells_[at + 1 + cells :],
+                    *[f"{float(cells_[-1]) + step:.2f}"] * cells,
+                ]
+            elif fill in ("midpoint", "day_before", "nudged"):  # round 76: a filler neither blank nor repeated
+                if fill == "midpoint":
+                    filler = f"{(float(cells_[at]) + float(cells_[at + 1])) / 2:.2f}"
+                elif fill == "nudged":
+                    filler = f"{float(cells_[at]) + 0.01:.2f}"
+                else:
+                    older = table[row + 1] if row + 1 < len(table) and row != -1 else table[row - 1]
+                    filler = older[at + 1]
+                table[row] = [*cells_[: at + 1], *[filler] * cells, *cells_[at + 1 : -cells]]
             elif fill == "blank":
                 table[row] = [*cells_[:at], *[""] * cells, *cells_[at:-cells]]
             else:  # the cell before ``at`` repeated
@@ -9149,3 +9176,65 @@ def test_a_cot_position_without_its_crop_year_cells_disagrees(report_type: str, 
             else:
                 newest[cell] = None
             assert not crop_years_agree(newest, report_type), cell
+
+
+@pytest.mark.parametrize("unit", ["USD/share", "USD/shares_unit", "EPS"])
+async def test_eps_copied_under_another_unit_spelling_is_held(unit: str) -> None:
+    """Synthetic (round 76): the newest filing's diluted and basic EPS x10 copied beside the genuine figures under the
+    unit `USD/share` was served fresh at 5 of 5 filers (COST's 56.6 for 5.66). EPS is filed in a currency per share or
+    `pure` (241 and 20 of the 123 genuine files' EPS units): any other unit is held. AMZN's newest 10-K so seeded."""
+    eps = ("EarningsPerShareDiluted", "EarningsPerShareBasic")
+
+    def edit(data: dict[str, Any]) -> None:
+        for name in eps:
+            units = data["facts"]["us-gaap"][name]["units"]
+            units[unit] = [dict(f, val=f["val"] * 10) for f in units["USD/shares"] if f["accn"] == NEWEST_10K]
+
+    resp = await _replay(
+        SecEdgarAdapter,
+        _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+        {0: _json_edit(edit)},
+        now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+    )
+    facts = [f for f in resp.records if isinstance(f, FundamentalFact) and f.concept in eps]
+    assert not [f for f in facts if f.unit == unit]
+    assert [f for f in facts if f.unit == "USD/shares" and f.accession == NEWEST_10K]  # the genuine figures served
+
+
+@pytest.mark.parametrize("report_type", ["disaggregated", "tff"])
+@pytest.mark.parametrize("how", ["other_spelling", "both_spellings", "no_printed_change"])
+async def test_a_cot_position_under_another_spelling_is_judged(report_type: cftc.ReportType, how: str) -> None:
+    """Synthetic (round 76): the newest week's longs of two categories exchanged, and their shorts, written under the
+    other spelling `FIELDS` accepts (``prod_merc_positions_long_all`` for ``prod_merc_positions_long``) was served at
+    4 of 4 disaggregated and TFF cassettes (producer/merchant long 172,680 for 660,971), as the share, printed-change
+    and crop-year columns were looked up from the spelling read and none was found. Every one of the 4,080 positions
+    of the recorded rows is spelled the first way, once, with its share and its printed change: the companion columns
+    are now found from either spelling, a position with no share or printed change is refused, and so is one under
+    two names."""
+    first, second = (
+        ("producer_merchant", "other_reportables")
+        if report_type == "disaggregated"
+        else (
+            "asset_manager",
+            "leveraged_funds",
+        )
+    )
+    long_f = FIELDS[report_type][first][0][0]
+    request = _plan(CftcAdapter, RequestKind.COT, report_type=report_type, futures_only=None)
+
+    def edit(rows: list[dict[str, Any]]) -> None:
+        newest = max(range(len(rows)), key=lambda k: rows[k]["report_date_as_yyyy_mm_dd"])
+        row = rows[newest]
+        if how == "other_spelling":  # the two categories' longs exchanged, and their shorts, under the other names
+            (long_a, short_a, _), (long_b, short_b, _) = FIELDS[report_type][first], FIELDS[report_type][second]
+            for names_a, names_b in ((long_a, long_b), (short_a, short_b)):
+                value_a, value_b = row.pop(names_a[0]), row.pop(names_b[0])
+                row[names_a[-1]], row[names_b[-1]] = value_b, value_a
+        elif how == "both_spellings":
+            row[long_f + "_all"] = row[long_f]
+        else:
+            del row["change_in_" + long_f.replace("_positions_", "_")]
+
+    with contextlib.suppress(DataQualityError, Stale):
+        resp = await _replay(CftcAdapter, request, {0: _json_edit(edit)})
+        raise AssertionError(f"served: {resp.freshness}")

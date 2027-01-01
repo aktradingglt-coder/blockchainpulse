@@ -131,11 +131,6 @@ def _first(row: Mapping[str, Any], names: tuple[str, ...]) -> float | None:
 SHARE_TOLERANCE = 0.06
 
 
-def _share_field(position_field: str) -> str:
-    """``m_money_positions_long_all`` -> ``pct_of_oi_m_money_long_all`` (and the ``swap__positions`` quirk)."""
-    return "pct_of_oi_" + position_field.replace("__positions_", "_").replace("_positions_", "_")
-
-
 def _derived_field(row: Mapping[str, Any], prefix: str, position_field: str) -> str | None:
     """The share (``pct_of_oi_``) or change (``change_in_``) column the row prints for a spreading position. The
     CFTC's spreading names are irregular (``noncomm_postions_spread_all`` -> ``pct_of_oi_noncomm_spread``,
@@ -152,14 +147,22 @@ def _spread_unshared(row: Mapping[str, Any], names: tuple[str, ...], value: floa
     points)."""
     name = next((n for n in names if n in row), None)
     share_field = _derived_field(row, "pct_of_oi_", name) if name else None
-    share = as_float(row.get(share_field)) if share_field else None
+    if share_field is None:
+        return True  # round 76: every recorded spreading position prints its share
+    share = as_float(row.get(share_field))
     return share is not None and oi > 0 and abs(100 * value / oi - share) > SHARE_TOLERANCE
 
 
 def _unshared(row: Mapping[str, Any], names: tuple[str, ...], value: float, oi: float) -> bool:
-    """Whether the row prints a share of open interest for this position that the position does not give."""
+    """Whether the row prints no share of open interest for this position, or one the position does not give. The
+    share column is found from the spelling the position was read under (round 76: a position written under its other
+    spelling found no share column and was served, producer/merchant long 172,680 for 660,971); every one of the 4,080
+    positions on the recorded rows has one."""
     name = next((n for n in names if n in row), None)
-    share = as_float(row.get(_share_field(name))) if name else None
+    share_field = _derived_field(row, "pct_of_oi_", name) if name else None
+    if share_field is None:
+        return True
+    share = as_float(row.get(share_field))
     return share is not None and oi > 0 and abs(100 * value / oi - share) > SHARE_TOLERANCE
 
 
@@ -203,6 +206,17 @@ CROP_YEARS: dict[str, tuple[tuple[str, str, str], ...]] = {
 }
 
 
+#: Every spelling a position may be read under (`FIELDS`), by each of them.
+_SPELLINGS: dict[str, tuple[str, ...]] = {
+    name: names
+    for categories in FIELDS.values()
+    for triple in categories.values()
+    for names in triple
+    if names
+    for name in names
+}
+
+
 def crop_years_agree(row: Mapping[str, Any], report_type: str) -> bool:
     """Every position and the open interest equal their old and other crop years' figures added (legacy and
     disaggregated reports restate each in its crop-year columns, `CROP_YEARS`: 2,880 of 2,880 position pairs and 240
@@ -210,11 +224,13 @@ def crop_years_agree(row: Mapping[str, Any], report_type: str) -> bool:
     its all-years columns alone breaks this (round 73: long and short exchanged, shares and printed changes
     recomputed, were served fresh at 6 of 6 cassettes; round 74: in the disaggregated report's irregularly named
     columns). A crop-year cell left out or empty beside its all-years figure disagrees too (round 75: the swapped
-    week's crop-year cells removed or nulled was served fresh at 4 of 4 cassettes); no recorded row lacks one."""
+    week's crop-year cells removed or nulled was served fresh at 4 of 4 cassettes); no recorded row lacks one. The
+    position is read under whichever spelling the row carries (round 76: the swap written under the other spellings
+    skipped this check)."""
     for total, old, other in CROP_YEARS.get(report_type, ()):
-        value = row.get(total)
+        value = next((row[n] for n in _SPELLINGS.get(total, (total,)) if n in row), None)
         if value is None:
-            continue  # the position itself is missing: the schema checks judge that
+            continue  # the position is missing under every spelling: reading the row refuses it
         try:
             if abs(float(value) - float(row[old]) - float(row[other])) > CROP_YEAR_TOLERANCE:
                 return False
@@ -239,11 +255,6 @@ def check_crop_years(agree: list[bool]) -> CheckResult:
 CROP_YEAR_TOLERANCE = 0.5
 
 
-def _change_field(position_field: str) -> str:
-    """``m_money_positions_long_all`` -> ``change_in_m_money_long_all`` (and the ``swap__positions`` quirk)."""
-    return "change_in_" + position_field.replace("__positions_", "_").replace("_positions_", "_")
-
-
 def _figures(report: PositioningReport) -> dict[str, float]:
     """A week's open interest and every category's long, short and spreading positions, by name."""
     out = {"open_interest": report.open_interest}
@@ -265,8 +276,9 @@ def _changes(row: Mapping[str, Any], report_type: ReportType) -> dict[str, tuple
         for names in (long_f, short_f):
             name = next((n for n in names if n in row), None)
             value = as_float(row.get(name)) if name else None
+            change_field = _derived_field(row, "change_in_", name) if name else None
             if name and value is not None:
-                out[names[0]] = (value, as_float(row.get(_change_field(name))))
+                out[names[0]] = (value, as_float(row.get(change_field)) if change_field else None)
         name = next((n for n in spread_f or () if n in row), None)
         value = as_float(row.get(name)) if name else None
         change_field = _derived_field(row, "change_in_", name) if name else None
@@ -503,6 +515,12 @@ class CftcAdapter(BaseAdapter):
         if oi is None:
             raise KeyError("open_interest_all")
         for category, (long_f, short_f, spread_f) in FIELDS[report_type].items():
+            for names in (long_f, short_f, spread_f or ()):
+                if sum(n in row for n in names) > 1:  # round 76: every recorded row spells each position once
+                    raise ValueError(f"{category} position written under two names")
+                name = next((n for n in names if n in row), None)
+                if name and _derived_field(row, "change_in_", name) is None:
+                    raise ValueError(f"{category} position with no printed change")  # 4,080 of 4,080 recorded have one
             long_v, short_v = _first(row, long_f), _first(row, short_f)
             if long_v is None or short_v is None:
                 raise KeyError(f"missing {category} fields")
