@@ -447,9 +447,15 @@ class SecEdgarAdapter(BaseAdapter):
         unread_later, unread_notes = (
             _withheld_newer_filing(withheld, records, latest_allowed) if as_of is not None else ([], [])
         )
-        if (later := sorted({*held_later, *unread_later})) and as_of is not None:
+        cover_later = _cover_only_later(records, removed, as_of)
+        if (later := sorted({*held_later, *unread_later, *cover_later})) and as_of is not None:
             superseded_at = datetime.combine(later[0], datetime.min.time(), tzinfo=UTC)
         notes += unread_notes
+        if cover_later and as_of is not None:
+            notes.append(
+                f"The 10-Q or 10-K of {cover_later[0].isoformat()} carries its cover page but none of its figures; the "
+                f"latest figures shown are from the filing of {as_of.isoformat()} and are judged stale a week after it."
+            )
         if held_later and as_of is not None:
             notes.append(
                 f"The current-period figures of the filing of {held_later[0].isoformat()} are held as likely scale or "
@@ -654,6 +660,25 @@ def _read_facts(
                         # a malformed row outside the requested concepts is not counted against the response
                         seen[read] += 1
     return records, seen, withheld
+
+
+def _cover_only_later(records: list[FundamentalFact], removed: list[FundamentalFact], as_of: date | None) -> list[date]:
+    """Filing dates of original 10-Qs and 10-Ks filed after the figures shown with none of their figures served (their
+    cover page alone, or the few facts left misdated): the filing exists and its figures are missing, so it supersedes
+    the older ones. Of 6,480 original 10-Qs and 10-Ks of 123 filers' company facts, 2 carry no figure, and neither is
+    its filer's newest (round 72: AMZN's, MSFT's and KO's newest 10-Q stripped of its us-gaap facts, its cover facts
+    kept, left the older figures served fresh; GAP's kept two srt facts, which then left it out as misdated)."""
+    if as_of is None:
+        return []
+    with_figures = set(current_columns(records))
+    candidates = (*records, *removed)
+    return sorted(
+        {
+            f.filed
+            for f in candidates
+            if f.form in ("10-Q", "10-K") and f.accession not in with_figures and f.filed > as_of
+        }
+    )
 
 
 def _withheld_newer_filing(

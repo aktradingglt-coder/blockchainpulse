@@ -3,7 +3,7 @@
 This is the fixed catalogue of seeded bad data that P1 exit criterion 2 ("QA checks catch seeded bad data") is judged
 against (D-038). It has three parts:
 
-- **Caught**: every seed class found in P1 review rounds 1–71 that the QA now holds (quarantines) or refuses (a typed
+- **Caught**: every seed class found in P1 review rounds 1–72 that the QA now holds (quarantines) or refuses (a typed
   error, or a response refused as stale once the seeded rows are held). Each row names the test that seeds it,
   through the real adapter path or the check's own function, and asserts that outcome. Every listed test runs in CI.
 - **Stated limits**: seed classes the QA does not catch, or only flags while serving. Each is recorded in D-039 with
@@ -247,6 +247,8 @@ its outcome.
 | Synthetic (round 70): a 10-Q whose year-end comparative balances are the previous 10-Q's quarter-end balances (served at 5 of 5 filers, MSFT's receivables 60,041M for 80,876M). Against what earlier filings gave, the column repeats the last quarter-end and not its own year-end: those cells are held; a genuine comparative is not. | `test_a_year_end_comparative_given_the_last_quarters_balances_is_held` (`test_hardening.py`) |
 | Synthetic: an 8-K of AAPL's filings list given another form with its items kept, or its proxy statement given another form with its description kept: each was served under the new form (an 8-K vanished from an 8-K monitor, at 121 of 121 lists). Item codes appear on 8-K, 8-K/A, ABS-15G and 8-K12B rows only, and a description naming a proxy statement on 14A forms only, on 149,478 rows of 122 filers' lists: held. | `test_a_current_report_or_proxy_relabelled_another_form_is_held` (`test_hardening.py`) |
 | Synthetic: AAPL's newest DEF 14A given the form S-8 (its meeting date, which no S-8 carries, cleared): served as an S-8. A description naming a proxy statement is on 14A forms only (2,889 rows of 122 filers' lists): held. | `test_a_proxy_statement_relabelled_another_form_is_held` (`test_hardening.py`) |
+| Synthetic: AMZN's, MSFT's and KO's newest 10-Q with its us-gaap facts removed, given the form 8-K or moved to another taxonomy, its cover facts kept: the cover facts kept the filing's date as the latest filed, the older figures were served fresh with no note (28 of 40 filers). Of 6,480 original 10-Qs and 10-Ks of 123 filers, 2 carry no figure and neither is its filer's newest: AMZN's newest 10-K so stripped supersedes the figures, stale a week after it, with a note. | `test_a_newest_filing_left_with_its_cover_page_alone_turns_the_figures_stale` (`test_hardening.py`) |
+| Synthetic: DIS's net income relabelled EUR across its whole history: its 10-K/A 0001744489-24-000064 carries three net income cells alone, so EUR became that filing's reporting currency and the three were served. A filing names its own currency only with three or more currency lines (of the 45 filers' filings only that one has fewer): the company's currency judges it, and every relabelled cell is held. | `test_a_line_relabelled_across_its_history_is_held_in_a_filing_of_that_line_alone` (`test_hardening.py`) |
 
 ### CFTC Commitments of Traders
 
@@ -533,7 +535,7 @@ These tests assert a warning, not a hold.
 - The filings list's accession column shifted a row: the neighbour's accession carries the same year at 28,006 of 28,010 genuine rows and nothing else in the list anchors it.
 - The filings list's date columns shifted a row within one accession year: no other date relation breaks (round 62).
 - Net income's sign flipped in the newest filing where EPS disagrees in sign and no income-to-common line is tagged (COST; 64 of 20,944 genuine periods disagree).
-- A filings-list report date moved within its form's genuine range: an 8-K's event moved back up to 450 days (genuine 8-Ks reach 371), a Form 4's by any amount, a proxy statement's meeting up to 120 days ahead, a form with no bound moved back, a 10-Q's or 10-K's moved between the periods of the filings around it (round 57), also when the whole report-date column is shifted one row (served at 26 of 122 lists in round 71; each moved date stays in filing order and within its form's range).
+- A filings-list report date moved within its form's genuine range: an 8-K's event moved back up to 450 days (genuine 8-Ks reach 371), a Form 4's by any amount, a proxy statement's meeting up to 120 days ahead, a form with no bound moved back, a 10-Q's or 10-K's moved between the periods of the filings around it (round 57), also when the whole report-date column is shifted one row (served at 26 of 122 lists in round 71; each moved date stays in filing order and within its form's range), or the two newest 10-Qs exchange report dates (served at 23 of 122 lists in round 72; a document named for its ticker and report date is checked, and looser date-bearing names disagree with 25 of 766 genuine report dates).
 - An 8-K relabelled as another form that lists items (8-K12B, ABS-15G: 7 genuine rows, carrying items, XBRL and documents named for an 8-K as 8-Ks do); since round 71 items under any other form, or a proxy statement's document or description under a form outside the 14A family, are held.
 - An XBRL filing that is no 10-Q or 10-K relabelled as its own amendment or original (its core type is "XBRL"), a filing relabelled with its core type rewritten to match, and a 10-Q relabelled 10-K (or back) whose description names no form: genuine rows of 122 filers break every marker rule on those forms (rounds 57, 59).
 - A 10-Q relabelled 10-QT, or a 10-K relabelled 10-KT, with its dates and description kept: a transition report carries XBRL and reports on a period as its base form does (round 59).
@@ -547,6 +549,9 @@ These tests assert a warning, not a hold.
 - The cover page's public float x10: 29 of 1,463 genuine 10-K and 10-K/A float steps already move 10x or more (27 of 1,398 for 10-Ks alone; D-039, round 68).
 - A zero EPS whose filing's net income and income to common for the period are removed or zeroed too: other income lines sit at up to $2.66 a share beside genuine zero EPS (D-039, round 65).
 - A filing with under 0.35 of its current column set to 0 (genuine filings reach 0.289; D-039, round 65).
+- A newest 10-Q or 10-K removed whole from company facts (round 72): at BRK, META, F and NKE the newest 10-Q carries
+  no cover fact, so with its us-gaap facts gone nothing shows it existed and the older figures stay fresh until their
+  usual cadence runs out (10 to 23 days after it). A filing with any fact left supersedes them (D-039).
 
 ### CFTC
 - A combined report relabelled futures only with each row's id rewritten to the futures-only kind too (round 62).

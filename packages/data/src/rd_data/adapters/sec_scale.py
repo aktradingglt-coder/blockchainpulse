@@ -2460,10 +2460,18 @@ _MONEY_HEADLINES = frozenset(
 _DEBT_IN_CURRENCIES = frozenset({"LongTermDebt", "LongTermDebtNoncurrent", "LongTermDebtCurrent"})
 
 
+#: A filing's current column names its reporting currency only with at least this many currency lines; a smaller
+#: filing is judged in the company's (round 72: DIS's 10-K/A 0001744489-24-000064 carries three net income cells
+#: alone, so its net income relabelled EUR across the whole history made EUR its currency and was served; of the 45
+#: filers' filings only that one has fewer than three).
+REPORTING_COLUMN_LINES = 3
+
+
 def unit_class_slips(records: list[FundamentalFact]) -> set[int]:
     """A fact in a unit its concept never carries: a share count in a currency, EPS in a currency or in shares, or a
-    money headline in anything but its filing's reporting currency (its current column's most common unit, else the
-    company's most common currency). Only long-term debt is reported in another currency beside its total, and then
+    money headline in anything but its filing's reporting currency (its current column's most common unit, when the
+    column has REPORTING_COLUMN_LINES currency lines, else the company's most common currency). Only long-term debt
+    is reported in another currency beside its total, and then
     only with a fact of the reporting currency for the same period (PEP's current debt in euros and Canadian dollars
     is a detail of its dollar total: the only 5 of 302,749 genuine money-headline cells of 123 filers in two units;
     round 56: HD's revenue copied in euros beside its dollar figure, AAPL's net income in pounds, KO's revenue as
@@ -2473,7 +2481,11 @@ def unit_class_slips(records: list[FundamentalFact]) -> set[int]:
     currency per share or, at 10 filers' 2009-2010 filings, 'pure'; no share count carries a currency, and every money
     headline is in its filing's reporting currency, long-term debt also beside it."""
     columns = current_columns(records)
-    reporting = {acc: Counter(records[i].unit for i in idx).most_common(1)[0][0] for acc, idx in columns.items()}
+    reporting = {
+        acc: Counter(records[i].unit for i in idx).most_common(1)[0][0]
+        for acc, idx in columns.items()
+        if len({records[i].concept for i in idx}) >= REPORTING_COLUMN_LINES
+    }
     currencies = Counter(f.unit for f in records if _is_currency(f.unit))
     usual = currencies.most_common(1)[0][0] if currencies else None
     in_reporting = {

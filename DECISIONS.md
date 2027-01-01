@@ -1343,6 +1343,19 @@ company's very first filing has nothing in the response to be compared with, bey
   60 of 60 weeks served at 6 of 6, Treasury 2,814 points, EIA 60 and 60, Kraken 60 bars, SEC 10 held as before), and
   the 45-filer baseline holds no genuine fact. `as_float`, which reads CFTC's and Kraken's numbers, now takes only a
   plain ASCII decimal: "1_000", other scripts' digits and "nan" or "infinity" read as no number.
+- *A filing left with its cover page, and a filing of one line (P1 review round 72).* A newest 10-Q or 10-K whose
+  us-gaap facts were removed, given another form or moved to another taxonomy, its cover (dei) facts kept, left the
+  older figures served fresh with no note at 28 of 40 filers: the cover facts kept the filing's date as the latest
+  filed, so the filing was never taken as a newer one left out. An original 10-Q or 10-K filed after the figures
+  shown with none of its figures served (its cover alone, or the few facts left misdated, as GAP's two srt facts
+  were) now supersedes them: stale a week after it, with a note. Of 6,480 original 10-Qs and 10-Ks of 123 filers' company
+  facts, 2 carry no figure and neither is its filer's newest; the 45-filer baseline and the 78 others are unchanged.
+  With the newest filing's us-gaap facts removed, 41 of 45 filers are now stale a week after it (13 of 45 were
+  before); the other 4 carry no cover fact in that filing, which then leaves no trace (D-039).
+  DIS's net income relabelled EUR across its history was served in its 10-K/A 0001744489-24-000064, whose only
+  currency facts are three net income cells, so EUR became that filing's currency: a filing names its own currency
+  only with three or more currency lines (`REPORTING_COLUMN_LINES`; of the 45 filers' filings only that one has
+  fewer), else the company's currency judges it, and all 121 relabelled cells are held.
 - *A form's markers and a contract sent twice (P1 review round 71).* The filings list required items on an 8-K but
   took any form outside the periodic family as given, so an XBRL 8-K relabelled S-8, DEF 14A or SCHEDULE 13G/A, its
   items kept, was served under that form at 121 of 121 lists (Boeing's 8-K of items 2.02 and 9.01 as an S-8, gone
@@ -1711,12 +1724,20 @@ are on 45 filers' company facts to 2026-12-29.
 - The filings list's date columns shifted a row within one accession year (round 62): a list whose filings all fall
   in one year (1 of 122 genuine lists, a new filer's 35 filings) or a shift of rows inside one year shows nothing,
   as every other date relation (order, acceptance before filing, report before filing) moves with the rows.
+- A newest 10-Q or 10-K removed whole from company facts (round 72): BRK, META, F and NKE report no cover fact in
+  their newest 10-Q, so with its us-gaap facts gone nothing in the response shows the filing existed, and the older
+  figures are fresh until their usual cadence runs out (stale 10 to 23 days after the missing filing's date, at 4 of
+  45 filers). Company facts alone cannot tell a missing filing from one not yet made; a filing with any fact left is
+  caught.
 - A filings-list report date moved within its form's genuine range (round 57): an 8-K's event moved back up to 450
   days (genuine 8-Ks report up to 371 days back; the reviewer's 8-K moved back 60 or 365 days is served on 120 of
   121 lists), a Form 4's by any amount (genuine lags reach 6,210 days), a proxy statement's meeting moved up to 120
   days ahead, or a form with no bound (D-036 round 57) moved back; a 10-Q's or 10-K's moved between the periods of
   the filings around it (the newest 10-K moved back 120 days is served on 6 of 120 lists; the whole report-date
-  column shifted one row is served at 26 of 122 lists, round 71, each moved date in filing order and in range). Report dates are as
+  column shifted one row is served at 26 of 122 lists, round 71, each moved date in filing order and in range; the
+  two newest 10-Qs exchanging report dates at 23 of 122, round 72: a document named for its ticker and report date
+  is checked, 1,967 of 1,967 genuine, but looser date-bearing names disagree with 25 of 766 genuine report dates,
+  mmm-20200428x10q.htm for a quarter ending 2020-03-31). Report dates are as
   loose as the genuine ones they are measured against; the filings list's dates are an index, and the figures
   served come from company facts, whose period dates are judged there.
 - An 8-K relabelled as another form that lists items, 8-K12B or ABS-15G (round 71): the 7 such genuine rows of 122

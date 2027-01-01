@@ -8865,3 +8865,64 @@ async def test_a_kraken_candle_volume_written_nan_is_a_rejected_row() -> None:
     cassette = Cassette.load(CASSETTES / "kraken_futures" / cassette_name(request))
     with pytest.raises(DataQualityError, match="schema"):
         await _replay(KrakenFuturesAdapter, request, {i: _json_edit(edit) for i in range(len(cassette.interactions))})
+
+
+# --- review round 72 (P1) ---
+
+
+@pytest.mark.parametrize("how", ["removed", "8-K", "ifrs-full"])
+async def test_a_newest_filing_left_with_its_cover_page_alone_turns_the_figures_stale(how: str) -> None:
+    """Synthetic: AMZN's, MSFT's and KO's newest 10-Q with its us-gaap facts removed, given the form 8-K or moved to
+    another taxonomy, its cover facts kept: the cover facts kept the filing's date as the latest filed, the older
+    figures were served fresh with no note (28 of 40 filers). Of 6,480 original 10-Qs and 10-Ks of 123 filers, 2 carry
+    no figure and neither is its filer's newest: AMZN's newest 10-K so stripped supersedes the figures, stale a week
+    after it, with a note."""
+
+    def edit(data: dict[str, Any]) -> None:
+        moved: dict[str, Any] = {}
+        for concept, body in data["facts"]["us-gaap"].items():
+            for unit, facts in body["units"].items():
+                mine = [f for f in facts if f.get("accn") == NEWEST_10K]
+                if how == "8-K":
+                    for f in mine:
+                        f["form"] = "8-K"
+                    continue
+                body["units"][unit] = [f for f in facts if f.get("accn") != NEWEST_10K]
+                if how == "ifrs-full" and mine:
+                    moved.setdefault(concept, {"units": {}})["units"][unit] = mine
+        if moved:
+            data["facts"]["ifrs-full"] = moved
+
+    resp = await _replay(
+        SecEdgarAdapter,
+        _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+        {0: _json_edit(edit)},
+        now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+    )
+    assert not [
+        f for f in resp.records if isinstance(f, FundamentalFact) and f.accession == NEWEST_10K and f.taxonomy != "dei"
+    ]
+    assert resp.freshness is not None
+    assert resp.freshness.status is Freshness.STALE
+    assert any("carries its cover page but none of its figures" in n for n in resp.notes)
+
+
+def test_a_line_relabelled_across_its_history_is_held_in_a_filing_of_that_line_alone() -> None:
+    """Synthetic: DIS's net income relabelled EUR across its whole history: its 10-K/A 0001744489-24-000064 carries
+    three net income cells alone, so EUR became that filing's reporting currency and the three were served. A filing
+    names its own currency only with three or more currency lines (of the 45 filers' filings only that one has
+    fewer): the company's currency judges it, and every relabelled cell is held."""
+    from rd_data.adapters.sec_scale import unit_class_slips  # noqa: PLC0415 - local to this test
+
+    year = (date(2025, 1, 1), date(2025, 12, 31))
+    k = _synthetic_filing(
+        "k", date(2026, 2, 10), [*_flows(year, 100.0, 7.0), ("NetIncomeLoss", *year, 50.0)], form="10-K"
+    )
+    years = [(date(y, 1, 1), date(y, 12, 31)) for y in (2022, 2023, 2024)]
+    amendment = _synthetic_filing(
+        "ka", date(2026, 3, 1), [("NetIncomeLoss", a, b, 40.0 + n) for n, (a, b) in enumerate(years)], form="10-K/A"
+    )
+    records = [f.model_copy(update={"unit": "EUR"}) if f.concept == "NetIncomeLoss" else f for f in [*k, *amendment]]
+    held = unit_class_slips(records)
+    assert {i for i, f in enumerate(records) if f.concept == "NetIncomeLoss"} <= held
+    assert not unit_class_slips([*k, *amendment])
