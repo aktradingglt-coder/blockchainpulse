@@ -1343,6 +1343,19 @@ company's very first filing has nothing in the response to be compared with, bey
   60 of 60 weeks served at 6 of 6, Treasury 2,814 points, EIA 60 and 60, Kraken 60 bars, SEC 10 held as before), and
   the 45-filer baseline holds no genuine fact. `as_float`, which reads CFTC's and Kraken's numbers, now takes only a
   plain ASCII decimal: "1_000", other scripts' digits and "nan" or "infinity" read as no number.
+- *Irregular crop-year names and a row moved along without a blank (P1 review round 74).* The crop-year check read
+  only ``<x>_all`` against ``<x>_old`` plus ``<x>_other``, but the disaggregated report names producer/merchant,
+  other reportable, managed-money spreading and total reportable short positions without ``_all``, with crop years
+  ``_1`` and ``_2``: a coherent long/short swap rewriting only the regular names' crop years was served fresh at both
+  disaggregated cassettes (producer/merchant long 660,971 for 307,828). Those names are read too: 2,880 of 2,880
+  position pairs and 240 of 240 open interests of the recorded rows add up, and the swap is held, stale. A Treasury
+  row moved along by a repeated cell (or its first tenor dropped and the last repeated) has no blank, and the newest
+  day served 13 of 14 tenors wrong, fresh (the 20Y as 5.12 for 5.47): a day whose run of 3 or more tenors to the
+  row's end, starting at a repeated cell (or ending at one), sits on the neighbouring tenors' yields of the day
+  before or after at least twice as closely as on its own, and at least 0.03 off its own, is held with the gapped
+  rows (`_shifted_days`). On the 201 genuine days of 2026 none is flagged (the nearest comes to a factor 1.03); of
+  1,206 seeded shifts 1,204 are caught (D-039). The oldest day with a blank tenor is now judged by the day after it,
+  as the newest is by the day before: it was never judged, and its row moved along served 11 of 12 tenors wrong.
 - *A column relabelled, a charge quarter, a row moved along and a unit changed (P1 review round 73).* Every USD
   fact of a newest 10-Q's current column relabelled EUR, its comparatives left in USD, was served fresh (MSFT
   revenue 92,279M EUR) and the genuine USD comparatives held: the column's most common unit was taken as the
@@ -1360,8 +1373,9 @@ company's very first filing has nothing in the response to be compared with, bey
   newest day one the day before carries, is held with a warning, as its cells may have moved along (22 of 22 days
   of the reviewer's shifted rows served wrong before, all held after; the 201 genuine rows of 2026 carry 0 blanks).
   An EIA row whose unit is not its series' own (MBBL, BCF), or whose series description names another, is rejected.
-  A legacy or disaggregated COT week whose all-years figures are not its old plus other crop years is held (2,040 of
-  2,040 genuine position pairs add up); a financial futures report has no crop years, which stays a limit (D-039).
+  A legacy or disaggregated COT week whose all-years figures are not its old plus other crop years is held (on the
+  regularly named columns only, until round 74); a financial futures report has no crop years, which stays a limit
+  (D-039).
 - *A filing left with its cover page, and a filing of one line (P1 review round 72).* A newest 10-Q or 10-K whose
   us-gaap facts were removed, given another form or moved to another taxonomy, its cover (dei) facts kept, left the
   older figures served fresh with no note at 28 of 40 filers: the cover facts kept the filing's date as the latest
@@ -1698,9 +1712,11 @@ are on 45 filers' company facts to 2026-12-29.
   positions and open interest scaled together across the whole window: every in-source relation (shares of open
   interest, printed changes, open-interest moves) still holds, so the source carries no anchor. That is so in a
   financial futures (TFF) report, which has no crop-year columns, and in a legacy or disaggregated report only when
-  the old and other crop years are rewritten to match: they restate every position (2,040 of 2,040 position pairs of
-  the 360 recorded rows add up exactly), and a week rewritten in its all-years columns alone is held since round 73
-  (the round-61 swap at 4 of the 6 cassettes; the 2 TFF cassettes still serve it). The same holds for
+  the old and other crop years are rewritten to match: they restate every position (2,880 of 2,880 position pairs and
+  240 of 240 open interests of the 360 recorded rows add up exactly, the disaggregated report's positions named
+  without ``_all``, whose crop years are ``_1`` and ``_2``, included), and a week rewritten in its all-years columns
+  alone is held since round 73, or in the disaggregated report's irregularly named columns since round 74 (the
+  round-61 swap at 4 of the 6 cassettes; the 2 TFF cassettes still serve it). The same holds for
   two categories exchanged coherently across the whole window (round 57: managed money and other reportables
   exchanged in every column of all 60 weeks of the crude cassette were served, 172,680 long for 171,973), a column
   mapping slip with no relation in the source to break; exchanged in the newest week alone, the week is held as a
@@ -1826,6 +1842,13 @@ are on 45 filers' company facts to 2026-12-29.
   its own curve, so nothing in the file contradicts the dates; a day relabelled into the future, or before 15:30 New
   York time on its day, is refused, and the business day left empty is reported by the calendar-gap warning. A
   missing day is not refused alone, as Treasury skips holidays and unscheduled closures.
+- A row moved along by one cell with no blank on a day whose curve the neighbouring days do not pin (round 74): the
+  check needs a run of 3 or more tenors to the row's end, starting (or ending) at a repeated cell, at least twice as
+  close to its neighbours' yields of the day before or after as to its own, and 0.03 off its own on average. A run
+  of 2, a flat stretch (moved along, it changes under 0.03), or a day beside large moves is served: of 1,206 seeded
+  shifts on the 201 days of 2026, 2 are served (both on 07/13/2026, up to 0.49 off). The bounds were measured on that
+  one year alone (the host cannot be reached for others): the nearest a genuine day comes is a factor 1.03 against
+  the required 2.
 
 *Any weekly or daily series.*
 - A whole stale series re-stamped forward, every date moved by the same days and every value kept (round 47: Kraken

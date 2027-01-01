@@ -173,14 +173,19 @@ CONSECUTIVE_DAYS = 10
 
 def crop_years_agree(row: Mapping[str, Any]) -> bool:
     """Every position and the open interest equal their old and other crop years' figures added (legacy and
-    disaggregated reports restate each in its crop-year columns: 2,040 of 2,040 position pairs on the 360 recorded
-    rows add up exactly; financial futures carry none). A week rewritten in its all-years columns alone breaks this
-    (round 73: long and short exchanged, shares and printed changes recomputed, were served fresh at 6 of 6
-    cassettes)."""
+    disaggregated reports restate each in its crop-year columns: 2,880 of 2,880 position pairs and 240 of 240 open
+    interests on the 360 recorded rows add up exactly; financial futures carry none). The disaggregated report names
+    several all-years positions without the ``_all`` suffix and their crop years ``_1`` and ``_2`` (producer and
+    merchant, other reportables, managed-money spreading, total reportable short): those are read too (round 74).
+    A week rewritten in its all-years columns alone breaks this (round 73: long and short exchanged, shares and
+    printed changes recomputed, were served fresh at 6 of 6 cassettes)."""
     for key, value in row.items():
-        if not key.endswith("_all") or not ("positions" in key or key == "open_interest_all"):
+        if "positions" not in key and key != "open_interest_all":
             continue
-        old, other = row.get(key[:-4] + "_old"), row.get(key[:-4] + "_other")
+        if key.endswith("_all"):
+            old, other = row.get(key[:-4] + "_old"), row.get(key[:-4] + "_other")
+        else:
+            old, other = row.get(key + "_1"), row.get(key + "_2")
         if old is None or other is None:
             continue
         try:

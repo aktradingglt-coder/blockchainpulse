@@ -211,8 +211,8 @@ class TreasuryAdapter(BaseAdapter):
                 "gapped_rows",
                 passed=not gapped,
                 blocking=False,
-                detail=f"{len(gapped_days)} day(s) with a tenor left blank that the days beside them carry: their "
-                f"columns may have moved, {len(gapped)} yield(s) quarantined"
+                detail=f"{len(gapped_days)} day(s) with a tenor left blank that the days beside them carry, or read "
+                f"one cell along: their columns may have moved, {len(gapped)} yield(s) quarantined"
                 if gapped
                 else "ok",
                 indices=tuple(gapped),
@@ -309,6 +309,7 @@ def _read_file(body: bytes, *, expected_year: int) -> _File:
         # malformed row elsewhere is a rejected row
         raise ProviderDown("us_treasury: truncated response (incomplete last row)", provider="us_treasury")
     blanks: list[tuple[datetime, set[str], set[str]]] = []  # each day read: its blank and its carried tenors
+    curves: list[tuple[datetime, list[tuple[str, float]]]] = []  # each day read: its yields in column order
     for row in rows:
         if not _complete_row(row):
             # a row one field short or long anywhere in the file shifts its tenors onto their neighbours (round 73:
@@ -327,15 +328,18 @@ def _read_file(body: bytes, *, expected_year: int) -> _File:
             continue
         blank = {c for c in COLUMNS if c in row and not (row.get(c) or "").strip()}
         blanks.append((ts, blank, {c for c in COLUMNS if c in row} - blank))
+        curve: list[tuple[str, float]] = []
         for column, tenor in COLUMNS.items():
             value = (row.get(column) or "").strip()
             if not value:
                 continue  # tenor not published that day (e.g. 4M before 2022)
             try:
                 out.points.append(TreasuryYieldPoint(ts=ts, tenor=tenor, yield_pct=float(value)))
+                curve.append((tenor, float(value)))
             except ValueError:
                 out.rejected += 1
-    out.gapped = _gapped_days(blanks)
+        curves.append((ts, curve))
+    out.gapped = _gapped_days(blanks) | _shifted_days(curves)
     first = min((d for d in out.raw_dates if d.year == expected_year), default=None)
     if first is not None and first > datetime(expected_year, 1, FIRST_SESSION_BY, tzinfo=UTC):
         # newest day first: a body cut off between rows loses the year's oldest days, so it starts after January's
@@ -355,13 +359,54 @@ def _gapped_days(days: list[tuple[datetime, set[str], set[str]]]) -> set[datetim
     fresh). None of the 201 days of the 2026 file has a blank tenor."""
     out: set[datetime] = set()
     for i, (ts, blank, _) in enumerate(days):
-        if not blank:
-            continue
-        older = days[i + 1][2] if i + 1 < len(days) else None
-        newer = days[i - 1][2] if i > 0 else None
-        if older is not None and blank & older and (newer is None or blank & older & newer):
+        sides = [days[j][2] for j in (i + 1, i - 1) if 0 <= j < len(days)]
+        # the oldest day is judged by the day after it, as the newest is by the day before (round 74: the oldest
+        # day's row moved along served 11 of 12 tenors wrong, fresh)
+        if blank and sides and blank & sides[0].intersection(*sides[1:]):
             out.add(ts)
     return out
+
+
+#: A run of tenors, to the row's end, each nearer its neighbour's yield on an adjacent day than its own.
+SHIFT_MIN_RUN = 3
+#: ... by at least this factor on average; on the 201 days of the 2026 file the nearest a genuine run with a repeated
+#: cell at its edge comes is 1.03 (against the day before or after), so none is taken for moved.
+SHIFT_RATIO = 2.0
+#: ... and off its own tenor by at least this much on average (a flat stretch of curve moved along changes nothing).
+SHIFT_FLOOR = 0.03
+
+
+def _shifted_days(curves: list[tuple[datetime, list[tuple[str, float]]]]) -> set[datetime]:
+    """Days (newest first) whose row moved along by one cell with no blank: a cell repeated where the run starts and
+    the last dropped (right), or a cell dropped and the last repeated (left), the field count kept. The run's yields
+    then sit on their neighbours' yields of the day before or after rather than their own (round 74: 10/20/2026 read
+    one cell along served 13 of 14 tenors wrong, fresh, the 20Y as 5.12 for 5.47). Measured on the 2026 file: 0 of
+    201 genuine days flagged; of 1,206 seeded shifts (right from the 1M, 2Y and 10Y, left from the 1M, 2Y and 5Y on
+    every day) 1,204 are caught, the two missed both on 07/13/2026."""
+    out: set[datetime] = set()
+    for i, (ts, curve) in enumerate(curves):
+        for j in (i + 1, i - 1):
+            if 0 <= j < len(curves) and _moved_along(curve, dict(curves[j][1])):
+                out.add(ts)
+                break
+    return out
+
+
+def _moved_along(curve: list[tuple[str, float]], reference: Mapping[str, float]) -> bool:
+    shared = [(v, reference[t]) for t, v in curve if t in reference]
+    values, ref = [v for v, _ in shared], [r for _, r in shared]
+    n = len(values)
+    runs: list[tuple[range, int]] = [(range(p, n), -1) for p in range(1, n - 2) if values[p] == values[p - 1]]
+    if n >= 2 and values[-1] == values[-2]:
+        runs += [(range(p, n - 1), 1) for p in range(n - 3)]
+    for idx, step in runs:
+        if len(idx) < SHIFT_MIN_RUN:
+            continue
+        own = sum(abs(values[k] - ref[k]) for k in idx) / len(idx)
+        along = sum(abs(values[k] - ref[k + step]) for k in idx) / len(idx)
+        if own >= SHIFT_FLOOR and along * SHIFT_RATIO <= own:
+            return True
+    return False
 
 
 def _complete_row(row: Mapping[str | None, object]) -> bool:

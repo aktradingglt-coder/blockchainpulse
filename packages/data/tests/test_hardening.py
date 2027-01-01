@@ -8952,16 +8952,29 @@ async def test_a_treasury_row_a_field_long_or_short_anywhere_is_refused(row: int
         await _replay(TreasuryAdapter, _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE), {0: _csv_edit(shorter)})
 
 
-@pytest.mark.parametrize(("row", "at"), [(11, 1), (11, 9), (1, 1)])
-async def test_a_treasury_row_with_its_cells_moved_along_is_held(row: int, at: int) -> None:
+@pytest.mark.parametrize(
+    ("row", "at", "fill"),
+    [(11, 1, "blank"), (11, 9, "blank"), (1, 1, "blank"), (-1, 1, "blank")]
+    + [(r, at, "repeat") for r in (1, 50, -1) for at in (1, 7)]
+    + [(r, 0, "left") for r in (1, 50, -1)],
+)
+async def test_a_treasury_row_with_its_cells_moved_along_is_held(row: int, at: int, fill: str) -> None:
     """Synthetic: an empty cell inserted in a row and its last field dropped keeps the field count, and 11 to 13 of
     the day's tenors were served on their neighbours' values, up to 0.39 off, fresh. A tenor starts or stops for good,
-    so its blanks run from a file's end: a blank between two days that carry the tenor (or, on the newest day, one the
-    day before carries) is a cell left out, and the whole day is held. None of the 201 days of the 2026 file has a
-    blank tenor."""
+    so its blanks run from a file's end: a blank between two days that carry the tenor (or, on the newest or oldest
+    day, one the day beside it carries) is a cell left out, and the whole day is held. None of the 201 days of the
+    2026 file has a blank tenor. Round 74: with a cell repeated instead of left empty (or the first tenor dropped
+    and the last repeated) there is no blank, and the newest day served 13 of 14 tenors wrong (the 20Y as 5.12 for
+    5.47), fresh; the day's yields then sit on their neighbours' of the day before or after, and it is held too."""
 
     def moved(rows: list[list[str]]) -> None:
-        rows[row] = [*rows[row][:at], "", *rows[row][at:-1]]
+        cells = rows[row]
+        if fill == "left":
+            rows[row] = [cells[0], *cells[2:], cells[-1]]
+        elif fill == "blank":
+            rows[row] = [*cells[:at], "", *cells[at:-1]]
+        else:  # the cell at ``at`` repeated
+            rows[row] = [*cells[: at + 1], cells[at], *cells[at + 1 : -1]]
 
     date = None
 
@@ -9011,8 +9024,7 @@ async def test_a_cot_week_swapped_in_its_all_years_columns_alone_is_held(report_
     still closes every all-years relation) was served fresh at 6 of 6 cassettes. Legacy and disaggregated reports
     restate each position in its old and other crop years (2,040 of 2,040 position pairs on the 360 recorded rows add
     up exactly): a week whose all-years figures no longer equal its crop years' added is held, and the response is
-    dated by the week before (the disaggregated cassettes, whose field names are irregular, were measured the same
-    way)."""
+    dated by the week before."""
     request = _plan(CftcAdapter, RequestKind.COT, report_type=report_type, futures_only=None)
 
     def swapped(body: str) -> str:
@@ -9083,3 +9095,22 @@ def test_a_quarters_income_that_its_year_to_date_adds_up_to_is_confirmed() -> No
     quarter = len(half) + 1  # the quarter's row, after the nine months
     assert quarter in _period_confirmed([*half, *genuine])
     assert quarter not in _period_confirmed([*half, *slipped])
+
+
+@pytest.mark.parametrize("futures_only", [None, False])  # the futures-only report, then the combined one
+def test_a_disaggregated_position_off_its_numbered_crop_years_disagrees(futures_only: bool | None) -> None:
+    """Synthetic (round 74): the disaggregated report names producer/merchant, other reportable, managed-money
+    spreading and total reportable short positions without ``_all`` and their crop years ``_1`` and ``_2``; a
+    coherent long/short swap of the newest week with only the regular names' crop years rewritten was served fresh
+    (producer/merchant long 660,971 for 307,828), as only ``_all`` names were read. Every recorded row agrees, with the
+    numbered names read too; a producer/merchant long moved off its crop years does not."""
+    from rd_data.adapters.cftc import crop_years_agree  # noqa: PLC0415 - local to this test
+
+    request = _plan(CftcAdapter, RequestKind.COT, report_type="disaggregated", futures_only=futures_only)
+    assert request.params.get("futures_only") == futures_only
+    rows = json.loads(Cassette.load(CASSETTES / CftcAdapter.name / cassette_name(request)).interactions[0].body)
+    assert all(crop_years_agree(row) for row in rows)
+    newest = dict(rows[0])
+    assert newest["prod_merc_positions_long"] != newest["prod_merc_positions_short"]
+    newest["prod_merc_positions_long"] = newest["prod_merc_positions_short"]
+    assert not crop_years_agree(newest)
