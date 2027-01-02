@@ -387,6 +387,7 @@ def _moved_days(days: list[tuple[datetime, list[float | None]]]) -> set[datetime
     Only a run to the row's end is judged: a block of tenors inside the row moved along, the tenors after it genuine,
     is not told apart from a genuine twist of the curve (round 77, a stated limit in D-039)."""
     held: dict[int, set[Seam]] = {}
+    days = _without_lone_prints(days)
     moved_any = _moved_any_days([values for _, values in days])
     for i, (_, values) in enumerate(days):
         seams = _seams_against(values, [days[j][1] for j in _around(i, len(days))])
@@ -406,6 +407,75 @@ def _moved_days(days: list[tuple[datetime, list[float | None]]]) -> set[datetime
                         held[j] = held.get(j, set()) | same
                         grown = True
     return {days[i][0] for i in held}
+
+
+#: A lone print: one tenor of a day off by at least this against both the day before and the day after ...
+LONE_PRINT_MOVE = 0.2
+#: ... while every other tenor of the day is within this of one of them. On the 2026 file no genuine cell is off by
+#: more than 0.08 against both days beside it.
+LONE_PRINT_CALM = 0.1
+
+
+def _without_lone_prints(
+    days: list[tuple[datetime, list[float | None]]],
+) -> list[tuple[datetime, list[float | None]]]:
+    """The days with each lone print (`LONE_PRINT_MOVE`) read as the mean of the days beside it, for judging moved
+    rows only: the print itself is held by the bad-print checks. A moved row moves every cell of its run, so one bad
+    cell is never a move, but it could stand in for the genuine cell that tells a day apart from a moved one (round
+    85: the 20Y of 03/17 at 4.21 for 4.81 held 03/17 to 03/20 whole, 56 points, as the curve's parallel rise by about
+    one tenor's gap then read as a move). Only a cell the price rule holds as a bad print is so read: a moved row's
+    one big cell (its 20Y on the 10Y's yield, the rest within 0.1) need not be one (round 85)."""
+    out = [(ts, list(values)) for ts, values in days]
+    bad = _bad_print_cells(days)
+    for i in range(1, len(days) - 1):
+        before, values, after = days[i - 1][1], days[i][1], days[i + 1][1]
+        if not len(before) == len(values) == len(after):
+            continue
+        offs = [
+            min(abs(v - b), abs(v - a)) if v is not None and b is not None and a is not None else 0.0
+            for b, v, a in zip(before, values, after, strict=True)
+        ]
+        lone = [k for k, off in enumerate(offs) if off >= LONE_PRINT_MOVE]
+        if len(lone) == 1 and all(off < LONE_PRINT_CALM for k, off in enumerate(offs) if k != lone[0]):
+            mean = [
+                (b + a) / 2 if b is not None and a is not None else None for b, a in zip(before, after, strict=True)
+            ]
+            if (i, lone[0]) in bad and _rest_in_place(values, mean, lone[0]):
+                out[i][1][lone[0]] = mean[lone[0]]
+    return out
+
+
+def _bad_print_cells(days: list[tuple[datetime, list[float | None]]]) -> set[tuple[int, int]]:
+    """(day, tenor) positions of the cells the price rule holds as bad prints, each tenor scanned in date order."""
+    out: set[tuple[int, int]] = set()
+    for k in range(max((len(values) for _, values in days), default=0)):
+        idx = [i for i in reversed(range(len(days))) if k < len(days[i][1]) and days[i][1][k] is not None]
+        series = [v for i in idx if (v := days[i][1][k]) is not None]
+        out.update((idx[j], k) for j in scan_spikes(series, implausible=YIELD_IMPLAUSIBLE_MOVE).bad_prints)
+    return out
+
+
+#: The tenors either side of a lone print judged for whether they sit in place.
+LONE_PRINT_WINDOW = 3
+
+
+def _rest_in_place(values: list[float | None], mean: list[float | None], lone: int) -> bool:
+    """The tenors within `LONE_PRINT_WINDOW` of a lone print sit nearer their own yields on the days beside it than
+    any neighbouring tenor's (one or two cells along, either way), as on a genuine day; in a moved row they sit on
+    their neighbours' (round 85: a row moved along from the 5Y, its 20Y 0.4 off and the rest within 0.1, looked like
+    a lone print against the days beside it)."""
+    n = len(values)
+    window = [k for k in range(lone - LONE_PRINT_WINDOW, lone + LONE_PRINT_WINDOW + 1) if 0 <= k < n and k != lone]
+
+    def off(shift: int) -> float:
+        return sum(
+            abs(v - m)
+            for k in window
+            if 0 <= k + shift < n and (v := values[k]) is not None and (m := mean[k + shift]) is not None
+        )
+
+    own = off(0)
+    return all(own < off(shift) for shift in (-2, -1, 1, 2))
 
 
 def _around(i: int, count: int, reach: int = SHIFT_REACH) -> list[int]:

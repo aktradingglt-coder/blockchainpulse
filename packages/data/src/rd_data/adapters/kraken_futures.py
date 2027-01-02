@@ -726,9 +726,16 @@ def _incomplete(metrics: list[CryptoDerivativeMetric], symbols: set[str]) -> lis
     return sorted(s for s in symbols if have.get(s, 0) < FIGURES_PER_TICKER)
 
 
+#: A ticker's fields that only a trade sets: all 10 genuine trade-less tickers of the cassette carry none of them (and
+#: volumeQuote 0), and every traded one carries them. Round 85: a traded ticker with last and lastTime removed and its
+#: vol24h zeroed, keeping its volumeQuote, VWAP and 24h range, was stamped with serverTime and served fresh.
+_TRADE_FIELDS = ("last", "lastTime", "lastSize", "vwap24h", "open24h", "high24h", "low24h")
+
+
 def _untraded(info: Mapping[str, Any]) -> bool:
-    """A ticker of a contract that has not traded: no last trade and no 24h volume."""
-    return info.get("last") is None and not as_float(info.get("vol24h"))
+    """A ticker of a contract that has not traded: no field a trade sets, and no 24h volume in contracts or quote."""
+    no_trade = all(info.get(field) is None for field in _TRADE_FIELDS)
+    return no_trade and not as_float(info.get("vol24h")) and not as_float(info.get("volumeQuote"))
 
 
 def _server_time(raw: RawPayload) -> str | None:

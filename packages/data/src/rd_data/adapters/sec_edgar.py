@@ -272,14 +272,19 @@ class SecEdgarAdapter(BaseAdapter):
         # York). The date columns shifted a row (round 62: each filing given its neighbour's dates on 122 of 122 lists)
         # break it wherever the list crosses a year, at 121 of the 122 lists shifted either way: the whole list's dates
         # are then out of place, and it is refused. A list whose filings all fall in one year shows nothing (D-039). A
-        # row accepted after the latest filing date allowed is held for that alone, and not counted here.
-        misplaced, misdated = (
-            sum(
-                f.form.removesuffix("/A") in _PERIODIC_FORMS
-                and not _periodic_document((f.primary_document or "").lower(), f.report_date)
-                for f in records
-            ),
-            sum(not _accepted_in_accession_year(f.accession, f.accepted_at, latest_allowed) for f in records),
+        # row accepted after the latest filing date allowed is held for that alone, and not counted here; nor is one
+        # filed in its accession's year and accepted on a later day (round 85: Carlyle's 25-NSE filed 2019-12-31 and
+        # accepted 2020-01-07 refused its whole genuine list). A shifted row carries its neighbour's own pair of
+        # dates, and a filing is accepted on or before the day it is filed, but for such rows.
+        misplaced = sum(
+            f.form.removesuffix("/A") in _PERIODIC_FORMS
+            and not _periodic_document((f.primary_document or "").lower(), f.report_date)
+            for f in records
+        )
+        misdated = sum(
+            not _accepted_in_accession_year(f.accession, f.accepted_at, latest_allowed)
+            and not _accepted_late_in_year(f)
+            for f in records
         )
         duplicates = check_duplicates([f.accession for f in records])
         if wanted:  # the filter applies after every check, as company facts' concepts filter does
@@ -581,6 +586,14 @@ def _fact_start(fact: Mapping[str, Any]) -> date | None:
 _EDGAR_NEW_YEAR_OFFSET = timedelta(hours=5)
 
 
+def _accepted_late_in_year(f: Filing) -> bool:
+    """A filing filed in its accession number's year and accepted on a later day (EDGAR's dates, New York)."""
+    if f.accepted_at is None:
+        return False
+    accepted = (f.accepted_at - _EDGAR_NEW_YEAR_OFFSET).date()
+    return f.filed.year % 100 == int(f.accession.split("-")[1]) and accepted > f.filed
+
+
 def _accepted_in_accession_year(accession: str, accepted: datetime | None, latest: date) -> bool:
     """Whether a filing was accepted, in New York, in the year its accession number names (yy of 0000320193-24-...);
     with no acceptance time, or one after ``latest`` (a future acceptance, held by the row's own date checks), there
@@ -867,6 +880,9 @@ _ITEM_FORMS = frozenset({"8-K", "8-K/A", "8-K12B", "8-K12G3", "8-K15D5", "ABS-15
 #: 137 genuine lists, all of them DEF 14A, DEFA14A, DEFR14A or PRE 14A; and a description naming "14A" or "PROXY
 #: STATEMENT" is on 2,889 rows of 122 lists, all of a form of the 14A family (round 71: a DEF 14A relabelled S-8 was
 #: served at 26 of 103 lists; round 84: names such as def_14a and proxy2026 were not read, 120 genuine rows).
+#: The forms a proxy statement's document or description sits under: the 14A family, and a foreign issuer's 6-K
+#: furnishing its circular (CAE's cae_proxy-2018.htm, round 85).
+_PROXY_HOLDERS = re.compile(r".*14A|6-K")
 _PROXY_DOCUMENT = re.compile(r"(?<![0-9])def[ _-]?14a|(?<![a-z])(?:def)?proxy(?:statement)?[-_]?20[0-9]{2}(?![0-9])")
 _ITEM_CODE = re.compile(r"(?<![0-9.])[0-9]{1,2}\.[0-9]{2}(?![0-9])")
 #: A form named in a row's description ("FORM 11-K", "20-F", "S-8 POS") or primary document (ba11k2025.htm,
@@ -911,67 +927,122 @@ _DOCUMENT_FORM = re.compile(
 #: 424B3), "10k" 483 (10-K, NT 10-K, 10-KT, ARS, IRANNOTICE), xslF345 renderings 63,656 (Forms 3, 4 and 5) and "13g"
 #: 2,821 (13G schedules). Round 84: two rows exchanging documents across forms (an 8-K given a Form 4's
 #: xslF345X06/form4.xml and the Form 4 the 8-K's page) were served with each other's URLs at 119 of 119 lists.
+#: A primary document named for a form sits under a form of its family. Measured on 283 genuine lists of distinct
+#: filers (the 122 calibration filers and 161 more fetched in round 85; 221,360 rows): 8-K names under 8-K, 425,
+#: DEFA14A, SC TO-C and a single 424B3; 10-Q names under 10-Q, NT 10-Q, NTN 10Q, SD and a single 424B3; 424B names
+#: under 424B forms and 5 FWPs; a comment letter's filename1.htm under correspondence, uploads, orders and drafts,
+#: never a periodic, current, ownership, proxy or registration form; proxy names (pre14a, defa14a, defm14a) under
+#: their own proxy forms.
+#: Rounds 84 and 85: documents exchanged across forms were served with each other's URLs.
 _DOCUMENT_FAMILIES = (
-    (re.compile(r"(?<![0-9])8-?k(?![a-z0-9])"), re.compile(r"8-K|425|DEFA14A|SC TO-C|424B")),
-    (re.compile(r"(?<![0-9])10-?q(?![a-z0-9])"), re.compile(r"10-?Q|NT 10-Q|424B")),
-    (re.compile(r"(?<![0-9])10-?k(?![a-z0-9])"), re.compile(r"10-?K|NT 10-K|ARS|IRANNOTICE")),
-    (re.compile(r"^xslf345"), re.compile(r"[345](/A)?$")),
-    (re.compile(r"13g"), re.compile(r".*13G")),
-    (re.compile(r"filing[-_ ]?fee"), re.compile(r"424B|S-|POS|PRE")),  # a registration fee exhibit (69 rows)
-    # an S-8's own document (forms-8.htm, d118336ds8.htm, body_s-8xstkincentpln2026.htm: 489 rows, all S-8 or S-8
-    # POS; names like form8_k.htm and ndls-8xk.htm are an 8-K's). Round 84: an S-8's document on an 8-K was served.
+    (re.compile(r"(?<![0-9])8-?k(?![a-z0-9])"), re.compile(r"8-K|425|DEFA14A|SC TO-C|424B3")),
+    (re.compile(r"(?<![0-9])10-?q(?![a-z0-9])"), re.compile(r"10-?Q|NT 10-Q|NTN 10Q|SD|424B3")),
+    (re.compile(r"(?<![0-9])10-?k(?![a-z0-9])"), re.compile(r"10-?K|NT 10-K|NTN 10K|ARS|IRANNOTICE|SD|SP 15D2")),
+    (re.compile(r"424b[1-8]"), re.compile(r"424B|FWP")),
+    (re.compile(r"(?<![a-z])ars(?![a-z])"), re.compile(r"ARS")),
+    (re.compile(r"s-?3asr"), re.compile(r"S-3ASR|POS AM")),
+    (re.compile(r"(?<![0-9a-z])(?:sc)?-?13g"), re.compile(r".*13G")),
+    (re.compile(r"pre[mr]?14[ac]"), re.compile(r"PRE|DEFR14A")),
+    (re.compile(r"defa14a"), re.compile(r"DEFA14A|DEF 14A")),
+    (re.compile(r"defm14a"), re.compile(r"DEFM14A")),
+    (
+        re.compile(r"^filename[0-9]*\."),
+        re.compile(r"(?!10-?[QK]|8-K|[345](/A)?$|DEF|PRE|S-|F-|424B|6-K|20-F|40-F|11-K|SC )"),
+    ),
+    # a registration fee exhibit (86 rows): under registrations, prospectuses, mergers and tender offers
+    (re.compile(r"filing[-_ ]?fee"), re.compile(r"424B|S-|F-|POS|PRE|N-|SC 13E|SC TO|DEFM14")),
+    # an S-8's own document (forms-8.htm, d118336ds8.htm, body_s-8xstkincentpln2026.htm: 789 rows of the 283 lists,
+    # all S-8, S-8 POS or one POS AM; form8_k.htm, form8.htm and ndls-8xk.htm are an 8-K's). Round 84: an S-8's
+    # document on an 8-K was served.
     (
         re.compile(
-            r"(?<![a-z0-9])forms?-?8(?![0-9a-z_-])|(?<=[0-9])ds8\.htm$|s-8(?!-?k|xk|[0-9])|(?<![0-9a-z])s8(?![0-9a-z-])|_1s8\.|sx8x(?!k)"
+            r"(?<![a-z0-9])forms-?8(?![0-9a-z_-])|(?<=[0-9])ds8\.htm$|s-8(?!-?k|xk|[0-9])|(?<![0-9a-z])s8(?![0-9a-z-])|_1s8\.|sx8x(?!k)"
         ),
-        re.compile(r"S-8"),
+        re.compile(r"S-8|POS AM"),
     ),
 )
-#: An inline XBRL document's name (ba-20261027.htm): on the 137 genuine lists 7,358 rows carry one, every one of them
-#: flagged XBRL but a single 424B3. Round 84: an 8-K's page given to a Form 4, an S-8 or a 13G/A was served.
+#: The SEC's renderings of XML forms (xslF345X05/form4.xml) and the forms each sits under, on the 283 lists every
+#: one of them: 85,000 rows. A rendered form carries its own rendering from the date given (3, 4 and 5 since mid-2003,
+#: 78,783 of 78,797 with the rest earlier; 144 since 2023, when it became electronic; the others on every row): a
+#: Form 4 given a 144's rendering, or an 8-K's page, was served (round 85).
+_RENDERINGS = (
+    ("xslf345", re.compile(r"[345](/A)?$"), date(2003, 7, 1)),
+    ("xsl144", re.compile(r"144(/A)?$"), date(2023, 1, 1)),
+    ("xslschedule_13g_", re.compile(r"SCHEDULE 13G(/A)?$"), date.min),
+    ("xslschedule_13d_", re.compile(r"SCHEDULE 13D(/A)?$"), date.min),
+    ("xsleffect", re.compile(r"EFFECT$"), date(2014, 1, 1)),
+    ("xslform13f_", re.compile(r"13F-(HR|NT)(/A)?$"), date(2014, 1, 1)),
+    ("xslformd", re.compile(r"D(/A)?$"), date(2014, 1, 1)),
+    ("xslf25", re.compile(r"25-NSE(/A)?$"), date(2014, 1, 1)),
+    ("xslformnport-p_", re.compile(r"NPORT-P(/A)?$"), date(2020, 1, 1)),
+    ("xsln-px_", re.compile(r"N-PX(/A)?$"), None),  # 57 of 145 rendered
+    ("xslformn-cen_", re.compile(r"(NT )?N-CEN(/A)?$"), None),
+    ("xsl1-a_", re.compile(r"1-A"), None),
+    ("xsl1-k_", re.compile(r"1-K"), None),
+    ("xslqualif", re.compile(r"QUALIF$"), None),
+    ("xslc_", re.compile(r"C(-[A-Z]+)?(/A)?$"), None),
+)
+_RENDERING_PREFIX = re.compile(r"(xsl[a-z0-9_-]*?)(?:x[0-9]{2})?/")
+#: A Form 3, 4 or 5 rendering's file names its form when it names one (form4.xml, wk-form3_1700000000.xml,
+#: tm2632801-3_4seq1.xml): 58,750 of 58,750 such names on the 283 lists. Round 85: a Form 4 and a Form 3 exchanging
+#: documents were served.
+_OWNERSHIP_FILE = re.compile(r"(?:form|doc|f)[-_]?([345])(?![0-9])|_([345])a?seq[0-9]")
+#: An inline XBRL document's name (ba-20261027.htm): 10,142 rows of the 283 lists carry one, all flagged XBRL but 8
+#: (three 8-Ks, four proxy statements, a 424B3). Round 84: an 8-K's page given to a Form 4, an S-8 or a 13G/A was
+#: served.
 _INLINE_XBRL_DOCUMENT = re.compile(r"[a-z]{1,12}-20[0-9]{6}\.htm")
-#: Ownership reports filed as XML since mid-2003 are rendered (xslF345X05/form4.xml): 63,656 of 63,667 genuine Forms 3,
-#: 4 and 5 are, the other 11 filed in 1999 to April 2003; new-format Schedules 13D and 13G (1,419 rows) always are.
-XML_OWNERSHIP_SINCE = date(2003, 7, 1)
-
-
-#: A proxy statement's inline XBRL page is named for a day within this many of its filing (211 of 211 genuine DEF 14A,
-#: DEFA14A, DEFR14A and PRE 14A pages of the 137 lists, 207 within 3 days).
-PROXY_PAGE_DAYS = 10
+_UNTAGGED_PAGE_FORMS = re.compile(r"8-K|DEF|PRE|424B3")
+#: An inline page of any form but an 8-K is named for its report date or a day within this many of its filing: every
+#: one of 3,798 such pages on the 283 lists (an 8-K's is not bound: 54 of 6,495 genuine 8-Ks reuse an older page).
+PAGE_FILED_DAYS = 10
 
 
 def _inline_date_agrees(form: str, dated: set[date], report: date | None, filed: date | None) -> bool:
-    """An inline XBRL page of a 10-Q or 10-K (or amendment) is named for its report date, an S-8's for a day within 3
-    of its filing and a proxy statement's within `PROXY_PAGE_DAYS`: 2,265 of 2,265, 6 of 6 and 211 of 211 genuine rows
-    of the 137 lists (an 8-K's is not bound: 40 genuine 8-Ks reuse an older page name). Round 84: an 8-K and a 10-Q,
-    or an 8-K and a DEF 14A, exchanging pages were served."""
+    """An inline XBRL page of a 10-Q or 10-K (or amendment) is named for its report date (3,107 of 3,107 on the 283
+    lists), and one of any other form but an 8-K for its report date or a day within `PAGE_FILED_DAYS` of its filing.
+    Rounds 84 and 85: an 8-K and a 10-Q, S-8, DEF 14A, PRE 14A, S-3ASR or 424B5 exchanging pages were served."""
     if form.removesuffix("/A") in _PERIODIC_FORMS:
         return report is None or report in dated
-    reach = {"S-8": CROSSED_DOCUMENT_DAYS}.get(form, PROXY_PAGE_DAYS if _PROXY_FORM.fullmatch(form) else None)
-    if reach is not None and filed is not None:
-        return any(abs((d - filed).days) <= reach for d in dated)
-    return True
+    if form.startswith("8-K") or filed is None or (report is not None and report in dated):
+        return True
+    return any(abs((d - filed).days) <= PAGE_FILED_DAYS for d in dated)
 
 
-_PROXY_FORM = re.compile(r"DEF 14A|DEFA14A|DEFR14A|PRE 14A")
+def _page_agrees(form: str, page: str, *, xbrl: bool, report: date | None, filed: date | None) -> bool:
+    """An inline page sits on an XBRL row (or an 8-K, proxy or 424B3) and is dated as `_inline_date_agrees` has it."""
+    if xbrl or _UNTAGGED_PAGE_FORMS.match(form):
+        return _inline_date_agrees(form, _document_dates(page), report, filed)
+    return False
+
+
+def _rendering_agrees(form: str, page: str, filed: date | None) -> bool:
+    """An SEC rendering sits under its forms and names its own Form 3, 4 or 5; a rendered form carries its own."""
+    prefix = _RENDERING_PREFIX.match(page)
+    known = {name: (forms, since) for name, forms, since in _RENDERINGS}
+    if prefix and prefix.group(1) in known and not known[prefix.group(1)][0].match(form):
+        return False
+    if page.startswith("xslf345"):
+        named = _OWNERSHIP_FILE.search(page.rsplit("/", 1)[-1])
+        if named and (named.group(1) or named.group(2)) != form[0]:
+            return False
+    own = [name for name, forms, since in _RENDERINGS if forms.match(form) and since is not None]
+    due = [name for name, forms, since in _RENDERINGS if forms.match(form) and since and filed and filed >= since]
+    if form.startswith("SCHEDULE 13"):
+        due = own
+    return not due or bool(prefix and prefix.group(1) in due)
 
 
 def _document_family_agrees(
     form: str, document: str, *, filed: date | None = None, xbrl: bool = True, report: date | None = None
 ) -> bool:
     """A primary document named for a form (_DOCUMENT_FAMILIES) sits under a form of its family; an inline XBRL page
-    sits on an XBRL row; an ownership report since mid-2003, or a new-format schedule, has its xsl rendering."""
+    fits its row (`_page_agrees`); an SEC rendering fits its form (`_rendering_agrees`)."""
     page = document.lower()
     if not all(family.match(form) for name, family in _DOCUMENT_FAMILIES if name.search(page)):
         return False
-    inline = _INLINE_XBRL_DOCUMENT.fullmatch(page)
-    if inline and not xbrl and not form.startswith("424B"):
+    if _INLINE_XBRL_DOCUMENT.fullmatch(page) and not _page_agrees(form, page, xbrl=xbrl, report=report, filed=filed):
         return False
-    if inline and not _inline_date_agrees(form, _document_dates(page), report, filed):
-        return False
-    rendered = page.startswith("xsl")
-    owner = form.removesuffix("/A") in ("3", "4", "5") and filed is not None and filed >= XML_OWNERSHIP_SINCE
-    return rendered or not (owner or form.startswith("SCHEDULE 13"))
+    return _rendering_agrees(form, page, filed)
 
 
 def _named_forms(description: str, document: str) -> set[str]:
@@ -1072,9 +1143,77 @@ def _in_filing_order(
     named = {position[k]: v for k, v in named.items()}
     tagged = {position[k] for k in tagged}
     records = [records[k] for k in order]
-    held |= _out_of_order_reports(records, held) | _crossed_documents(records)
+    held |= _out_of_order_reports(records, held) | _crossed_documents(records) | _named_for_other_forms(records)
     held |= _page_partners(records, held, tagged)
     return records, held, named
+
+
+def _canon(name: str) -> str:
+    return re.sub(r"[-/ _.]", "", name.lower())
+
+
+#: A filing agent's sequence before a document's form name (d332056d, tm2632801-3_, ef20081427_, a2230766z) and a
+#: sequence number after it (_sc13da-1): the form name ends what is left.
+_AGENT_PREFIX = re.compile(
+    r"^(?:d\d+d|tm\d+[-_]?\d*[_-]|ef\d+_|e\d+_|dp\d+_|eh\d+_|a\d+z|ny\d+x\d+_|[a-z]{1,6}\d{6,}[-_x]?)"
+)
+_SEQUENCE_SUFFIX = re.compile(r"[-_]\d{1,3}$")
+#: Form names that end a document name under unrelated forms all the same (15-15D on two genuine 424B2s).
+_UNREAD_FORM_NAMES = frozenset({"1515d"})
+
+
+def _form_name_in(document: str, names: list[str]) -> str | None:
+    """The form name (canonical: lower case, no separators) that a document's name ends with, if any."""
+    stem = document.lower().rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    stem = _canon(_SEQUENCE_SUFFIX.sub("", _AGENT_PREFIX.sub("", stem)))
+    for name in names:
+        if stem.endswith(name) and (len(stem) == len(name) or not stem[-len(name) - 1].isdigit()):
+            return name
+    return None
+
+
+def _form_name_fits(form: str, name: str) -> bool:
+    """A form name on a document fits a row's form: the same form or its amendment, a late notice of it (NT), one of
+    its group (proxy statements, prospectuses, registrations, schedules), or a form the periodic and current names
+    also sit under (_DOCUMENT_FAMILIES)."""
+    own = _canon(form).replace("schedule", "sc")
+    name = name.replace("schedule", "sc")
+    bare = [re.sub(r"^ntn?", "", x) for x in (own, name)]
+    if any(a.startswith(b) or b.startswith(a) or a.endswith(b) for a, b in ((own, name), (bare[0], bare[1]))):
+        return True
+    groups = (r"^(?:def|pre|dfan|prrn)[a-z]?14[ac]$", r"^424b|^fwp$", r"^[sf]\d|^pos|^n\d", r"^sc13")
+    if any(re.search(g, own) and re.search(g, name) for g in groups):
+        return True
+    return any(
+        family.match(form)
+        for pattern, family in _DOCUMENT_FAMILIES[:3]
+        if pattern.search(re.sub(r"a$", "", name).replace("k", "-k").replace("q", "-q"))
+    )
+
+
+def _named_for_other_forms(records: list[Filing]) -> set[int]:
+    """Rows whose document's name ends with the name of another form on the list that does not fit theirs
+    (`_form_name_fits`). On the 137 calibration lists and 161 more fetched in round 85, every such name sits under
+    its own form or one of its group. Round 85: an 8-K/A's, an 8-A12B's, a Schedule 13D/A's or an S-8 POS's document
+    given to a DEF 14A, 8-K or 10-Q was served."""
+    forms = {_canon(g.form) for g in records} - _UNREAD_FORM_NAMES
+    names = sorted((n for n in forms if _readable_form_name(n)), key=len, reverse=True)
+    out: set[int] = set()
+    for i, g in enumerate(records):
+        name = _form_name_in(g.primary_document or "", names)
+        if name is not None and not _form_name_fits(g.form, name):
+            out.add(i)
+    return out
+
+
+_WORD_FORMS = frozenset({"fwp", "posam", "posasr", "corresp"})
+
+
+def _readable_form_name(name: str) -> bool:
+    """A canonical form name distinctive enough to read off a document's name: letters and digits, or a word form."""
+    return (
+        len(name) >= 3 and bool(re.search(r"[a-z]", name)) and bool(re.search(r"[0-9]", name))
+    ) or name in _WORD_FORMS
 
 
 def _page_partners(records: list[Filing], held: set[int], tagged: set[int]) -> set[int]:
@@ -1099,7 +1238,9 @@ def _page_partners(records: list[Filing], held: set[int], tagged: set[int]) -> s
     out: set[int] = set()
     for i in held:
         f = records[i]
-        lost = bool(pages[i]) and not (i in tagged and _inline_date_agrees(f.form, pages[i], f.report_date, f.filed))
+        lost = bool(pages[i]) and not _page_agrees(
+            f.form, (f.primary_document or "").lower(), xbrl=i in tagged, report=f.report_date, filed=f.filed
+        )
         for j in free:
             if j != i and ((lost and pages[i] & owns[j]) or (pages[j] & owns[i] and not pages[i] & owns[i])):
                 out.add(j)
@@ -1198,7 +1339,10 @@ def _form_agrees(
         return False  # a 10-Q or 10-K relabelled outside its family keeps its description (round 59)
     if (
         (_ITEM_CODE.search(items) and form not in _ITEM_FORMS)
-        or ("14A" not in form and (_PROXY_DOCUMENT.search(page) or "14A" in letters or "PROXYSTATEMENT" in letters))
+        or (
+            not _PROXY_HOLDERS.match(form)
+            and (_PROXY_DOCUMENT.search(page) or "14A" in letters or "PROXYSTATEMENT" in letters)
+        )
         or any(not _NAMED_FORM_FAMILIES[n].match(form) for n in _named_forms(description, document))
         or not _document_family_agrees(form, document, filed=filed, xbrl=xbrl, report=report)
     ):

@@ -1257,7 +1257,10 @@ company's very first filing has nothing in the response to be compared with, bey
   in: the acceptance year in New York matches it on 149,478 of 149,478 genuine rows of 122 lists (6 accepted after
   midnight UTC on 1 January, still 31 December there). The filing and acceptance dates shifted a row together were
   served on 122 of 122 lists; any row accepted outside its accession's year now refuses the list, which refuses 121
-  of the 122 shifted either way, and all 122 genuine lists are served with nothing held.
+  of the 122 shifted either way, and all 122 genuine lists are served with nothing held. Round 85: one of 161 more
+  lists fetched then (Carlyle's) holds a 25-NSE filed 2019-12-31 and accepted 2020-01-07, and was refused whole; a row
+  filed in its accession's year and accepted on a later day (827 of 249,370 rows of all 298 lists, EFFECT and ARS
+  among them) is no longer counted, as a shifted row carries its neighbour's own pair of dates.
 - *Kraken numbers bounded before CCXT; Treasury bond-market holidays (P1 review round 63).* CCXT expands a precision
   digit by digit while loading markets and raises 10 to a numeric string's exponent while parsing funding, before
   any check of ours: one instrument's precision of 3e9 raised an untyped `MemoryError` after 69 s, and a mark of
@@ -1351,13 +1354,32 @@ company's very first filing has nothing in the response to be compared with, bey
   genuine ones is beyond 0.617). Other rate lines in `pure` (reconciliation percents, lease discount rates,
   option-model inputs) stay in the single-line class: genuine facts of most already exceed 1 (a lease discount rate
   reaches 32,000).
+- *Documents of any two forms, a ticker rewritten untraded, a mid-year Treasury print (P1 review round 85).* Two
+  forms' newest rows exchanging primary documents were served with each other's URLs for 334 form pairs beyond round
+  84's 8-K pairs (a Form 4 given a 144's rendering at 99 of 100 lists, a 10-K a comment letter's filename1.htm). On
+  283 genuine lists of distinct filers (221,360 rows): each SEC rendering (xslF345, xsl144, xslEFFECT, xslF25,
+  xslFormD, xslSCHEDULE_13D, ...) sits only under its own forms since the day it began, and a Form 3/4/5 rendering's
+  file names its own form (58,750 of 58,750); 424B, ARS, S-3ASR, pre14a, defa14a and defm14a names sit under their
+  forms and filename1.htm under none of the periodic, current, ownership, proxy or registration forms; an inline page
+  of a form other than an 8-K is named for its report date or a day within 10 of filing (3,798 of 3,798); and a
+  document whose name ends with another listed form's name (d332056d8ka.htm, e24349_ko-8a12b.htm) sits under that
+  form or its group. Of 15,162 two-form seeds on 119 lists, 1,546 are served (4,218 before); the rest are stated in
+  D-039. A row filed in its accession's year and accepted on a later day no longer refuses the list (Carlyle's
+  25-NSE, one of 161 fresh lists). A Kraken ticker reads as untraded only with no trade field and no volume at all
+  (PF_RENDERUSD with its last trade removed and vol24h zeroed, its quote volume kept, was served fresh); one rewritten
+  whole is stated in D-039. A Treasury 20Y bad print mid-year (4.21 for 4.81 on 03/17) held 03/17 to 03/20 whole, as
+  the curve's genuine rise then read as a moved row without the 20Y that told it apart: a lone print the price rule
+  holds, whose tenors around it sit on their own yields, is read as the mean of the days beside it when judging
+  moved rows, so the print alone is held; the moved-row and any-filler counts are unchanged (20,354 of 21,276;
+  630 of 630 one-day runs). The counts of round 84 are corrected (176,157 of 177,351; 2,269 inline pages).
 - *Documents across forms, one bad Treasury print, a traded ticker with no time (P1 review round 84).* An 8-K and a
   Form 4, 13G, S-8, 10-Q, 10-K or DEF 14A exchanging primary documents left one or both served (8-K and Form 4 at
   119 of 119 lists, 13G 110 of 110, S-8 101 of 104, DEF 14A 88 of 116, 10-Q 65 of 121, 10-K 43 of 120). A document
   named for a form family (8-K, 10-Q, 10-K, xslF345, 13G, S-8, filing fees) sits only under its forms; a Form 3/4/5
-  filed since July 2003 and a Schedule 13 carry only their XML renderings; an inline XBRL page sits only on an XBRL
+  filed since July 2003 and a Schedule 13 carry an SEC rendering (any xsl... document until round 85, which binds
+  each rendering to its forms); an inline XBRL page sits only on an XBRL
   row and, on a 10-Q or 10-K, is named for its report date, on an S-8 for a day within 3 of filing and on a proxy
-  statement within 10 (2,265, 6 and 211 genuine rows, every one); a proxy document named def_14a or proxy2026 is
+  statement within 10 (2,269, 6 and 211 genuine rows, every one); a proxy document named def_14a or proxy2026 is
   read; and the XBRL row a held row's page came from, or whose page is dated on that row's dates, is held with it.
   On the 137 genuine lists none is held; the swaps are now held at 119, 110, 98, 111, 121 and 120 of those lists,
   and the same-form swaps left are stated in D-039. A single Treasury tenor x2 or x0.1 on the newest day refused
@@ -1925,7 +1947,7 @@ are on 45 filers' company facts to 2026-12-29.
 - The filings list's accession column shifted a row: refused at 121 of 122 lists (round 84 measured), as rows
   then name a neighbour's accession of another year than their acceptance ("16 filing(s) accepted in another year"
   at AAPL); served at the one list whose filings all fall in one year (a new filer's), and so inside any one year,
-  as 176,142 of 177,488 rows of the 137 genuine lists carry the same accession year as the row after them and no
+  as 176,157 of the 177,351 rows of the 137 genuine lists that have a row after them carry its accession year and no
   other column carries the accession. The company facts carry each filing's own accession and are not
   cross-checked against the list (D-039's filing-date line). (The "28,006 of 28,010" stated before round 84 could
   not be reproduced.)
@@ -1940,7 +1962,23 @@ are on 45 filers' company facts to 2026-12-29.
   exchanging documents with a Form 4, a Schedule 13G, a 10-Q or a 10-K is held at every list (119, 110, 121, 120);
   with an S-8 at 98 of 104 (the 6 served carry S-8 documents named for neither form, a2022aspirationalincentive.htm,
   acs808052016.htm, or dated pages the rules do not bind, evbn-20190520xs8.htm), and with a DEF 14A at 111 of 116
-  (5 served, COST's two rows filed a day apart among them).
+  (5 served, COST's two rows filed a day apart among them). Round 85 seeded the newest rows of every two forms of 5
+  (8-K, 10-Q, 10-K, 4, DEF 14A) against 70 others on the 119 lists under 2,000 rows: 1,546 of 15,162 seeds are
+  served (4,218 on round 84's code), at 152 of 325 pairs. 434 of 758 are within one family, whose documents the
+  rules do not tell apart: a Form 4 and a 3, 5 or 4/A (the rendering's file named edgardoc.xml or primary_doc.xml,
+  no form), an 8-K and its 8-K/A, a DEF 14A and a DEFA14A or PRE 14A. 1,112 of 14,404 are across families, where a
+  document is named for no form (cala2.htm, tv0454-boeingcothe.htm, BAPRA110124.pdf), for a form too short to read
+  safely (d23314dars.pdf, a202512dec31formsd.htm: 2- and 3-letter names occur inside genuine names of every form),
+  for a 13G only inside a word (cal13gdec23.txt, SEC13G_Filing.htm), or an inline page dated on the other row's
+  report date (an SD's cal-20260520xsd.htm under a DEF 14A whose meeting is that day); and a 424B3 with an 8-K's
+  document (26 of 57), as genuine 424B3s carry one. Over every pair of the 25 commonest forms (23,243 seeds), 3,663 are served
+  (9,567 on round 84's code), most among forms that carry no figures and documents named for no form: a comment
+  letter and an upload (filename1.htm, filename1.pdf), an annual report's PDF, a 13G and its amendment.
+- Filings-list calibration beyond the 137 lists (round 85): on 161 more genuine lists fetched then, of filers of
+  every kind, 253 genuine rows at 45 lists are held (157 of them 6-Ks, whose report dates at foreign filers fall
+  outside the bounds measured on the 137; 17 Form 3s, 9 S-8 POS, 7 10-Qs, 6 8-Ks, 6 Form 4s). They are held, not
+  served wrong, and the rest of each list is served; none of the 45 baseline filers is among them. The bounds stay
+  as measured on the calibration lists until a wider calibration set is fixed (P2).
 - The filings list's date columns shifted a row within one accession year (round 62): a list whose filings all fall
   in one year (1 of 122 genuine lists, a new filer's 35 filings) or a shift of rows inside one year shows nothing,
   as every other date relation (order, acceptance before filing, report before filing) moves with the rows.
@@ -1964,7 +2002,9 @@ are on 45 filers' company facts to 2026-12-29.
   filers' lists carry items, XBRL and documents named for an 8-K as 8-Ks do, so nothing in the row tells them apart.
   Items under any other form, and a proxy statement's description or a document named for one (def14a, def_14a,
   proxy2026: 921 genuine rows, all of the 14A family, the last two read since round 84) under a form outside the 14A
-  family, are held since round 71 (D-036). A proxy document named otherwise (INTC's and CRDF's before round 84 were
+  family or a 6-K (a foreign issuer's circular, CAE's cae_proxy-2018.htm), are held since round 71 (D-036); since
+  round 85 names such as pre14a, defa14a and defm14a are read by the document-family rule, each under its own
+  proxy forms. A proxy document named otherwise (INTC's and CRDF's before round 84 were
   served under an 8-K) is read only as the dates of its inline page.
 - An XBRL filing that is no 10-Q or 10-K relabelled as its own amendment or original (round 54: AAPL's 8-K as an
   8-K/A, an 8-K/A as an 8-K), a filing relabelled with its core type rewritten to match, and a 10-Q relabelled 10-K
@@ -2040,8 +2080,13 @@ are on 45 filers' company facts to 2026-12-29.
   the 7Y on), and about two clean days beside a moved run are held with it (about five beside a run of 6 or 10).
   Since round 84 a run reads as moved only if it does so with and without its cell farthest off its own tenor, as
   a moved row moves every cell: one bad print on the newest day (the 2Y x2) made the days beside it read as moved
-  against it, so they were held whole and the file refused as stale; of 798 single-cell seeds of 2026 none now
-  marks a day moved (4,345 days before), and 648 and 1,643 were the served counts before it. The bounds were
+  against it, so they were held whole and the file refused as stale; 648 and 1,643 were the served counts before it.
+  Round 84 stated that of 798 single-cell seeds none then marked a day moved; round 85 found a 20Y print 0.6 low on
+  03/17 held 03/17 to 03/20 whole, the curve's genuine rise by about one tenor's gap reading as a move without the
+  20Y. A lone print the price rule holds as a bad print, whose tenors within 3 sit nearer their own yields on the
+  days beside it than their neighbours', is now read as the mean of those days when judging moved rows: each of
+  1,764 single-cell seeds (every tenor of every 10th day of 2026, x2, x0.5, x0.1, x10, +0.6 and -0.6) holds only
+  its own point, and the moved-row and any-filler counts above are unchanged. The bounds were
   measured on that one year alone (the host cannot be reached for others): no genuine day is held, and the nearest
   a genuine run comes to the factor of 2 is 1.03.
 - A block of tenors inside the row moved one cell along, the tenors after it genuine (round 77: 1Y to 5Y on the
@@ -2086,6 +2131,10 @@ are on 45 filers' company facts to 2026-12-29.
   one-sided, on a pair with no other contract (round 82): recorded marks sit up to x1.022 outside a two-sided book,
   and PF_GBPUSD's genuine book spans 1.32 to 1.99 with no last trade; up to x1.5 off the pair's median quotes a
   ticker with no two-sided book is served. Open interest and 24-hour volume moved with them are served (round 82).
+- A traded ticker rewritten as one with no trade yet (round 85): its last price, time and size, vwap, 24h open, high
+  and low removed and both 24h volumes 0. It is stamped with the response's time and served fresh, as round 83
+  stamps the 10 recorded contracts with no trade, which look the same; its mark, index, book and funding are the
+  response's own. Any trade field or volume left in is refused (typed).
 - Funding and relative funding both sign-reversed, and an open interest of 0: consistent with each other and with
   the rest of the ticker. (A price of 0 is not: a mark, index, bid, ask or last trade at or below zero holds the
   whole ticker, round 46; none of the 229 recorded tickers has one.)

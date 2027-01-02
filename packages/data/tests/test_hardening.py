@@ -9691,3 +9691,145 @@ async def test_an_8k_exchanging_documents_with_another_form_is_held_with_it(
     assert {first, second} <= held
     assert len(held) <= 3
     assert resp.records
+
+
+# --- review round 85 (P1) ---
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (("4", "2026-10-19"), ("144", "2026-10-16")),
+        (("4", "2026-10-19"), ("3", "2026-09-01")),
+        (("4", "2026-10-19"), ("25-NSE", "2025-11-14")),
+        (("10-K", "2025-10-31"), ("CORRESP", "2024-04-29")),
+        (("10-K", "2025-10-31"), ("DEFA14A", "2026-01-08")),
+        (("10-K", "2025-10-31"), ("S-3ASR", "2024-11-01")),
+        (("10-Q", "2026-07-31"), ("424B2", "2025-05-06")),
+        (("8-K", "2026-07-30"), ("144", "2026-10-16")),
+        (("8-K", "2026-07-30"), ("SD", "2026-05-28")),
+        (("DEF 14A", "2026-01-08"), ("8-K/A", "2026-09-01")),
+        (("DEF 14A", "2026-01-08"), ("PX14A6G", "2026-01-22")),
+        (("8-K", "2026-07-30"), ("8-A12B", "2019-11-15")),
+        (("10-Q", "2026-07-31"), ("S-8 POS", "2022-04-29")),
+        (("10-K", "2025-10-31"), ("SC 13G/A", "2024-02-14")),
+    ],
+)
+async def test_two_forms_exchanging_documents_are_held(first: tuple[str, str], second: tuple[str, str]) -> None:
+    """Synthetic (round 85): the newest rows of two forms exchanging primary documents were served with each other's
+    URLs for 334 form pairs beyond round 84's 8-K pairs (a Form 4 given a 144's rendering at 99 of 100 lists, a
+    10-K given a comment letter's filename1.htm, a 424B5 given a 10-Q's page). Measured on 283 genuine lists: every
+    SEC rendering (xslF345, xsl144, xslEFFECT, xslF25, xslFormD, ...) sits only under its own forms, and a rendered
+    form carries its own; a Form 3/4/5 rendering's file names its own form; 424B, ARS, S-3ASR, pre14a, defa14a and
+    defm14a names sit under their forms, and filename1.htm under none of the periodic, current, ownership, proxy or
+    registration forms; an inline page of any form but an 8-K is named for its report date or a day within 10 of its
+    filing; and a document whose name ends with the name of another form on the list (d332056d8ka.htm,
+    e24349_ko-8a12b.htm, dp210646_sc13da-1.htm) sits under that form or one of its group. On the 137 calibration
+    lists none is held, and on 161 more fetched in round 85 none that was served before. AAPL's rows so exchanged: a
+    Form 4 with a 144, a
+    Form 3 and a 25-NSE; the 10-K with a comment letter, the DEFA14A, the S-3ASR and a 13G/A; the 10-Q with a 424B2
+    and an S-8 POS; an 8-K with a 144, the SD and the 8-A12B; the DEF 14A with an 8-K/A and a PX14A6G."""
+
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        rows = list(zip(recent["form"], recent["filingDate"], strict=True))
+        i, j = rows.index(first), rows.index(second)
+        docs = recent["primaryDocument"]
+        docs[i], docs[j] = docs[j], docs[i]
+
+    resp = await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.FILINGS), {0: _json_edit(edit)})
+    held = {(f.form, f.filed.isoformat()) for f in resp.quarantined if isinstance(f, Filing)}
+    assert {first, second} <= held
+    assert len(held) <= 3
+    assert resp.records
+
+
+@pytest.mark.parametrize(
+    ("form", "document", "filed"),
+    [
+        ("6-K", "cae_proxy-2018.htm", "2018-06-29"),  # a foreign issuer's circular, furnished as a 6-K
+        ("8-K", "form8.htm", "2013-02-04"),
+        ("S-8", "forms-8_ltipxfeb2022.htm", "2022-02-16"),
+        ("4", "xslF345X05/form4.xml", "2026-03-16"),
+        ("144", "xsl144X01/primary_doc.xml", "2026-10-16"),
+        ("144", "form144.htm", "2022-07-27"),  # a 144 on paper's day, before 2023
+        ("PRE 14A", "d863396dpre14a.htm", "2020-04-07"),
+        ("DEF 14A", "defa14afinal.htm", "2021-02-23"),
+        ("UPLOAD", "filename1.pdf", "2024-05-16"),
+    ],
+)
+def test_genuine_document_names_fit_their_forms(form: str, document: str, filed: str) -> None:
+    """Supporting (round 85): genuine rows of the 283 lists whose document names the round-85 family rules read, among
+    them the two a first draft held on the 161 fresh lists (CAE's 6-K proxy circular, an 8-K named form8.htm)."""
+    assert sec_edgar._document_family_agrees(form, document, filed=date.fromisoformat(filed), xbrl=False)
+
+
+@pytest.mark.parametrize(
+    "seed",
+    [
+        {"lastTime": None, "last": None, "vol24h": 0},
+        {"lastTime": None, "last": None, "vol24h": 0, "lastSize": None, "vwap24h": None},
+        {
+            "lastTime": None,
+            "last": None,
+            "lastSize": None,
+            "vwap24h": None,
+            "open24h": None,
+            "high24h": None,
+            "low24h": None,
+            "vol24h": 0,
+        },
+    ],
+)
+async def test_a_traded_ticker_rewritten_to_look_untraded_is_not_stamped_fresh(seed: dict[str, Any]) -> None:
+    """Synthetic (round 85): PF_RENDERUSD's ticker with its last trade and time removed and its vol24h zeroed, keeping
+    its quote volume (372,556), VWAP and 24h range, was stamped with serverTime and served fresh. A contract reads as
+    untraded only with no field a trade sets (last, lastTime, lastSize, vwap24h, open24h, high24h, low24h) and no
+    volume in contracts or quote, as all 10 recorded trade-less tickers; otherwise its row is rejected (typed)."""
+
+    def edit(t: dict[str, Any]) -> None:
+        for key, value in seed.items():
+            if value is None:
+                t.pop(key, None)
+            else:
+                t[key] = value
+
+    with pytest.raises(DataQualityError):
+        await _derivatives(edit, "PF_RENDERUSD", _RENDER)
+
+
+@pytest.mark.parametrize(
+    ("day", "column", "value"),
+    [
+        ("03/17/2026", "20 Yr", "4.21"),
+        ("03/17/2026", "20 Yr", "4.11"),
+        ("03/31/2026", "20 Yr", "4.28"),
+        ("05/12/2026", "20 Yr", "4.42"),
+        ("03/17/2026", "10 Yr", "3.70"),
+    ],
+)
+async def test_one_bad_print_mid_year_holds_only_itself(day: str, column: str, value: str) -> None:
+    """Synthetic (round 85): the 20Y of 03/17 at 4.21 for 4.81 held 03/17 to 03/20 whole (56 points): with the bad
+    cell, the curve's genuine rise by about one tenor's gap over those days read as a moved row, the genuine 20Y that
+    told it apart gone. A lone print (one tenor off by 0.2 or more against both days beside it, the day's others
+    within 0.1; no genuine 2026 cell is off by more than 0.08) is read as the mean of those days when judging moved
+    rows, if the price rule holds it as a bad print and the tenors within 3 of it sit nearer their own yields than
+    their neighbours' (a moved row's do not); the print itself is held."""
+    request = _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE)
+
+    def edit(body: str) -> str:
+        bom = body.startswith("\ufeff")
+        rows = list(csv.reader(io.StringIO(body.lstrip("\ufeff"))))
+        row = next(r for r in rows if r[0] == day)
+        row[rows[0].index(column)] = value
+        out = io.StringIO()
+        csv.writer(out, lineterminator="\n").writerows(rows)
+        return ("\ufeff" if bom else "") + out.getvalue()
+
+    resp = await _replay(TreasuryAdapter, request, {0: edit})
+    held = [
+        (p.ts.strftime("%m/%d/%Y"), p.tenor, p.yield_pct) for p in resp.quarantined if isinstance(p, TreasuryYieldPoint)
+    ]
+    assert len(held) == 1
+    assert held[0][0] == day
+    assert held[0][2] == float(value)
