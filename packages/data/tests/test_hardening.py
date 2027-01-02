@@ -9921,6 +9921,9 @@ async def test_a_print_of_one_or_two_cells_mid_year_holds_no_other_day(edits: li
         ("10/06/2026", "3 Yr", 0.6),
         ("06/10/2026", "5 Yr", -0.5),
         ("04/15/2026", "30 Yr", 0.4),
+        ("07/16/2026", "5 Yr", 0.3),
+        ("03/03/2026", "30 Yr", -0.3),
+        ("02/03/2026", "2 Yr", -0.3),
     ],
 )
 async def test_a_one_day_print_of_half_a_point_is_held(day: str, column: str, delta: float) -> None:
@@ -9928,7 +9931,8 @@ async def test_a_one_day_print_of_half_a_point_is_held(day: str, column: str, de
     ±0.5 on every 4th day; 5 of 2,780 of +0.6 on every day), as the robust z-score of daily changes left prints of
     about 0.5 to 0.6 unflagged. A run of up to 3 days of a tenor 0.3 or more off both the day before and the day
     after, in one direction, is a bad print: no genuine run of 1 to 3 days of 2026 sits more than 0.09 off both
-    sides (the largest daily move is 0.16)."""
+    sides (the largest daily move is 0.16). Round 87: a print exactly 0.30 off both sides was served where its float
+    difference fell just under 0.3 (the 5Y of 07/16 as 4.58 for 4.28, beside 4.26 and 4.28; 12 of 40 sampled)."""
     days, held, _ = await _treasury_held_days(_treasury_cells([(day, column, delta)]))
     assert (day, COLUMNS[column]) in held
     assert days == {day}

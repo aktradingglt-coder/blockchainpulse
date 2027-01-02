@@ -2070,7 +2070,9 @@ are on 45 filers' company facts to 2026-12-29.
   by under 1.5 points from some day on (round 47: the 10Y +1.2 on the newest 3 days, served 6.32 for 5.12, flagged
   as a large move; +0.3 is not flagged): its spread to the others moves by the shift, within the `curve_twist`
   bound. A run of up to 3 days of one tenor 0.3 or more off both the day before and the day after, in one
-  direction, is held as a bad print (round 86; before it, a 0.5 print mid-year was served at 136 of 1,372 seeds);
+  direction, is held as a bad print (round 86; before it, a 0.5 print mid-year was served at 136 of 1,372 seeds;
+  round 87: the offset is compared in hundredths, as 4.58 - 4.28 is 0.2999... in floating point and a print exactly
+  0.30 off both sides was served, the 5Y of 07/16 as 4.58 for 4.28);
   a shift from some day on to the file's end has no day after it, so it stays the large-move flag above. A print
   under 0.3, or one lasting more than 3 days, is served unless the z-score of daily changes flags it (genuine
   runs of 1 to 3 days sit at most 0.09 off both sides on the 2026 file, the one year measured).
@@ -2140,7 +2142,8 @@ are on 45 filers' company facts to 2026-12-29.
 *Kraken Futures.*
 - Open interest scale slips within 10^4 of its genuine range: open interest to 24h contract volume runs from 0.0127
   to 2,814.5 across the 209 recorded perpetuals that traded (to quote volume, from 5e-6 to 3.6e7), so a slip within
-  that band has no anchor; beyond 10^4 of either end it is held (round 66: 1e15 contracts and 1e-300 were served).
+  that band has no anchor; beyond about 10^4 of either end it is held (round 66: 1e15 contracts and 1e-300 were
+  served; the floor is 1.3e-6, the 0.0127 rounded to 0.013 before the 10^4, so it holds a shade more).
   An open interest of 0 is genuine (8 recorded tickers).
 - Funding scaled with its relative figure, or 24h volume scaled with its quote volume: the two figures that would
   disagree move together.

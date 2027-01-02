@@ -436,7 +436,7 @@ def _excursions(levels: list[float]) -> set[int]:
             before, after, mid = levels[i - 1], levels[i + run], levels[i : i + run]
             up = min(min(m - before, m - after) for m in mid)
             down = min(min(before - m, after - m) for m in mid)
-            if max(up, down) >= PRINT_BOUND:
+            if round(max(up, down), 6) >= PRINT_BOUND:  # yields are in hundredths: 4.58 - 4.28 is 0.2999...98
                 out.update(range(i, i + run))
     return out
 
