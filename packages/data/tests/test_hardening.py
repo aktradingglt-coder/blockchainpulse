@@ -6441,7 +6441,7 @@ async def test_a_single_contract_pairs_ticker_rescaled_whole_is_held_off_the_tic
     """Synthetic: every price of PF_RENDERUSD, its absolute funding and its quote volume scaled together. Its pair has
     no other contract whose index could show it (202 of 207 PF_ pairs are so), but the exchange quotes trades, bids,
     asks and 24h prices on the instrument's tick grid (all 211 recorded perpetuals) and the rescaled ones are off it,
-    so every figure of the ticker is held."""
+    so every figure of the ticker is held. A rescale by a power of ten or a whole number keeps them on it (D-039)."""
     fields = ("markPrice", "indexPrice", "last", "bid", "ask", "high24h", "low24h", "open24h", "vwap24h", "fundingRate")
     resp = await _derivatives(lambda t: _scale(t, factor, *fields, "volumeQuote"), "PF_RENDERUSD", _RENDER)
     shown = {m.symbol for m in resp.records if isinstance(m, CryptoDerivativeMetric)}
@@ -9512,3 +9512,107 @@ async def test_a_filing_relabelled_away_from_a_queried_form_is_reported_held_und
     assert resp.records
     assert {f.form for f in resp.records if isinstance(f, Filing)} == {"S-8"}
     assert any(c.name == "filing_rows" and not c.passed for c in resp.quality.checks)
+
+
+# --- review round 83 (P1) ---
+
+
+@pytest.mark.parametrize(
+    ("concept", "unit", "days"),
+    [
+        ("RevenueFromContractWithCustomerExcludingAssessedTax", "USD", 1),
+        ("RevenueFromContractWithCustomerExcludingAssessedTax", "USD", 30),
+        ("NetIncomeLoss", "USD", 1),
+        ("EarningsPerShareDiluted", "USD/shares", 30),
+        ("NetCashProvidedByUsedInOperatingActivities", "USD", 45),
+    ],
+)
+async def test_a_headline_copied_x10_under_the_first_days_of_its_period_is_held(
+    concept: str, unit: str, days: int
+) -> None:
+    """Synthetic (round 83): the newest filing's headline cell copied x10 beside the genuine one under the first day or
+    month of its period was served fresh at 10 of 10 filers (AMZN's quarter revenue as 2,019B for July), as round 82
+    judged only copies ending on the current end. A cell inside a longer current cell of its line (one with a
+    comparative), with no comparative of its length and twice that cell or more, is held: 4 of 208 genuine such
+    pairs of 123 filers are, at 2 filers, none in a newest filing. AMZN's newest 10-Q so seeded."""
+    seeded: dict[str, float] = {}
+
+    def edit(data: dict[str, Any]) -> None:
+        facts = data["facts"]["us-gaap"][concept]["units"][unit]
+        cells = [f for f in facts if f["accn"] == NEWEST_10Q and "start" in f]
+        end = max(f["end"] for f in cells)
+        genuine = max((f for f in cells if f["end"] == end), key=lambda f: f["start"])
+        copy = {k: v for k, v in genuine.items() if k != "frame"}
+        copy["val"] = genuine["val"] * 10
+        copy["end"] = (date.fromisoformat(genuine["start"]) + timedelta(days=days)).isoformat()
+        facts.append(copy)
+        seeded["copy"] = copy["val"]
+
+    resp = await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS), {0: _json_edit(edit)})
+    assert resp.freshness is not None
+    assert resp.freshness.status is Freshness.FRESH
+    assert not [f for f in resp.records if isinstance(f, FundamentalFact) and f.value == seeded["copy"]]
+
+
+async def test_two_filings_given_each_others_dated_documents_are_held() -> None:
+    """Synthetic (round 83): the two newest 8-Ks exchanging primary documents were served with URLs to documents of
+    the other filing at 136 of 136 lists. Two rows each carrying a document dated on the other's filing or report date,
+    more than 3 days from its own, are held: of 338 such off-date rows of 137 genuine lists no two so cross. AAPL's
+    8-Ks of 2026-07-30 and 2026-04-30 so exchanged."""
+
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        docs = recent["primaryDocument"]
+        i, j = docs.index("aapl-20260730.htm"), docs.index("aapl-20260430.htm")
+        docs[i], docs[j] = docs[j], docs[i]
+
+    resp = await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.FILINGS), {0: _json_edit(edit)})
+    held = {f.primary_document for f in resp.quarantined if isinstance(f, Filing)}
+    assert held == {"aapl-20260730.htm", "aapl-20260430.htm"}
+    assert resp.records
+
+
+async def test_a_contract_with_no_trade_yet_is_served_beside_others() -> None:
+    """Round 83: PF_GBPUSD and PF_CHFUSD carry no lastTime (no trade yet), and each was rejected as a malformed row,
+    which refused every other ticker asked for with it (BTC's figures lost). Their mark, index and funding are those of
+    the response and are served, stamped with its serverTime."""
+    resp = await _derivatives(lambda t: None, "PF_XBTUSD", "BTC/USD:USD,GBP/USD:USD")
+    shown = {(m.symbol, m.metric) for m in resp.records if isinstance(m, CryptoDerivativeMetric)}
+    assert {("BTC/USD:USD", "mark_price"), ("GBP/USD:USD", "mark_price"), ("GBP/USD:USD", "index_price")} <= shown
+
+
+async def test_operating_cash_flow_x10_is_held_where_fx_is_tagged_with_the_disposal_group_in_another_order() -> None:
+    """Synthetic (round 83): CSCO tags the effect of exchange rates on cash as
+    EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsDisposalGroupIncluding-
+    DiscontinuedOperations, which the cash-flow identity did not read: its operating cash flow x10, with its
+    comparatives removed, was served though its statement closes with the tag (held since, on CSCO's own facts). The
+    identity now reads the tag; AMZN's facts with their exchange-rate effect retagged so still hold the newest 10-K's
+    operating cash flow x10 (other checks hold it there too)."""
+    csco = (
+        "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsDisposalGroupIncluding"
+        "DiscontinuedOperations"
+    )
+
+    assert any(csco in concepts for concepts, coef, _ in sec_scale.SIGNED_IDENTITIES[0] if coef == -1.0)
+
+    def edit(data: dict[str, Any]) -> None:
+        gaap = data["facts"]["us-gaap"]
+        gaap[csco] = gaap.pop("EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents")
+        for f in gaap["NetCashProvidedByUsedInOperatingActivities"]["units"]["USD"]:
+            if f["accn"] == NEWEST_10K:
+                f["val"] = f["val"] * 10
+
+    resp = await _replay(
+        SecEdgarAdapter,
+        _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS),
+        {0: _json_edit(edit)},
+        now=datetime(2026, 2, 20, 12, tzinfo=UTC),
+    )
+    served = [
+        f
+        for f in resp.records
+        if isinstance(f, FundamentalFact)
+        and f.concept == "NetCashProvidedByUsedInOperatingActivities"
+        and f.accession == NEWEST_10K
+    ]
+    assert not served

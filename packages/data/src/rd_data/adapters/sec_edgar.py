@@ -7,6 +7,7 @@ fact carries its ``filed`` date and is usable only from then on (never by period
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections import Counter
 from collections.abc import Mapping
@@ -260,7 +261,7 @@ class SecEdgarAdapter(BaseAdapter):
         held = {position[k] for k in held}
         named = {position[k]: v for k, v in named.items()}
         records = [records[k] for k in order]
-        held |= _out_of_order_reports(records, held)
+        held |= _out_of_order_reports(records, held) | _crossed_documents(records)
         # A periodic report given another filing's document never occurs on 122 genuine lists. One such row is held (its
         # report date moved, or the row relabelled); two or more mean the document column is shifted, which leaves at
         # least 3 misplaced on each of the 121 lists with periodic rows, shifted either way, while the rest of the
@@ -804,6 +805,8 @@ _LATE_ACCEPTANCE_BOUNDED = frozenset({"10-K", "10-Q", "8-K"})
 #: reports to holders, run later: EFFECT (8 days), SEC STAFF LETTER (7), REGDEX (14), ARS (43), NO ACT (112) and
 #: CERTNAS (207). Round 82: a DEF 14A, Form 4 or 424B2 accepted 30 or 90 days after its filing date was served.
 ACCEPTANCE_AFTER_FILING_OTHER = timedelta(days=7)
+#: How far a row's document date may sit from its own filing and report dates before it is read as another row's.
+CROSSED_DOCUMENT_DAYS = 3
 _LATE_ACCEPTANCE_FREE = frozenset({"EFFECT", "ARS", "NO ACT", "REGDEX"})
 _LATE_ACCEPTANCE_FREE_PREFIXES = ("CERT", "SEC ", "APP ")
 #: A report date can follow its filing only for a proxy or information statement (its meeting) or a notice of a fund's
@@ -952,6 +955,39 @@ def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, repor
     periodic = form in _PERIODIC_FORMS or base in _PERIODIC_VARIANTS
     bound = LIST_MAX_REPORT_LAG if periodic else REPORT_LAG_BOUND.get(form)
     return report <= filed and (bound is None or report >= filed - bound)
+
+
+_DOCUMENT_DATE = re.compile(r"(?<![0-9])(20[0-3][0-9])(0[1-9]|1[0-2])([0-3][0-9])(?![0-9])")
+
+
+def _document_dates(document: str | None) -> set[date]:
+    out: set[date] = set()
+    for y, m, d in _DOCUMENT_DATE.findall(document or ""):
+        try:
+            out.add(date(int(y), int(m), int(d)))
+        except ValueError:
+            continue
+    return out
+
+
+def _crossed_documents(records: list[Filing]) -> set[int]:
+    """Two rows each carrying a primary document dated on the other's filing or report date, more than 3 days from
+    its own: their documents exchanged (round 83: BA's two newest 8-Ks given each other's documents, served with
+    URLs to paths that do not exist, at 136 of 136 lists). Of the rows of 137 genuine lists, 338 carry a document
+    dated more than 3 days from their own dates (a reused template, a cover letter's date) and no two of them so
+    cross. Documents named without a date, or rows filed within days of each other, are not told apart (D-039)."""
+    off: list[tuple[int, set[date], set[date]]] = []
+    for i, f in enumerate(records):
+        own = {f.filed} | ({f.report_date} if f.report_date else set())
+        dated = _document_dates(f.primary_document)
+        if dated and min(abs((d - o).days) for d in dated for o in own) > CROSSED_DOCUMENT_DAYS:
+            off.append((i, own, dated))
+    return {
+        k
+        for (i, own_i, dated_i), (j, own_j, dated_j) in itertools.combinations(off, 2)
+        if dated_i & own_j and dated_j & own_i
+        for k in (i, j)
+    }
 
 
 def _out_of_order_reports(records: list[Filing], held: set[int]) -> set[int]:

@@ -417,6 +417,9 @@ _FX_ON_CASH = (
     "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsIncludingDisposalGroupAnd"
     "DiscontinuedOperations",
     "EffectOfExchangeRateOnCashAndCashEquivalents",
+    # CSCO's tag (round 83: its operating cash flow x10 was served though its statement closes with it)
+    "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsDisposalGroupIncluding"
+    "DiscontinuedOperations",
 )
 _REVENUE = ("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet")
 _BANK_PRETAX = (
@@ -2864,41 +2867,48 @@ SHORT_COPY_RATIO = 10**0.3
 
 
 def _short_copies(records: list[FundamentalFact]) -> set[int]:
-    """A headline flow or EPS of a filing's current column, of a length no comparative a year earlier in the filing
-    has, that is SHORT_COPY_RATIO or more times a longer cell of the same line in that column with a comparative of
-    its own: a figure copied beside the genuine one under a shorter period, a power of ten off (round 82: AMZN's
-    quarter revenue x10 under 30 days, MSFT's net income x10 under one day, were served). Of 21,758 genuine pairs of a
-    shorter and such a longer current cell of these lines in the 10-K and 10-Q filings of 123 filers, 2 are so (net
-    income and profit of older filings, none in a newest filing); with a comparative of its length, a shorter cell
-    can be far larger (a year's losses before a profitable quarter), so those are not judged. A longer cell with no
-    comparative is not read: F's 2011 10-K tags its fourth quarter of 2010, 190M, as 15 months ending 2011, beside its
-    genuine fourth quarter of 2011."""
+    """A headline flow or EPS of a filing that lies inside a longer cell of its line ending on the filing's current
+    end, has no comparative of its length a year earlier in the filing, and is SHORT_COPY_RATIO or more times that
+    longer cell, which has a comparative of its own: a figure copied beside the genuine one under a shorter period, a
+    power of ten off (round 82: AMZN's quarter revenue x10 under the last 30 days, MSFT's net income x10 under the last
+    day; round 83: the same copies under the first day or month of the period, were served). Of 208 genuine such
+    pairs in the 10-K and 10-Q filings of 123 filers, 4 are so, at 2 filers (net income and profit of older filings,
+    none in a newest filing); with a comparative of its length, a shorter cell can be far larger (a year's losses
+    before a profitable quarter), so those are not judged. Investing and financing cash flows change sign within a
+    year and are judged only ending on the current end (NVDA's financing cash flow of its first half of 2016 is twice
+    its year's). A longer cell with no comparative is not read: F's 2011 10-K tags its fourth quarter of 2010, 190M,
+    as 15 months ending 2011, beside its genuine fourth quarter of 2011."""
     tol = PAIRED_TOLERANCE_DAYS
     end = {acc: records[idx[0]].period_end for acc, idx in current_columns(records).items()}
-    current: dict[tuple[str, str, str], list[tuple[int, int]]] = {}
-    earlier: dict[tuple[str, str, str], list[int]] = {}
+    lines: dict[tuple[str, str, str], list[int]] = {}
     for i, f in enumerate(records):
         headline = (
             f.concept in _PAIRED_FLOWS
             or f.concept in _SHORT_COPY_PER_SHARE
             or f.concept.startswith("NetCashProvidedByUsedIn")
         )
-        if f.period_start is None or not headline or f.accession not in end:
-            continue
-        key, days = (f.accession, f.concept, f.unit), (f.period_end - f.period_start).days
-        if f.period_end == end[f.accession]:
-            current.setdefault(key, []).append((i, days))
-        elif abs((end[f.accession] - f.period_end).days - 365) <= tol:
-            earlier.setdefault(key, []).append(days)
+        if f.period_start is not None and headline and f.accession in end:
+            lines.setdefault((f.accession, f.concept, f.unit), []).append(i)
     out: set[int] = set()
-    for key, cells in current.items():
-        lens = earlier.get(key, [])
-        for i, n in cells:
-            size = abs(records[i].value)
-            if not size or any(abs(n - c) <= tol for c in lens):
+    for (acc, concept, _), idx in lines.items():
+        spans = [(i, records[i].period_start or records[i].period_end, records[i].period_end) for i in idx]
+
+        def paired(e: date, n: int, spans: list[tuple[int, date, date]] = spans) -> bool:
+            return any(abs((e2 - s2).days - n) <= tol and abs((e - e2).days - 365) <= tol for _, s2, e2 in spans)
+
+        longer = [
+            (s, (e - s).days, abs(records[i].value))
+            for i, s, e in spans
+            if e == end[acc] and records[i].value and paired(e, (e - s).days)
+        ]
+        inner = not concept.startswith("NetCashProvidedByUsedIn") or concept.startswith(
+            "NetCashProvidedByUsedInOperatingActivities"
+        )
+        for i, s, e in spans:
+            n, size = (e - s).days, abs(records[i].value)
+            if not size or e > end[acc] or (e != end[acc] and not inner) or paired(e, n):
                 continue
-            longer = (j for j, m in cells if m > n + tol and any(abs(m - c) <= tol for c in lens))
-            if any(size >= SHORT_COPY_RATIO * abs(records[j].value) > 0 for j in longer):
+            if any(m > n + tol and (s - start).days >= -tol and size >= SHORT_COPY_RATIO * v for start, m, v in longer):
                 out.add(i)
     return out
 

@@ -79,7 +79,8 @@ SYMBOL_MAX_AGE = timedelta(hours=6)
 #: Ticker prices the exchange quotes on its instrument's tick grid. Of the 211 recorded perpetuals, every last trade,
 #: bid, ask and 24h high, low and open is a whole number of ticks (mark and index are computed, and are not); a price
 #: off the grid was rescaled or keyed (round 44: PF_RENDERUSD's every price x0.1 or x1.5, on a pair with no other
-#: contract to compare its index with, was served). A rescale by a power of ten keeps tick prices on the grid.
+#: contract to compare its index with, was served). A rescale by a power of ten, or by any whole number, keeps tick
+#: prices on the grid and is not told apart here (round 83: x2 to x4; D-039).
 _TICK_PRICES = ("last", "bid", "ask", "high24h", "low24h", "open24h")
 #: Figures that together identify one contract's market: no two recorded tickers with open interest share them.
 _IDENTITY_FIGURES = ("markPrice", "indexPrice", "openInterest", "vol24h", "last")
@@ -443,13 +444,17 @@ class KrakenFuturesAdapter(BaseAdapter):
     def _parse_derivatives(self, request: DataRequest, parsed: Mapping[str, Any], raw: RawPayload) -> ParseResult:
         metrics: list[CryptoDerivativeMetric] = []
         rejected = len(parsed.get("unparsed", ()))
+        server = _server_time(raw)
         for symbol, fr in parsed["funding"].items():
             info = parsed["tickers"][symbol]["info"]
             if not _symbol_matches_pair(info):
                 rejected += 1
                 continue
             try:
-                ts = datetime.fromisoformat(str(info["lastTime"]).replace("Z", "+00:00"))
+                # a contract with no trade yet (PF_GBPUSD, PF_CHFUSD) has no lastTime: its mark, index and funding
+                # are those of the response, stamped with its serverTime (round 83: such a ticker was rejected, and
+                # the rejection refused every other ticker asked for with it)
+                ts = datetime.fromisoformat(str(info.get("lastTime") or server).replace("Z", "+00:00"))
                 pairs = [
                     ("funding_rate", fr.get("fundingRate"), "rate per funding interval", FUNDING_INTERVAL_HOURS),
                     ("mark_price", fr.get("markPrice"), "USD", None),
@@ -716,6 +721,19 @@ def _incomplete(metrics: list[CryptoDerivativeMetric], symbols: set[str]) -> lis
     for m in metrics:
         have[m.symbol] = have.get(m.symbol, 0) + 1
     return sorted(s for s in symbols if have.get(s, 0) < FIGURES_PER_TICKER)
+
+
+def _server_time(raw: RawPayload) -> str | None:
+    """The tickers response's serverTime, as sent."""
+    for url, body in zip(raw.urls, raw.bodies, strict=True):
+        if url.rstrip("/").endswith("/tickers"):
+            try:
+                data = jsonio.loads(body)
+            except jsonio.JSONDecodeError:
+                return None
+            value = data.get("serverTime") if isinstance(data, dict) else None
+            return value if isinstance(value, str) else None
+    return None
 
 
 def _all_tickers(raw: RawPayload) -> list[Mapping[str, Any]]:

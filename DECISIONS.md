@@ -1351,6 +1351,21 @@ company's very first filing has nothing in the response to be compared with, bey
   genuine ones is beyond 0.617). Other rate lines in `pure` (reconciliation percents, lease discount rates,
   option-model inputs) stay in the single-line class: genuine facts of most already exceed 1 (a lease discount rate
   reaches 32,000).
+- *A copy inside its period, documents exchanged, a ticker with no trade yet (P1 review round 83).* Round 82's
+  short-copy check judged only cells ending on the current end, so a headline cell copied x10 under the first day
+  or month of its period was served (AMZN's quarter revenue as 2,019B for July; one-day copies at 10 of 10
+  filers). A headline flow or EPS lying inside a longer current cell of its line that has a comparative, with no
+  comparative of its own length, is held at twice that cell or more; investing and financing totals are judged only
+  ending on the current end, as they change sign within a year. Of 208 genuine such pairs of 123 filers 4 are
+  twice the longer (2 filers, older filings). Two filings-list rows each carrying a primary document dated on the
+  other's filing or report date, more than 3 days from their own, are held (BA's two newest 8-Ks given each
+  other's documents were served with wrong URLs at 136 of 136 lists); of 338 off-date genuine rows of 137 lists no
+  two so cross. A Kraken ticker with no lastTime (PF_GBPUSD and PF_CHFUSD, which have not traded) is stamped with
+  the response's serverTime instead of being rejected, which refused every ticker asked for with it. The
+  cash-flow identity reads CSCO's exchange-rate tag (its operating cash flow x10 was served). D-039 now states that
+  a whole Kraken ticker rescaled by a whole number (x2 to x4), like one by a power of ten, stays on its tick grid
+  and is served on a single-contract pair; the instrument's contract counts span far more than a factor of 4 in
+  notional.
 - *A form its own description names, a late acceptance, a short copy, a mark off its book (P1 review round 82).*
   A filing relabelled as another form was served under it whenever its form was not a 10-Q, 10-K, 8-K or proxy
   (814 seeds at 122 lists: BA's 11-K as S-8, Tuya's 20-F as 6-K), as the description was read only on those
@@ -1738,11 +1753,16 @@ are on 45 filers' company facts to 2026-12-29.
   replaced by the year-to-date figure, with the genuine quarter and year-to-date cells removed, leaves neither and
   is the non-decimal slip above (round 44: AMZN's operating cash flow, warned as an outlier at 3.2x its
   comparative).
-- A headline cell copied beside the genuine one under another length (round 82): held only where the copy has no
-  comparative of its length and is twice a longer current cell of its line or more. A copy under a longer period (a
-  quarter's figure x10 as the year), one under twice a longer cell (a x1.5 copy), a copy of a footnote line, or a
-  copy whose length the filing also reports a year earlier is served beside the genuine cell; 2 of 21,758 genuine
-  shorter-beside-longer pairs of 123 filers are twice the longer, so the bound cannot be tighter.
+- A headline cell copied beside the genuine one under another length (rounds 82 and 83). The check judges a
+  revenue, cost, profit, net income or EPS cell, or a cash-flow total, lying inside a longer current cell of its line
+  that has a comparative of its own, where the inner cell has no comparative of its length a year earlier: it is held
+  at twice that longer cell or more. Served beside the genuine cell: a copy under a longer period (a quarter's figure
+  x10 as the year); one under twice the longer cell (a x1.5 copy); a copy of a non-headline line (pre-tax income,
+  income tax, a segment); a copy whose length the filing also reports a year earlier; an investing or financing
+  total copied under a period that does not end on the current end (those change sign within a year: NVDA's
+  financing cash flow of its first half of 2016 is twice its year's); and a copy beside a longer cell with no
+  comparative. Of 208 genuine inner-beside-longer pairs of 123 filers, 4 are twice the longer (2 filers, older
+  filings), so the bound cannot be tighter.
 - A filing dated forward with a transition report (10-KT or 10-QT) filed between it and the last 10-K: a change of
   fiscal year genuinely leaves the old year end behind (D-036 11p).
 - Columns exchanged for a few lines only (fewer than 10 of a kind, or under three-quarters of them): one line's current
@@ -1809,7 +1829,8 @@ are on 45 filers' company facts to 2026-12-29.
   Long-term debt tags are not judged as siblings at all. A newest filing's line keyed x10 under its own tag, with
   its comparatives removed so that no other figure reports its period, is left to the other checks: of the round-54
   seed script's 160 such seeds at 43 filers they hold 151 and serve 9 (PG, SBUX, COST and DIS revenue, PG's 232.8B
-  for a 23.3B quarter, as before round 54; UNH, HAS, AT&T, CSCO and MMM operating cash flow). Judging such lone figures against their
+  for a 23.3B quarter, as before round 54; UNH, HAS, AT&T, CSCO and MMM operating cash flow; CSCO's is held since
+  round 83, the cash-flow identity reading its exchange-rate tag, so 8 are served). Judging such lone figures against their
   history fires on 107 genuine facts at 17 of 122 filers (round 54).
 - Labels served as reported: a fact's fiscal year and fiscal period, and its XBRL frame (the calendar period EDGAR
   assigns), are labels, not checked against its dates (KO's newest filing relabelled fiscal 2016 is served with its
@@ -2032,12 +2053,16 @@ are on 45 filers' company facts to 2026-12-29.
   whole ticker, round 46; none of the 229 recorded tickers has one.)
 - A ticker whose `symbol` and `pair` are both another contract's on the same pair (PF_XBTUSD's figures under
   PI_XBTUSD's name): the pair's indexes agree, and nothing in a ticker names its contract type's figures.
-- A whole ticker rescaled by a power of ten (every price, the absolute funding and the quote volume together) on a
-  pair with no other contract (202 of the 207 recorded PF_ perpetuals; round 44: PF_RENDERUSD and PF_JTOUSD x10).
-  Its figures stay consistent with each other; the tick-quoted prices stay on the instrument's tick grid (a rescale
-  by any other factor leaves them off it and is held); mark and index are computed, off the grid on 198 and 155 of
-  211; and nothing else in the ticker or the instrument list carries a price level (tick size, contract size,
-  margins and position limits). Where the pair has other contracts their index holds it (D-033). A second price
+- A whole ticker rescaled by a power of ten, or by any whole number (every price, the absolute funding and the
+  quote volume together), on a pair with no other contract (202 of the 207 recorded PF_ perpetuals; round 44:
+  PF_RENDERUSD and PF_JTOUSD x10; round 83: x2, x3 and x4 served at 179 of 179 such pairs). Its figures stay
+  consistent with each other; a whole-number multiple keeps the tick-quoted prices on the instrument's tick grid
+  (x1.5, x0.1 and x0.5 on most pairs leave them off it and are held); mark and index are computed, off the grid on
+  198 and 155 of 211; and nothing else in the ticker or the instrument list carries a price level (tick size,
+  contract size, margins and position limits). The contract counts the instrument gives come closest: the notional
+  of its impact-mid size (impactMidSize x mark) spans 10^2.69 to 10^4.14 dollars across the 207 perpetuals, and of
+  its position limit 10^4.70 to 10^8.00, each far wider than a factor of 4, so neither tells x2 to x4 from a genuine
+  price (round 83). Where the pair has other contracts their index holds it (D-033). A second price
   source is the complete fix (P3, with the spot feeds).
 
 *EIA, FRED and Twelve Data* (contract-tested on schema-derived, synthetic cassettes only until keys exist, STATUS H8).
