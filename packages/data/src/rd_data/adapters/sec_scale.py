@@ -919,6 +919,49 @@ def _log_ratio(a: float, b: float) -> float:
     return math.log10(abs(a)) - math.log10(abs(b))
 
 
+#: The effective tax rate line, judged against the filing's own tax over pre-tax income.
+EFFECTIVE_RATE = "EffectiveIncomeTaxRateContinuingOperations"
+#: Pre-tax income lines the effective rate is read against, in order of preference.
+_PRETAX_LINES = (
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
+)
+#: How far (log10) an effective rate may lie from its filing's tax over pre-tax income.
+RATE_OFF_LOG = 0.75
+#: The largest statutory rate, in magnitude, a filing can report as a fraction.
+STATUTORY_RATE_MAX = 1.0
+
+
+def _off_tax_rates(records: list[FundamentalFact]) -> set[int]:
+    """An effective tax rate 10^RATE_OFF_LOG or more off its filing's own income tax over pre-tax income for the same
+    period and sign, or a statutory rate beyond STATUTORY_RATE_MAX: a rate keyed x10 or x100 (round 80: AAPL's 0.17
+    as 17.0, the statutory 0.21 as 21.0 at 10 of 10 filers) was served fresh, as no check read them. Of 8,327
+    same-sign pairs in the 10-K and 10-Q filings of 123 filers, 5 lie that far off (at 4 filers; 2 of them are a
+    filer's own x100 slips, 37 for 0.37); no statutory rate of 4,037 is beyond 0.617."""
+    tax: dict[tuple[str, date | None, date], float] = {}
+    pretax: dict[tuple[str, date | None, date], float] = {}
+    for f in records:
+        key = (f.accession, f.period_start, f.period_end)
+        if f.concept == "IncomeTaxExpenseBenefit" and _is_currency(f.unit):
+            tax.setdefault(key, f.value)
+    for concept in _PRETAX_LINES:
+        for f in records:
+            if f.concept == concept and _is_currency(f.unit):
+                pretax.setdefault((f.accession, f.period_start, f.period_end), f.value)
+    held: set[int] = set()
+    for i, f in enumerate(records):
+        if f.unit != "pure":
+            continue
+        if f.concept == STATUTORY_RATE and abs(f.value) > STATUTORY_RATE_MAX:
+            held.add(i)
+        elif f.concept == EFFECTIVE_RATE and f.value:
+            key = (f.accession, f.period_start, f.period_end)
+            t, b = tax.get(key), pretax.get(key)
+            if t and b and (t / b > 0) == (f.value > 0) and abs(math.log10(f.value * b / t)) >= RATE_OFF_LOG:
+                held.add(i)
+    return held
+
+
 def _duration(f: FundamentalFact) -> int | None:
     return None if f.period_start is None else round((f.period_end - f.period_start).days / 91)
 
@@ -987,7 +1030,11 @@ def _scale_errors(
     }
     held, flagged = _fact_holds(records, distance)
     held |= {i for i, f in enumerate(records) if f.value < 0 and f.concept in NEVER_NEGATIVE | LEARNED_NEVER_NEGATIVE}
-    held |= {i for i, f in enumerate(records) if f.value == 0 and f.concept in NEVER_ZERO} | _zero_eps(records)
+    held |= (
+        {i for i, f in enumerate(records) if f.value == 0 and f.concept in NEVER_ZERO}
+        | _zero_eps(records)
+        | _off_tax_rates(records)
+    )
     held |= _flipped_statements(records, held, neighbours)
     held |= _filing_disagreements(records, logs, by_period, neighbours)
     held |= _sign_disagreements(records, by_period, neighbours)

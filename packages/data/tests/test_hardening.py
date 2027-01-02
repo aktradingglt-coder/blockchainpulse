@@ -9358,3 +9358,32 @@ async def test_a_line_given_the_other_period_type_is_held(concept: str, instant:
     assert seeded
     assert served  # its earlier filings are served
     assert not [f for f in served if f.value in seeded]
+
+
+@pytest.mark.parametrize(
+    ("concept", "factor"),
+    [
+        ("EffectiveIncomeTaxRateContinuingOperations", 100),
+        ("EffectiveIncomeTaxRateContinuingOperations", 10),
+        ("EffectiveIncomeTaxRateReconciliationAtFederalStatutoryIncomeTaxRate", 100),
+    ],
+)
+async def test_a_tax_rate_keyed_a_power_of_ten_off_is_held(concept: str, factor: int) -> None:
+    """Synthetic (round 80): the newest filing's effective tax rate x10 or x100, or its statutory rate x100, was served
+    fresh at 10 of 10 filers (AAPL's 0.17 as 17.0, the statutory 0.21 as 21.0). An effective rate 10^0.75 or more off
+    the filing's own income tax over pre-tax income is held (5 of 8,327 genuine pairs of 123 filers lie that far, 2
+    of them a filer's own x100 slips), and so is a statutory rate beyond 1 (none of 4,037 is beyond 0.617). AMZN's
+    newest 10-K so seeded (its 2025 rate 0.196, statutory 0.21)."""
+    seeded: set[float] = set()
+
+    def edit(data: dict[str, Any]) -> None:
+        for f in data["facts"]["us-gaap"][concept]["units"]["pure"]:
+            if f["accn"] == NEWEST_10K and f["end"] == "2025-12-31":
+                f["val"] = round(f["val"] * factor, 6)
+                seeded.add(f["val"])
+
+    resp = await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS), {0: _json_edit(edit)})
+    served = [f for f in resp.records if isinstance(f, FundamentalFact) and f.concept == concept]
+    assert seeded
+    assert served  # the genuine earlier years are served
+    assert not [f for f in served if f.value in seeded]

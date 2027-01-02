@@ -1343,6 +1343,14 @@ company's very first filing has nothing in the response to be compared with, bey
   60 of 60 weeks served at 6 of 6, Treasury 2,814 points, EIA 60 and 60, Kraken 60 bars, SEC 10 held as before), and
   the 45-filer baseline holds no genuine fact. `as_float`, which reads CFTC's and Kraken's numbers, now takes only a
   plain ASCII decimal: "1_000", other scripts' digits and "nan" or "infinity" read as no number.
+- *Tax rates judged (P1 review round 80).* The effective tax rate x10 or x100, and the statutory rate x100, were
+  served fresh at 10 of 10 filers (AAPL's 0.17 as 17.0): the statutory rate was read only as a multiplier and no
+  check read the effective rate. An effective rate 10^0.75 or more off its filing's income tax over pre-tax income
+  for the same period and sign is held (RATE_OFF_LOG; 5 of 8,327 genuine pairs of 123 filers lie that far, at 4
+  filers, 2 of them a filer's own x100 slips), and so is a statutory rate beyond 1 in magnitude (none of 4,037
+  genuine ones is beyond 0.617). Other rate lines in `pure` (reconciliation percents, lease discount rates,
+  option-model inputs) stay in the single-line class: genuine facts of most already exceed 1 (a lease discount rate
+  reaches 32,000).
 - *Learned line traits: never negative, only an instant, only a duration (P1 review round 79).* Round 78 named
   11 share lines; the class was open: 93 of 94 footnote lines no genuine filing reports negative were served fresh
   sign-reversed at 9 filers, and a non-headline line x10 given the other period type (a balance a start, a flow none)
@@ -1351,7 +1359,7 @@ company's very first filing has nothing in the response to be compared with, bey
   at least 30 of them in at least 300 10-K and 10-Q facts: 209 never negative, 212 only instants, 202 only durations
   (`rd_data/adapters/sec_line_traits.py`). A negative value of the first, or the other period type of the others, is
   held. Learned on the 45 filers alone (10 filers, 100 facts), the lists hold 234 of 403,463 and 267 of 861,929 of
-  the 78 other filers' facts, 18 of the 26,912 facts of their newest filings, at 9 small filers.
+  the 78 other filers' facts, 18 of the 26,912 facts of their newest filings (the filing each filed last, 10-K and 10-Q forms), at 9 small filers.
 - *Cover and footnote share lines sign-reversed (P1 review round 78).* The public float, shares issued and
   authorized, par value, antidilutive securities and preferred share lines sign-reversed in the newest filing were
   served fresh at 8 of 8 filers (AAPL's public float as -3.6 trillion). None of them is negative in the 10-K and
@@ -1606,8 +1614,8 @@ are on 45 filers' company facts to 2026-12-29.
   alone does not mark a slip on those lines. The six counted share counts are held in any unit but ``shares``
   (round 77: all 64,478 of their 10-K and 10-Q facts of 123 filers are in ``shares``).
 - A non-headline line given the other period type where it is not learned as only one (round 79): a line fewer
-  than 30 of the 123 filers report in 300 facts, or one genuinely reported both ways (74 of 523 common lines; most
-  carry the other type in 1 or 2 facts), is judged only against facts of the type it was given.
+  than 30 of the 123 filers report in 300 facts, or one genuinely reported both ways (73 of the 487 lines that reach
+  that bar; 34 of them carry the other type in only 1 or 2 facts), is judged only against facts of the type it was given.
 - A filings list's acceptance time moved within the two-day window or given a false offset (round 78: an AAPL
   10-Q's accepted 14 hours off): a time inside the genuine window contradicts no other field of the row.
 - A filer's own income-statement sum that closes under 0.8 of its last 12 filings' periods, or a line of its sum
