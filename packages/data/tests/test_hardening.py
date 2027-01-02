@@ -2661,13 +2661,17 @@ async def test_a_newest_filing_whose_current_column_is_held_does_not_make_old_fi
     assert all(f.period_end < date(2026, 6, 30) for f in shown)
 
 
-def _sized(concept: str, values: tuple[float, ...], *, earlier: tuple[float, ...] | None) -> list[FundamentalFact]:
-    """Two 10-Ks of a company with 10B of assets, reporting `concept` for 2023-2025 (and 2022-2024 a year earlier)."""
+def _sized(
+    concept: str, values: tuple[float, ...], *, earlier: tuple[float, ...] | None, instant: bool = False
+) -> list[FundamentalFact]:
+    """Two 10-Ks of a company with 10B of assets, reporting `concept` for 2023-2025 (and 2022-2024 a year earlier):
+    a year's flow, or with `instant` a balance at its end (a negative year is an instant in `_filing`)."""
+    sign = -1 if instant else 1
     assets = [("Assets", -y, 10e9) for y in (2022, 2023, 2024, 2025)]
-    newest = _filing([*assets[1:], *((concept, y, v) for y, v in zip((2023, 2024, 2025), values, strict=True))])
+    newest = _filing([*assets[1:], *((concept, sign * y, v) for y, v in zip((2023, 2024, 2025), values, strict=True))])
     rows = [*assets[:3]]
     if earlier is not None:
-        rows += [(concept, y, v) for y, v in zip((2022, 2023, 2024), earlier, strict=True)]
+        rows += [(concept, sign * y, v) for y, v in zip((2022, 2023, 2024), earlier, strict=True)]
     return [*_filing(rows, accession="earlier"), *newest]
 
 
@@ -2682,9 +2686,11 @@ def test_size_bounds_are_tiered_by_kind() -> None:
     assert ("Revenues", 2025) in _held_concepts(_sized("Revenues", (60e9, 61e9, 250e9), earlier=(59e9, 60e9, 61e9)))
     # any other line beyond 3x assets is held, history or not (clean data reaches 1.5x)
     assert ("PropertyPlantAndEquipmentGross", 2025) in _held_concepts(
-        _sized("PropertyPlantAndEquipmentGross", (35e9, 35e9, 35e9), earlier=(35e9, 35e9, 35e9))
+        _sized("PropertyPlantAndEquipmentGross", (35e9, 35e9, 35e9), earlier=(35e9, 35e9, 35e9), instant=True)
     )
-    assert not _held_concepts(_sized("PropertyPlantAndEquipmentGross", (15e9, 15e9, 15e9), earlier=(15e9, 15e9, 15e9)))
+    assert not _held_concepts(
+        _sized("PropertyPlantAndEquipmentGross", (15e9, 15e9, 15e9), earlier=(15e9, 15e9, 15e9), instant=True)
+    )
     # a tax amount beyond 1x assets is held even with matching history; a pre-tax total is not a tax amount
     assert ("IncomeTaxesPaid", 2025) in _held_concepts(
         _sized("IncomeTaxesPaid", (15e9, 15e9, 15e9), earlier=(15e9, 15e9, 15e9))
@@ -9280,7 +9286,7 @@ async def test_a_cover_or_footnote_share_line_flipped_negative_is_held(concept: 
     """Synthetic (round 78): the public float, shares issued or authorized, or par value sign-reversed in the newest
     filing was served fresh at 8 of 8 filers (AAPL's public float as -3.6 trillion). None of these lines is negative in
     the 10-K and 10-Q facts of 123 filers (public float 1,885; shares authorized 10,500; par value 10,063) but 2 of
-    10,529 shares issued, one filer's own sign error; they are never-negative lines now. AAPL's newest 10-K so
+    10,529 shares issued, one filer's own sign error; they are never-negative lines now. AMZN's newest 10-K so
     seeded."""
 
     def negate(data: dict[str, Any]) -> None:
@@ -9294,3 +9300,61 @@ async def test_a_cover_or_footnote_share_line_flipped_negative_is_held(concept: 
     served = [f for f in resp.records if isinstance(f, FundamentalFact) and f.concept == concept]
     assert served  # its earlier filings are served
     assert all(f.value >= 0 for f in served)
+
+
+@pytest.mark.parametrize(
+    "concept", ["EquityMethodInvestments", "DebtInstrumentCarryingAmount", "FinanceLeaseLiability"]
+)
+async def test_a_footnote_line_never_negative_in_genuine_filings_flipped_is_held(concept: str) -> None:
+    """Synthetic (round 79): a footnote line that no genuine filing reports negative, sign-reversed in the newest
+    filing, was served fresh for 93 of 94 such lines at 9 filers (AAPL's net finite-lived intangibles as -11.93B).
+    Lines reported by at least 30 of 123 filers in 300 10-K and 10-Q facts, none negative, are learned as never
+    negative (sec_line_traits: 209 lines); learned on 45 filers alone, they and the period-type lines hold 18 of the
+    26,912 facts of the 78 other filers' newest filings. AMZN's newest 10-Q so seeded."""
+
+    def negate(data: dict[str, Any]) -> None:
+        for unit in data["facts"]["us-gaap"][concept]["units"].values():
+            for f in unit:
+                if f["accn"] == NEWEST_10Q and f["val"] > 0:
+                    f["val"] = -f["val"]
+
+    resp = await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS), {0: _json_edit(negate)})
+    served = [f for f in resp.records if isinstance(f, FundamentalFact) and f.concept == concept]
+    assert served  # its earlier filings are served
+    assert all(f.value >= 0 for f in served)
+
+
+@pytest.mark.parametrize(
+    ("concept", "instant"),
+    [
+        ("AccountsPayableCurrent", True),
+        ("DebtInstrumentCarryingAmount", True),
+        ("Depreciation", False),
+        ("IncomeTaxesPaidNet", False),
+    ],
+)
+async def test_a_line_given_the_other_period_type_is_held(concept: str, instant: bool) -> None:
+    """Synthetic (round 79): a line other than the headlines keyed x10 in the newest filing and given the other period
+    type (a balance a start, a flow none) was served fresh at 6 filers (AAPL's accounts payable 822.5B for 82.25B as
+    a quarter's flow, MSFT's R&D 90.5B for 9.05B as an instant): every check pairs a fact with others of its own
+    type. Lines only ever instants (212) or only ever durations (202) across 30 or more of 123 filers' 10-K and
+    10-Q facts are learned (sec_line_traits), and one given the other type is held. AMZN's newest 10-Q so seeded."""
+    seeded: set[float] = set()
+
+    def edit(data: dict[str, Any]) -> None:
+        # one cell, the current one (the shortest period at the newest end), so no two cells share a key
+        cells = [f for u in data["facts"]["us-gaap"][concept]["units"].values() for f in u if f["accn"] == NEWEST_10Q]
+        end = max(f["end"] for f in cells)
+        f = max((f for f in cells if f["end"] == end), key=lambda f: f.get("start", f["end"]))
+        f["val"] *= 10
+        seeded.add(f["val"])
+        if instant:
+            f["start"] = (date.fromisoformat(f["end"]) - timedelta(days=90)).isoformat()
+        else:
+            f.pop("start")
+
+    resp = await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS), {0: _json_edit(edit)})
+    served = [f for f in resp.records if isinstance(f, FundamentalFact) and f.concept == concept]
+    assert seeded
+    assert served  # its earlier filings are served
+    assert not [f for f in served if f.value in seeded]

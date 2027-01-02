@@ -18,6 +18,7 @@ from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from datetime import date, timedelta
 
+from rd_data.adapters.sec_line_traits import LEARNED_DURATIONS, LEARNED_INSTANTS, LEARNED_NEVER_NEGATIVE
 from rd_data.schemas import FundamentalFact
 
 #: How close (in log10) two filings' values must be to a ratio of 10^3, 10^6, ... to count as a scale error.
@@ -985,7 +986,7 @@ def _scale_errors(
         if (d := neighbours.distance(i, frozenset({records[i].accession}))) is not None
     }
     held, flagged = _fact_holds(records, distance)
-    held |= {i for i, f in enumerate(records) if f.value < 0 and f.concept in NEVER_NEGATIVE}
+    held |= {i for i, f in enumerate(records) if f.value < 0 and f.concept in NEVER_NEGATIVE | LEARNED_NEVER_NEGATIVE}
     held |= {i for i, f in enumerate(records) if f.value == 0 and f.concept in NEVER_ZERO} | _zero_eps(records)
     held |= _flipped_statements(records, held, neighbours)
     held |= _filing_disagreements(records, logs, by_period, neighbours)
@@ -2579,11 +2580,17 @@ def _wrong_period_kind(records: list[FundamentalFact]) -> set[int]:
     """A headline flow reported at a date, or a headline balance over a period: the period type changed hid a slipped
     or flipped value from every check, which pairs a fact with others of its own kind (round 41: AAPL's revenue x10
     with no start, AAPL's equity x10 with one, were served fresh, the revenue beside its genuine duration cell). Of
-    the 175,695 genuine headline facts of the 10-K and 10-Q filings of 45 filers, amendments included, none is."""
+    the 175,695 genuine headline facts of the 10-K and 10-Q filings of 45 filers, amendments included, none is.
+    Round 79: any other line learned to be only an instant or only a duration (sec_line_traits) given the other
+    type, as AAPL's accounts payable x10 with a start and MSFT's R&D x10 without one were served fresh. Learned on
+    the 45 filers alone, these lines and LEARNED_NEVER_NEGATIVE hold 18 of the 26,912 facts of the 78 other filers'
+    newest filings (at 9 small filers, 3 already held); the lists are learned from all 123."""
     return {
         i
         for i, f in enumerate(records)
-        if _is_headline(f.concept) and (f.period_start is None) == (f.concept not in _HEADLINE_BALANCES)
+        if (_is_headline(f.concept) and (f.period_start is None) == (f.concept not in _HEADLINE_BALANCES))
+        or (f.period_start is None and f.concept in LEARNED_DURATIONS)
+        or (f.period_start is not None and f.concept in LEARNED_INSTANTS)
     }
 
 

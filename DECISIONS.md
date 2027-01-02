@@ -1343,6 +1343,15 @@ company's very first filing has nothing in the response to be compared with, bey
   60 of 60 weeks served at 6 of 6, Treasury 2,814 points, EIA 60 and 60, Kraken 60 bars, SEC 10 held as before), and
   the 45-filer baseline holds no genuine fact. `as_float`, which reads CFTC's and Kraken's numbers, now takes only a
   plain ASCII decimal: "1_000", other scripts' digits and "nan" or "infinity" read as no number.
+- *Learned line traits: never negative, only an instant, only a duration (P1 review round 79).* Round 78 named
+  11 share lines; the class was open: 93 of 94 footnote lines no genuine filing reports negative were served fresh
+  sign-reversed at 9 filers, and a non-headline line x10 given the other period type (a balance a start, a flow none)
+  was served at 6 filers for 20 line-filer pairs, as every check pairs a fact with others of its own type and 11l
+  judged only headlines. `scripts/learn_sec_line_traits.py` learns from the 123 filers' files the lines reported by
+  at least 30 of them in at least 300 10-K and 10-Q facts: 209 never negative, 212 only instants, 202 only durations
+  (`rd_data/adapters/sec_line_traits.py`). A negative value of the first, or the other period type of the others, is
+  held. Learned on the 45 filers alone (10 filers, 100 facts), the lists hold 234 of 403,463 and 267 of 861,929 of
+  the 78 other filers' facts, 18 of the 26,912 facts of their newest filings, at 9 small filers.
 - *Cover and footnote share lines sign-reversed (P1 review round 78).* The public float, shares issued and
   authorized, par value, antidilutive securities and preferred share lines sign-reversed in the newest filing were
   served fresh at 8 of 8 filers (AAPL's public float as -3.6 trillion). None of them is negative in the 10-K and
@@ -1592,9 +1601,13 @@ are on 45 filers' company facts to 2026-12-29.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD tags its shares in millions).
 - A share line other than the six counted share counts (shares authorized, the incremental shares of share-based
   pay) relabelled to `pure`, or copied there x10 (round 78: AAPL's authorized shares served as 504 billion `pure`):
-  18 genuine facts with "Shares" in their names are filed in `pure` (share-based-pay terms and prices), so the unit
+  18 genuine facts with "Shares" in their names are filed in `pure` (share-based-pay terms and prices, and one count
+  of shares issued in an acquisition), so the unit
   alone does not mark a slip on those lines. The six counted share counts are held in any unit but ``shares``
   (round 77: all 64,478 of their 10-K and 10-Q facts of 123 filers are in ``shares``).
+- A non-headline line given the other period type where it is not learned as only one (round 79): a line fewer
+  than 30 of the 123 filers report in 300 facts, or one genuinely reported both ways (74 of 523 common lines; most
+  carry the other type in 1 or 2 facts), is judged only against facts of the type it was given.
 - A filings list's acceptance time moved within the two-day window or given a false offset (round 78: an AAPL
   10-Q's accepted 14 hours off): a time inside the genuine window contradicts no other field of the row.
 - A filer's own income-statement sum that closes under 0.8 of its last 12 filings' periods, or a line of its sum
@@ -1634,8 +1647,13 @@ are on 45 filers' company facts to 2026-12-29.
   it. Net income over its filing's operating income is unbounded in genuine data (53x at T in Q4 2017, 18x at INTC
   in 2023: 94 instances of 3x or more at 20 of 123 filers), and net income a decimal above both its own comparative
   and its history with operating income flat occurs in 6 of 3,636 genuine filings (gains, tax benefits).
-- One line's sign reversed in the newest filing where no identity of the filing ties it: diluted and basic EPS,
-  treasury stock (held or bought), income taxes paid and buyback payments. Each is genuinely negative at some filers
+- One line's sign reversed in the newest filing where no identity of the filing ties it and the line is not
+  learned as never negative (round 79: a line is, when at least 30 of the 123 filers report it in at least 300 10-K
+  and 10-Q facts and none is negative; 209 lines, sec_line_traits), so a line fewer filers report, or one genuinely
+  negative somewhere: diluted and basic EPS, treasury stock (held or bought), income taxes paid and buyback payments.
+  Learned on the 45 filers alone, the never-negative and period-type lines hold 18 of the 26,912 facts of the 78
+  other filers' newest filings (at 9 small filers, 3 of them already held), the price of a list learned from
+  genuine data rather than from the filing's own calculations. Each of the four named is genuinely negative at some filers
   (EPS of a loss: 681 of 11,686 diluted EPS facts; GE books treasury stock and its purchases negative, 10 of 3,298
   and 52 of 1,995; tax refunds, 109 of 2,796 net taxes paid; 14 of 5,759 buybacks), so no sign rule is safe, and one
   period reported with opposite signs by two filings is genuine too (EPS 11 of 4,440 periods; treasury stock 6 of
