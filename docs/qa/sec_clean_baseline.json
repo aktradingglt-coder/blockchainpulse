@@ -1719,7 +1719,7 @@
    "status": "ok",
    "freshness": "fresh",
    "as_of": "2026-11-24",
-   "held": 56,
+   "held": 58,
    "held_in_newest_filing": 0,
    "held_facts": [
     {
@@ -2113,6 +2113,20 @@
      "end": "2022-07-30",
      "accession": "0000039911-22-000071",
      "value": 0.05
+    },
+    {
+     "concept": "CommonStockSharesIssued",
+     "start": null,
+     "end": "2013-02-02",
+     "accession": "0000039911-14-000045",
+     "value": -1106000000.0
+    },
+    {
+     "concept": "CommonStockSharesIssued",
+     "start": null,
+     "end": "2014-02-01",
+     "accession": "0000039911-14-000045",
+     "value": -1106000000.0
     }
    ]
   },

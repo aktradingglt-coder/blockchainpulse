@@ -232,6 +232,22 @@ NEVER_NEGATIVE = frozenset(
         "EntityCommonStockSharesOutstanding",
         "CommonStockDividendsPerShareDeclared",
         "CommonStockDividendsPerShareCashPaid",
+        # round 78: cover and footnote share lines, sign-reversed in the newest filing and served fresh at 8 of 8
+        # filers (AAPL's public float as -3.6 trillion); of the 10-K and 10-Q facts of 123 filers none is negative
+        # (public float 1,885; shares authorized 10,500; par value 10,063; antidilutive securities 8,265; preferred
+        # shares authorized 7,198, issued 5,199, outstanding 4,165; preferred par value 6,038; treasury shares
+        # 1,979; the dilutive adjustment 5,090) but 2 of 10,529 shares issued, one filer's own sign error (GAP 2014)
+        "EntityPublicFloat",
+        "CommonStockSharesIssued",
+        "CommonStockSharesAuthorized",
+        "CommonStockParOrStatedValuePerShare",
+        "AntidilutiveSecuritiesExcludedFromComputationOfEarningsPerShareAmount",
+        "PreferredStockSharesAuthorized",
+        "PreferredStockSharesIssued",
+        "PreferredStockSharesOutstanding",
+        "PreferredStockParOrStatedValuePerShare",
+        "TreasuryStockCommonShares",
+        "WeightedAverageNumberDilutedSharesOutstandingAdjustment",
         # expenses and outflows, none negative in the same filers' clean 10-K and 10-Q facts (round 26); total
         # revenue stays out (asset managers can report it negative), and a statement flipped whole is found through
         # its expenses (_flipped_statements)

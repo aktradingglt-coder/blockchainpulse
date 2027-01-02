@@ -9265,3 +9265,31 @@ async def test_a_share_count_under_another_unit_is_held(concept: str, unit: str)
     counts = [f for f in resp.records if isinstance(f, FundamentalFact) and f.concept == concept]
     assert not [f for f in counts if f.unit == unit]
     assert [f for f in counts if f.unit == "shares" and f.accession == NEWEST_10K]  # the genuine count served
+
+
+@pytest.mark.parametrize(
+    "concept",
+    [
+        "EntityPublicFloat",
+        "CommonStockSharesIssued",
+        "CommonStockSharesAuthorized",
+        "CommonStockParOrStatedValuePerShare",
+    ],
+)
+async def test_a_cover_or_footnote_share_line_flipped_negative_is_held(concept: str) -> None:
+    """Synthetic (round 78): the public float, shares issued or authorized, or par value sign-reversed in the newest
+    filing was served fresh at 8 of 8 filers (AAPL's public float as -3.6 trillion). None of these lines is negative in
+    the 10-K and 10-Q facts of 123 filers (public float 1,885; shares authorized 10,500; par value 10,063) but 2 of
+    10,529 shares issued, one filer's own sign error; they are never-negative lines now. AAPL's newest 10-K so seeded."""
+
+    def negate(data: dict[str, Any]) -> None:
+        for concepts in data["facts"].values():
+            for unit in concepts.get(concept, {}).get("units", {}).values():
+                for f in unit:
+                    if f["accn"] == NEWEST_10K and f["val"] > 0:
+                        f["val"] = -f["val"]
+
+    resp = await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS), {0: _json_edit(negate)})
+    served = [f for f in resp.records if isinstance(f, FundamentalFact) and f.concept == concept]
+    assert served  # its earlier filings are served
+    assert all(f.value >= 0 for f in served)

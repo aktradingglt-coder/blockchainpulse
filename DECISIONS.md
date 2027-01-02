@@ -1343,6 +1343,11 @@ company's very first filing has nothing in the response to be compared with, bey
   60 of 60 weeks served at 6 of 6, Treasury 2,814 points, EIA 60 and 60, Kraken 60 bars, SEC 10 held as before), and
   the 45-filer baseline holds no genuine fact. `as_float`, which reads CFTC's and Kraken's numbers, now takes only a
   plain ASCII decimal: "1_000", other scripts' digits and "nan" or "infinity" read as no number.
+- *Cover and footnote share lines sign-reversed (P1 review round 78).* The public float, shares issued and
+  authorized, par value, antidilutive securities and preferred share lines sign-reversed in the newest filing were
+  served fresh at 8 of 8 filers (AAPL's public float as -3.6 trillion). None of them is negative in the 10-K and
+  10-Q facts of 123 filers, but 2 of 10,529 shares issued (GAP's own sign error in 2014): they join the never-negative
+  lines.
 - *Share counts under another unit, and a block moved inside a Treasury row (P1 review round 77).* A share count
   x10 (weighted diluted, basic or cover) copied beside the genuine fact under ``Shares``, ``share`` or ``pure`` was
   served fresh at 4 of 4 filers (COST 4,441,760,000 for 444,176,000): a share count in a unit other than ``shares``
@@ -1525,7 +1530,9 @@ are on 45 filers' company facts to 2026-12-29.
 - A single line slipped by a power of ten with no relation and no stable ratio to anchor it, in one filing or
   across its whole history (11u anchors cash and revenue; a history slipped whole moves every comparison of the
   line with itself, so other lines' whole histories are caught only through their relations). Covers dividends per
-  share (a special dividend is 10× the regular one), income tax and equity where no identity of their filing ties
+  share (a special dividend is 10× the regular one; times weighted basic shares it meets total dividends within
+  10^0.5 on 8,049 of 8,218 genuine triples at 70 filers, but 169 lie further off, among them 10^1.5, 10^2.3 and
+  10^3, so a x10 check on the relation holds genuine facts, round 78), income tax and equity where no identity of their filing ties
   them (genuine swings and buybacks reach 10× on both counts: 82 and 4 genuine facts within 10^0.3; BA and MCD 2016;
   operating cash flow is tied by the change in cash and held where a change in cash the filer reports closes its
   statement: of two reported, the one its own history closes is read, round 67), cash-flow lines in no relation whose own history
@@ -1583,8 +1590,13 @@ are on 45 filers' company facts to 2026-12-29.
   lines outside any relation (minority-interest and loan-loss lines, and non-operating lines at a filer that learns
   no pre-tax sum; where one is learned, the limits below). D-036 limits.
 - Cover share counts at a filer whose genuine counts already sit 10^6 off (MCD tags its shares in millions).
-- A share count relabelled to the unit `pure`, its value kept (round 63): 17 genuine share-count facts of 123 filers
-  are filed in `pure`, so the unit alone does not mark a slip; the value served is the filed count.
+- A share line other than the six counted share counts (shares authorized, the incremental shares of share-based
+  pay) relabelled to `pure`, or copied there x10 (round 78: AAPL's authorized shares served as 504 billion `pure`):
+  18 genuine facts with "Shares" in their names are filed in `pure` (share-based-pay terms and prices), so the unit
+  alone does not mark a slip on those lines. The six counted share counts are held in any unit but ``shares``
+  (round 77: all 64,478 of their 10-K and 10-Q facts of 123 filers are in ``shares``).
+- A filings list's acceptance time moved within the two-day window or given a false offset (round 78: an AAPL
+  10-Q's accepted 14 hours off): a time inside the genuine window contradicts no other field of the row.
 - A filer's own income-statement sum that closes under 0.8 of its last 12 filings' periods, or a line of its sum
   renamed in the newest filing (interest expense under any of its names excepted): no sum is learned for it, or none
   applies to that filing, and its operating lines are anchored only by the coded identities, their own history and
@@ -1701,7 +1713,8 @@ are on 45 filers' company facts to 2026-12-29.
   and 7 of 6,478 genuine originals share a form and period with another. The class of a filing date moved later
   within the window.
 - A footnote line relabelled into a nonsense unit (a 70-character string, 'shares/USD') is served under that unit;
-  11t judges the headline lines, and EPS (round 76) or a share count (round 77) in any unit but its own is held.
+  11t judges the headline lines; basic and diluted EPS (round 76) and the six counted share counts (round 77) in
+  any unit but their own are held, other share lines only as below.
   Compact ISO dates (20261019) are read as the same date.
 - The ticker map's CIK for a ticker mistyped to a CIK no other row carries, or two rows exchanging CIKs: the map has
   no anchor inside it (a CIK under two registrant names is left out, D-033). The facts fetch checks the CIK it was
