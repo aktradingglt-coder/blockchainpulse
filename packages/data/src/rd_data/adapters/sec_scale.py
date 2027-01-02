@@ -926,39 +926,57 @@ _PRETAX_LINES = (
     "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
     "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
 )
-#: How far (log10) an effective rate may lie from its filing's tax over pre-tax income.
+#: How far (log10) a tax rate may lie from its filing's own amounts: the effective rate from income tax over pre-tax
+#: income, the statutory rate from the tax at the statutory rate over pre-tax income.
 RATE_OFF_LOG = 0.75
-#: The largest statutory rate, in magnitude, a filing can report as a fraction.
-STATUTORY_RATE_MAX = 1.0
+#: The tax at the statutory rate, which the statutory rate is read against.
+STATUTORY_AMOUNT = "IncomeTaxReconciliationIncomeTaxExpenseBenefitAtFederalStatutoryIncomeTaxRate"
+#: The range, in magnitude, of a statutory rate with no amount to read it against (zero is left alone).
+STATUTORY_RATE_RANGE = (0.1, 1.0)
 
 
-def _off_tax_rates(records: list[FundamentalFact]) -> set[int]:
-    """An effective tax rate 10^RATE_OFF_LOG or more off its filing's own income tax over pre-tax income for the same
-    period and sign, or a statutory rate beyond STATUTORY_RATE_MAX: a rate keyed x10 or x100 (round 80: AAPL's 0.17
-    as 17.0, the statutory 0.21 as 21.0 at 10 of 10 filers) was served fresh, as no check read them. Of 8,327
-    same-sign pairs in the 10-K and 10-Q filings of 123 filers, 5 lie that far off (at 4 filers; 2 of them are a
-    filer's own x100 slips, 37 for 0.37); no statutory rate of 4,037 is beyond 0.617."""
-    tax: dict[tuple[str, date | None, date], float] = {}
-    pretax: dict[tuple[str, date | None, date], float] = {}
-    for f in records:
-        key = (f.accession, f.period_start, f.period_end)
-        if f.concept == "IncomeTaxExpenseBenefit" and _is_currency(f.unit):
-            tax.setdefault(key, f.value)
-    for concept in _PRETAX_LINES:
-        for f in records:
+def _off_tax_rates(records: list[FundamentalFact], held_so_far: set[int]) -> set[int]:
+    """A tax rate a power of ten off its filing's own amounts for the same period, in magnitude whatever its sign:
+    the effective rate against income tax over pre-tax income, the statutory rate against the tax at the statutory
+    rate over pre-tax income; a statutory rate with no amount beside it outside STATUTORY_RATE_RANGE. Rates keyed
+    x10, x100, /10 or x(-10) (rounds 80 and 81: AAPL's effective 0.17 as 17.0 or -1.7, the statutory 0.21 as 21.0
+    or 0.021 at 42 of 42 filers) were served fresh. In the 10-K and 10-Q filings of 123 filers, 9 of 8,571 paired
+    effective rates and 3 of 1,187 paired statutory rates lie 10^RATE_OFF_LOG off (2 of the first a filer's own x100
+    slips, 37 for 0.37), and 5 of 2,850 unpaired statutory rates lie outside the range (0.07, 0.045); none is in a
+    newest filing. A rate is read only against amounts no other check holds: an amount held is the slip, not the
+    rate."""
+    amounts: dict[str, dict[tuple[str, date | None, date], int]] = {}
+    for concept in ("IncomeTaxExpenseBenefit", STATUTORY_AMOUNT, *_PRETAX_LINES):
+        amounts[concept] = {}
+        for i, f in enumerate(records):
             if f.concept == concept and _is_currency(f.unit):
-                pretax.setdefault((f.accession, f.period_start, f.period_end), f.value)
+                amounts[concept].setdefault((f.accession, f.period_start, f.period_end), i)
+    pretax = {**amounts[_PRETAX_LINES[1]], **amounts[_PRETAX_LINES[0]]}
+
+    def off(rate: float, amount: int | None, base: int | None) -> bool | None:
+        if amount is None or base is None or amount in held_so_far or base in held_so_far:
+            return None
+        a, b = records[amount].value, records[base].value
+        if not a or not b:
+            return None
+        return abs(math.log10(abs(rate * b / a))) >= RATE_OFF_LOG
+
     held: set[int] = set()
     for i, f in enumerate(records):
-        if f.unit != "pure":
+        if f.unit != "pure" or not f.value:
             continue
-        if f.concept == STATUTORY_RATE and abs(f.value) > STATUTORY_RATE_MAX:
+        key = (f.accession, f.period_start, f.period_end)
+        if f.concept == EFFECTIVE_RATE:
+            wrong = off(f.value, amounts["IncomeTaxExpenseBenefit"].get(key), pretax.get(key))
+        elif f.concept == STATUTORY_RATE:
+            wrong = off(f.value, amounts[STATUTORY_AMOUNT].get(key), pretax.get(key))
+            if wrong is None:
+                low, high = STATUTORY_RATE_RANGE
+                wrong = not low <= abs(f.value) <= high
+        else:
+            continue
+        if wrong:
             held.add(i)
-        elif f.concept == EFFECTIVE_RATE and f.value:
-            key = (f.accession, f.period_start, f.period_end)
-            t, b = tax.get(key), pretax.get(key)
-            if t and b and (t / b > 0) == (f.value > 0) and abs(math.log10(f.value * b / t)) >= RATE_OFF_LOG:
-                held.add(i)
     return held
 
 
@@ -1030,11 +1048,7 @@ def _scale_errors(
     }
     held, flagged = _fact_holds(records, distance)
     held |= {i for i, f in enumerate(records) if f.value < 0 and f.concept in NEVER_NEGATIVE | LEARNED_NEVER_NEGATIVE}
-    held |= (
-        {i for i, f in enumerate(records) if f.value == 0 and f.concept in NEVER_ZERO}
-        | _zero_eps(records)
-        | _off_tax_rates(records)
-    )
+    held |= {i for i, f in enumerate(records) if f.value == 0 and f.concept in NEVER_ZERO} | _zero_eps(records)
     held |= _flipped_statements(records, held, neighbours)
     held |= _filing_disagreements(records, logs, by_period, neighbours)
     held |= _sign_disagreements(records, by_period, neighbours)
@@ -1067,7 +1081,9 @@ def _scale_errors(
     held |= _statement_shifts(records, neighbours, held)
     held |= _cash_flow_followers(records, held, neighbours)
     tables = {(records[i].concept, records[i].unit, records[i].accession, records[i].period_end) for i in held}
-    held |= {i for i, f in enumerate(records) if (f.concept, f.unit, f.accession, f.period_end) in tables}
+    held |= {i for i, f in enumerate(records) if (f.concept, f.unit, f.accession, f.period_end) in tables} | (
+        _off_tax_rates(records, held)
+    )
     groups = _column_groups(records)
     for _ in range(3):  # until no column or statement is newly held whole (each pass can only add)
         before = len(held)

@@ -1351,6 +1351,14 @@ company's very first filing has nothing in the response to be compared with, bey
   genuine ones is beyond 0.617). Other rate lines in `pure` (reconciliation percents, lease discount rates,
   option-model inputs) stay in the single-line class: genuine facts of most already exceed 1 (a lease discount rate
   reaches 32,000).
+- *Tax rates judged in magnitude and from both sides (P1 review round 81).* The statutory rate /10 or /100 was
+  served at 42 of 42 filers (0.021 for 0.21), as only a rate beyond 1 was held, and the effective rate x(-10) was
+  served, as only same-sign pairs were judged. Both rates are now read against their filing's own amounts for the
+  period, in magnitude whatever the sign: the effective rate against income tax over pre-tax income (9 of 8,571
+  genuine pairs lie 10^0.75 off, at 5 filers), the statutory rate against the tax at the statutory rate over
+  pre-tax income (3 of 1,187, at 2 filers). A statutory rate with no such amount is held outside 0.1 to 1 in
+  magnitude (5 of 2,850 genuine ones, 0.07 and 0.045 among them). None of these genuine facts is in a newest filing.
+  D-039 states the rates no amount anchors.
 - *Learned line traits: never negative, only an instant, only a duration (P1 review round 79).* Round 78 named
   11 share lines; the class was open: 93 of 94 footnote lines no genuine filing reports negative were served fresh
   sign-reversed at 9 filers, and a non-headline line x10 given the other period type (a balance a start, a flow none)
@@ -1616,6 +1624,15 @@ are on 45 filers' company facts to 2026-12-29.
 - A non-headline line given the other period type where it is not learned as only one (round 79): a line fewer
   than 30 of the 123 filers report in 300 facts, or one genuinely reported both ways (73 of the 487 lines that reach
   that bar; 34 of them carry the other type in only 1 or 2 facts), is judged only against facts of the type it was given.
+- A tax rate no filed amount anchors, and other rate lines in `pure` (rounds 80 and 81). An effective rate whose
+  filing tags no income tax or no pre-tax income for its period (671 of 9,242 genuine effective rates of 123
+  filers, at 37 filers; ORCL 147, MCD 108) has nothing to be read against, and no bare bound is safe on it: 236 of
+  9,588 genuine effective rates exceed 1 in magnitude. A statutory rate with no tax-at-the-statutory-rate amount is
+  held only outside 0.1 to 1. Reconciliation percents, lease discount rates and option-model inputs keyed a power of
+  ten off are served: no relation ties them, and genuine facts of most already exceed 1 (a lease discount rate
+  reaches 32,000). A tax rate only sign-reversed falls in the sign limit above (genuine negative statutory rates at
+  2 filers, effective rates at many), and a rate under another unit (13 genuine statutory facts in `Rate`) in the
+  odd-unit class.
 - A filings list's acceptance time moved within the two-day window or given a false offset (round 78: an AAPL
   10-Q's accepted 14 hours off): a time inside the genuine window contradicts no other field of the row.
 - A filer's own income-statement sum that closes under 0.8 of its last 12 filings' periods, or a line of its sum

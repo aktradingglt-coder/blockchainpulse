@@ -9365,15 +9365,19 @@ async def test_a_line_given_the_other_period_type_is_held(concept: str, instant:
     [
         ("EffectiveIncomeTaxRateContinuingOperations", 100),
         ("EffectiveIncomeTaxRateContinuingOperations", 10),
+        ("EffectiveIncomeTaxRateContinuingOperations", -10),
         ("EffectiveIncomeTaxRateReconciliationAtFederalStatutoryIncomeTaxRate", 100),
+        ("EffectiveIncomeTaxRateReconciliationAtFederalStatutoryIncomeTaxRate", 0.1),
+        ("EffectiveIncomeTaxRateReconciliationAtFederalStatutoryIncomeTaxRate", 0.01),
     ],
 )
-async def test_a_tax_rate_keyed_a_power_of_ten_off_is_held(concept: str, factor: int) -> None:
-    """Synthetic (round 80): the newest filing's effective tax rate x10 or x100, or its statutory rate x100, was served
-    fresh at 10 of 10 filers (AAPL's 0.17 as 17.0, the statutory 0.21 as 21.0). An effective rate 10^0.75 or more off
-    the filing's own income tax over pre-tax income is held (5 of 8,327 genuine pairs of 123 filers lie that far, 2
-    of them a filer's own x100 slips), and so is a statutory rate beyond 1 (none of 4,037 is beyond 0.617). AMZN's
-    newest 10-K so seeded (its 2025 rate 0.196, statutory 0.21)."""
+async def test_a_tax_rate_keyed_a_power_of_ten_off_is_held(concept: str, factor: float) -> None:
+    """Synthetic (rounds 80 and 81): the newest filing's effective tax rate x10, x100 or x(-10), or its statutory rate
+    x100, /10 or /100, was served fresh (AAPL's 0.17 as 17.0 or -1.7; the statutory 0.21 as 21.0 or 0.021 at 42 of 42
+    filers). A rate 10^0.75 or more off its filing's own amounts for the period, whatever its sign, is held: the
+    effective rate against income tax over pre-tax income (9 of 8,571 genuine pairs of 123 filers lie that far, 2 of
+    them a filer's own x100 slips), the statutory rate against the tax at that rate over pre-tax income (3 of 1,187).
+    AMZN's newest 10-K so seeded (its 2025 rate 0.196, statutory 0.21)."""
     seeded: set[float] = set()
 
     def edit(data: dict[str, Any]) -> None:
