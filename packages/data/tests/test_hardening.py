@@ -9280,7 +9280,8 @@ async def test_a_cover_or_footnote_share_line_flipped_negative_is_held(concept: 
     """Synthetic (round 78): the public float, shares issued or authorized, or par value sign-reversed in the newest
     filing was served fresh at 8 of 8 filers (AAPL's public float as -3.6 trillion). None of these lines is negative in
     the 10-K and 10-Q facts of 123 filers (public float 1,885; shares authorized 10,500; par value 10,063) but 2 of
-    10,529 shares issued, one filer's own sign error; they are never-negative lines now. AAPL's newest 10-K so seeded."""
+    10,529 shares issued, one filer's own sign error; they are never-negative lines now. AAPL's newest 10-K so
+    seeded."""
 
     def negate(data: dict[str, Any]) -> None:
         for concepts in data["facts"].values():
