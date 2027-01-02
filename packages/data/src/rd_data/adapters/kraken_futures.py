@@ -453,8 +453,11 @@ class KrakenFuturesAdapter(BaseAdapter):
             try:
                 # a contract with no trade yet (PF_GBPUSD, PF_CHFUSD) has no lastTime: its mark, index and funding
                 # are those of the response, stamped with its serverTime (round 83: such a ticker was rejected, and
-                # the rejection refused every other ticker asked for with it)
-                ts = datetime.fromisoformat(str(info.get("lastTime") or server).replace("Z", "+00:00"))
+                # the rejection refused every other ticker asked for with it). Only such a contract: all 10 recorded
+                # tickers without lastTime have no last trade and no 24h volume, and a ticker that has traded keeps
+                # its own time (round 84: a week-old ticker with lastTime removed was served fresh)
+                stamp = info.get("lastTime") or (server if _untraded(info) else None)
+                ts = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
                 pairs = [
                     ("funding_rate", fr.get("fundingRate"), "rate per funding interval", FUNDING_INTERVAL_HOURS),
                     ("mark_price", fr.get("markPrice"), "USD", None),
@@ -721,6 +724,11 @@ def _incomplete(metrics: list[CryptoDerivativeMetric], symbols: set[str]) -> lis
     for m in metrics:
         have[m.symbol] = have.get(m.symbol, 0) + 1
     return sorted(s for s in symbols if have.get(s, 0) < FIGURES_PER_TICKER)
+
+
+def _untraded(info: Mapping[str, Any]) -> bool:
+    """A ticker of a contract that has not traded: no last trade and no 24h volume."""
+    return info.get("last") is None and not as_float(info.get("vol24h"))
 
 
 def _server_time(raw: RawPayload) -> str | None:

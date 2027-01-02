@@ -213,6 +213,7 @@ class SecEdgarAdapter(BaseAdapter):
         rejected = 0
         held: set[int] = set()
         named: dict[int, set[str]] = {}  # the forms each row's description or document names
+        tagged: set[int] = set()  # rows flagged XBRL
         for i in range(n):
             filed = _date_or_none(recent.get("filingDate", []), i)
             if filed is None or filed > latest_allowed:
@@ -237,10 +238,14 @@ class SecEdgarAdapter(BaseAdapter):
                     form == form.strip().upper()  # every one of 149,478 genuine forms (round 58: "10-q" passed)
                     and form.isascii()
                     and _filing_dates_agree(form, filed, accepted, report, today + timedelta(days=1))
-                    and _form_agrees(form, report, description, items, document=primary or "", core=core, xbrl=xbrl)
+                    and _form_agrees(
+                        form, report, description, items, document=primary or "", core=core, xbrl=xbrl, filed=filed
+                    )
                 ):
                     held.add(len(records))  # dates or a form no filing of that row can carry: held, the rest served
                 named[len(records)] = _named_forms(description, primary or "")
+                if xbrl:
+                    tagged.add(len(records))
                 records.append(
                     Filing(
                         cik=cik,
@@ -256,12 +261,7 @@ class SecEdgarAdapter(BaseAdapter):
                 )
             except (KeyError, IndexError, ValueError):
                 rejected += 1
-        order = sorted(range(len(records)), key=lambda k: (records[k].filed, records[k].accession))
-        position = {k: place for place, k in enumerate(order)}
-        held = {position[k] for k in held}
-        named = {position[k]: v for k, v in named.items()}
-        records = [records[k] for k in order]
-        held |= _out_of_order_reports(records, held) | _crossed_documents(records)
+        records, held, named = _in_filing_order(records, held, named, tagged)
         # A periodic report given another filing's document never occurs on 122 genuine lists. One such row is held (its
         # report date moved, or the row relabelled); two or more mean the document column is shifted, which leaves at
         # least 3 misplaced on each of the 121 lists with periodic rows, shifted either way, while the rest of the
@@ -863,10 +863,11 @@ _NEVER_XBRL = frozenset({"ARS", "NT 10-Q", "NT 10-K", "10-K405", "10QSB", "10KSB
 #: appear on 8-K (12,862, every 8-K), 8-K/A (308), ABS-15G (4) and 8-K12B (3) and nowhere else. Round 71: an XBRL 8-K
 #: relabelled "S-8", "DEF 14A" or "SCHEDULE 13G/A" kept its items and was served under that form at 121 of 121 lists.
 _ITEM_FORMS = frozenset({"8-K", "8-K/A", "8-K12B", "8-K12G3", "8-K15D5", "ABS-15G", "ABS-15G/A"})
-#: A primary document named for a proxy statement (d123456ddef14a.htm): 789 of 149,478 rows of 122 filers' lists, all
-#: of them DEF 14A, DEFA14A or DEFR14A; and a description naming "14A" or "PROXY STATEMENT" is on 2,889 rows, all of
-#: a form of the 14A family (round 71: a DEF 14A relabelled S-8 was served at 26 of 103 lists).
-_PROXY_DOCUMENT = re.compile(r"(?<![0-9])def ?14a")
+#: A primary document named for a proxy statement (d123456ddef14a.htm, def_14a.htm, proxy2026.htm): 921 rows of the
+#: 137 genuine lists, all of them DEF 14A, DEFA14A, DEFR14A or PRE 14A; and a description naming "14A" or "PROXY
+#: STATEMENT" is on 2,889 rows of 122 lists, all of a form of the 14A family (round 71: a DEF 14A relabelled S-8 was
+#: served at 26 of 103 lists; round 84: names such as def_14a and proxy2026 were not read, 120 genuine rows).
+_PROXY_DOCUMENT = re.compile(r"(?<![0-9])def[ _-]?14a|(?<![a-z])(?:def)?proxy(?:statement)?[-_]?20[0-9]{2}(?![0-9])")
 _ITEM_CODE = re.compile(r"(?<![0-9.])[0-9]{1,2}\.[0-9]{2}(?![0-9])")
 #: A form named in a row's description ("FORM 11-K", "20-F", "S-8 POS") or primary document (ba11k2025.htm,
 #: tuya-20251231x20f.htm) and the forms a row so named is filed under. On the 149,478 rows of 122 filers' lists each
@@ -902,6 +903,75 @@ _DESCRIBED_FORM = re.compile(
 _DOCUMENT_FORM = re.compile(
     r"(?<![0-9a-z])(11-?k|20-?f|6-?k|fwp|s-?8|s-?1|s-?3|s-?4)(?![a-z0-9])|(?<![0-9])(424b)[1-8](?![a-z])"
 )
+
+
+#: A primary document named for a current report, a periodic report, an ownership report's rendering or a 13G, and
+#: the forms it is filed under. On the 149,478 rows of 137 genuine lists (122 and 15 filers) each sits only under
+#: these: "8k" 6,550 rows (8-K, 8-K/A, 425, DEFA14A, SC TO-C, one 424B3), "10q" 1,402 (10-Q, NT 10-Q, 10-Q/A, one
+#: 424B3), "10k" 483 (10-K, NT 10-K, 10-KT, ARS, IRANNOTICE), xslF345 renderings 63,656 (Forms 3, 4 and 5) and "13g"
+#: 2,821 (13G schedules). Round 84: two rows exchanging documents across forms (an 8-K given a Form 4's
+#: xslF345X06/form4.xml and the Form 4 the 8-K's page) were served with each other's URLs at 119 of 119 lists.
+_DOCUMENT_FAMILIES = (
+    (re.compile(r"(?<![0-9])8-?k(?![a-z0-9])"), re.compile(r"8-K|425|DEFA14A|SC TO-C|424B")),
+    (re.compile(r"(?<![0-9])10-?q(?![a-z0-9])"), re.compile(r"10-?Q|NT 10-Q|424B")),
+    (re.compile(r"(?<![0-9])10-?k(?![a-z0-9])"), re.compile(r"10-?K|NT 10-K|ARS|IRANNOTICE")),
+    (re.compile(r"^xslf345"), re.compile(r"[345](/A)?$")),
+    (re.compile(r"13g"), re.compile(r".*13G")),
+    (re.compile(r"filing[-_ ]?fee"), re.compile(r"424B|S-|POS|PRE")),  # a registration fee exhibit (69 rows)
+    # an S-8's own document (forms-8.htm, d118336ds8.htm, body_s-8xstkincentpln2026.htm: 489 rows, all S-8 or S-8
+    # POS; names like form8_k.htm and ndls-8xk.htm are an 8-K's). Round 84: an S-8's document on an 8-K was served.
+    (
+        re.compile(
+            r"(?<![a-z0-9])forms?-?8(?![0-9a-z_-])|(?<=[0-9])ds8\.htm$|s-8(?!-?k|xk|[0-9])|(?<![0-9a-z])s8(?![0-9a-z-])|_1s8\.|sx8x(?!k)"
+        ),
+        re.compile(r"S-8"),
+    ),
+)
+#: An inline XBRL document's name (ba-20261027.htm): on the 137 genuine lists 7,358 rows carry one, every one of them
+#: flagged XBRL but a single 424B3. Round 84: an 8-K's page given to a Form 4, an S-8 or a 13G/A was served.
+_INLINE_XBRL_DOCUMENT = re.compile(r"[a-z]{1,12}-20[0-9]{6}\.htm")
+#: Ownership reports filed as XML since mid-2003 are rendered (xslF345X05/form4.xml): 63,656 of 63,667 genuine Forms 3,
+#: 4 and 5 are, the other 11 filed in 1999 to April 2003; new-format Schedules 13D and 13G (1,419 rows) always are.
+XML_OWNERSHIP_SINCE = date(2003, 7, 1)
+
+
+#: A proxy statement's inline XBRL page is named for a day within this many of its filing (211 of 211 genuine DEF 14A,
+#: DEFA14A, DEFR14A and PRE 14A pages of the 137 lists, 207 within 3 days).
+PROXY_PAGE_DAYS = 10
+
+
+def _inline_date_agrees(form: str, dated: set[date], report: date | None, filed: date | None) -> bool:
+    """An inline XBRL page of a 10-Q or 10-K (or amendment) is named for its report date, an S-8's for a day within 3
+    of its filing and a proxy statement's within `PROXY_PAGE_DAYS`: 2,265 of 2,265, 6 of 6 and 211 of 211 genuine rows
+    of the 137 lists (an 8-K's is not bound: 40 genuine 8-Ks reuse an older page name). Round 84: an 8-K and a 10-Q,
+    or an 8-K and a DEF 14A, exchanging pages were served."""
+    if form.removesuffix("/A") in _PERIODIC_FORMS:
+        return report is None or report in dated
+    reach = {"S-8": CROSSED_DOCUMENT_DAYS}.get(form, PROXY_PAGE_DAYS if _PROXY_FORM.fullmatch(form) else None)
+    if reach is not None and filed is not None:
+        return any(abs((d - filed).days) <= reach for d in dated)
+    return True
+
+
+_PROXY_FORM = re.compile(r"DEF 14A|DEFA14A|DEFR14A|PRE 14A")
+
+
+def _document_family_agrees(
+    form: str, document: str, *, filed: date | None = None, xbrl: bool = True, report: date | None = None
+) -> bool:
+    """A primary document named for a form (_DOCUMENT_FAMILIES) sits under a form of its family; an inline XBRL page
+    sits on an XBRL row; an ownership report since mid-2003, or a new-format schedule, has its xsl rendering."""
+    page = document.lower()
+    if not all(family.match(form) for name, family in _DOCUMENT_FAMILIES if name.search(page)):
+        return False
+    inline = _INLINE_XBRL_DOCUMENT.fullmatch(page)
+    if inline and not xbrl and not form.startswith("424B"):
+        return False
+    if inline and not _inline_date_agrees(form, _document_dates(page), report, filed):
+        return False
+    rendered = page.startswith("xsl")
+    owner = form.removesuffix("/A") in ("3", "4", "5") and filed is not None and filed >= XML_OWNERSHIP_SINCE
+    return rendered or not (owner or form.startswith("SCHEDULE 13"))
 
 
 def _named_forms(description: str, document: str) -> set[str]:
@@ -975,7 +1045,8 @@ def _crossed_documents(records: list[Filing]) -> set[int]:
     its own: their documents exchanged (round 83: BA's two newest 8-Ks given each other's documents, served with
     URLs to paths that do not exist, at 136 of 136 lists). Of the rows of 137 genuine lists, 338 carry a document
     dated more than 3 days from their own dates (a reused template, a cover letter's date) and no two of them so
-    cross. Documents named without a date, or rows filed within days of each other, are not told apart (D-039)."""
+    cross. Documents named without a date, or rows filed within 3 days of each other, are not told apart (a stated
+    limit in D-039, with the same-form swaps of round 84)."""
     off: list[tuple[int, set[date], set[date]]] = []
     for i, f in enumerate(records):
         own = {f.filed} | ({f.report_date} if f.report_date else set())
@@ -988,6 +1059,51 @@ def _crossed_documents(records: list[Filing]) -> set[int]:
         if dated_i & own_j and dated_j & own_i
         for k in (i, j)
     }
+
+
+def _in_filing_order(
+    records: list[Filing], held: set[int], named: dict[int, set[str]], tagged: set[int]
+) -> tuple[list[Filing], set[int], dict[int, set[str]]]:
+    """The rows in filing order, with the rows held and the forms each names renumbered, and the checks that read
+    rows against each other applied."""
+    order = sorted(range(len(records)), key=lambda k: (records[k].filed, records[k].accession))
+    position = {k: place for place, k in enumerate(order)}
+    held = {position[k] for k in held}
+    named = {position[k]: v for k, v in named.items()}
+    tagged = {position[k] for k in tagged}
+    records = [records[k] for k in order]
+    held |= _out_of_order_reports(records, held) | _crossed_documents(records)
+    held |= _page_partners(records, held, tagged)
+    return records, held, named
+
+
+def _page_partners(records: list[Filing], held: set[int], tagged: set[int]) -> set[int]:
+    """The rows a held row exchanged documents with. An XBRL row's inline XBRL page (ba-20261027.htm) is named for
+    one of its own dates unless held: a held row carrying a page of no filing of its own (_inline_date_agrees, or an
+    inline page without XBRL) got it from the XBRL row filed or reporting on the page's date whose own document is
+    not its own page; and an XBRL row whose page is dated on a held row's dates, not its own, took that row's page
+    (round 84: an 8-K and a 10-Q, 10-K or S-8 exchanging documents left the 8-K served with the other's page). It
+    starts only from rows already held, so it holds none on the 137 genuine lists."""
+
+    def own(g: Filing) -> set[date]:
+        return {g.filed} | ({g.report_date} if g.report_date else set())
+
+    def page(g: Filing) -> set[date]:
+        name = (g.primary_document or "").lower()
+        return _document_dates(name) if _INLINE_XBRL_DOCUMENT.fullmatch(name) else set()
+
+    if not held:
+        return set()
+    pages, owns = [page(g) for g in records], [own(g) for g in records]
+    free = [j for j in tagged if not pages[j] & owns[j]]  # XBRL rows not carrying a page of their own dates
+    out: set[int] = set()
+    for i in held:
+        f = records[i]
+        lost = bool(pages[i]) and not (i in tagged and _inline_date_agrees(f.form, pages[i], f.report_date, f.filed))
+        for j in free:
+            if j != i and ((lost and pages[i] & owns[j]) or (pages[j] & owns[i] and not pages[i] & owns[i])):
+                out.add(j)
+    return out
 
 
 def _out_of_order_reports(records: list[Filing], held: set[int]) -> set[int]:
@@ -1060,6 +1176,7 @@ def _form_agrees(
     document: str = "",
     core: str = "",
     xbrl: bool = False,
+    filed: date | None = None,
 ) -> bool:
     """A filings-list row bears out its form. An 8-K (or 8-K/A) lists the items it reports, and no form outside
     _ITEM_FORMS lists any; a document or description naming a proxy
@@ -1083,6 +1200,7 @@ def _form_agrees(
         (_ITEM_CODE.search(items) and form not in _ITEM_FORMS)
         or ("14A" not in form and (_PROXY_DOCUMENT.search(page) or "14A" in letters or "PROXYSTATEMENT" in letters))
         or any(not _NAMED_FORM_FAMILIES[n].match(form) for n in _named_forms(description, document))
+        or not _document_family_agrees(form, document, filed=filed, xbrl=xbrl, report=report)
     ):
         # a current report's items, a proxy statement's document or description, or a description or document naming
         # another form (round 82: an 11-K served as S-8, a 20-F as 6-K), under another form

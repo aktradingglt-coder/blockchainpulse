@@ -7569,8 +7569,9 @@ def _report_at(form: str, shift: int, *, to: str | None = None) -> Mutator:
     def edit(data: Any) -> None:
         recent = data["filings"]["recent"]
         i = recent["form"].index(form)
-        if to:  # relabelled whole, core type included, so only the report date is judged
+        if to:  # relabelled whole, core type and a document of no form included, so only the report date is judged
             recent["form"][i] = recent["core_type"][i] = to
+            recent["primaryDocument"][i] = "primary_doc.xml"  # a Form 3 rendering (xslF345) is held since round 84
         recent["reportDate"][i] = (date.fromisoformat(recent["filingDate"][i]) + timedelta(days=shift)).isoformat()
 
     return _json_edit(edit)
@@ -9616,3 +9617,77 @@ async def test_operating_cash_flow_x10_is_held_where_fx_is_tagged_with_the_dispo
         and f.accession == NEWEST_10K
     ]
     assert not served
+
+
+# --- review round 84 (P1) ---
+
+
+async def test_a_traded_tickers_missing_time_is_not_stamped_fresh() -> None:
+    """Synthetic (round 84): PF_RENDERUSD's ticker, a week old, with its lastTime removed was stamped with the
+    response's serverTime and served fresh (round 83 stamps a contract with no trade yet so). All 10 recorded tickers
+    without lastTime have no last trade and no 24h volume; one that has traded keeps its own time, and without one
+    its row is rejected, refusing the response (typed), as before round 83."""
+
+    def seed(t: dict[str, Any]) -> None:
+        t.pop("lastTime")
+
+    with pytest.raises(DataQualityError):
+        await _derivatives(seed, "PF_RENDERUSD", _RENDER)
+
+
+_TREASURY_COLUMNS = ("1 Mo", "3 Mo", "6 Mo", "1 Yr", "2 Yr", "5 Yr", "7 Yr", "20 Yr", "30 Yr")
+
+
+@pytest.mark.parametrize("factor", [2.0, 0.1])
+@pytest.mark.parametrize("column", _TREASURY_COLUMNS)
+async def test_one_bad_print_on_the_newest_treasury_day_holds_only_itself(column: str, factor: float) -> None:
+    """Synthetic (round 84): one tenor of the newest day x2 or x0.1 made the days beside it read as moved rows against
+    it (their runs sat nearer its tenors' neighbours than its own, that one cell far off): the 6M, 1Y, 2Y, 5Y and 30Y
+    refused the file as stale (the 2Y as 9.58 for 4.79), the rest held 15 to 43 genuine points. A run reads as moved
+    only if it does so with and without its cell farthest off its own tenor (a moved row moves every cell): on the
+    2026 file 798 single-cell seeds now mark no day as moved (4,345 before), and the one point is held alone."""
+    request = _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE)
+    cassette = Cassette.load(CASSETTES / "us_treasury" / cassette_name(request))
+    rows = list(csv.reader(io.StringIO(cassette.interactions[0].body.lstrip("\ufeff"))))
+    latest = float(rows[1][rows[0].index(column)])
+    resp = await _replay(TreasuryAdapter, request, {0: _set_latest(column, f"{latest * factor:.2f}")})
+    held = [(p.tenor, p.yield_pct) for p in resp.quarantined if isinstance(p, TreasuryYieldPoint)]
+    assert len(held) == 1
+    assert held[0][1] == round(latest * factor, 2)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (("8-K", "2026-07-30"), ("4", "2026-08-13")),
+        (("8-K", "2026-07-30"), ("10-Q", "2026-07-31")),
+        (("8-K", "2026-04-20"), ("SCHEDULE 13G", "2026-04-29")),
+        (("8-K", "2026-01-29"), ("10-K", "2025-10-31")),
+        (("8-K", "2026-01-29"), ("S-8", "2025-09-26")),
+        (("8-K", "2026-01-29"), ("DEF 14A", "2026-01-08")),
+    ],
+)
+async def test_an_8k_exchanging_documents_with_another_form_is_held_with_it(
+    first: tuple[str, str], second: tuple[str, str]
+) -> None:
+    """Synthetic (round 84): an 8-K and a Form 4, Schedule 13G, 10-Q, 10-K or S-8 exchanging primary documents left
+    one or both served with the other's document (8-K and Form 4 at 119 of 119 lists, 13G 110 of 110, 10-Q 65 of
+    121, DEF 14A 88 of 116). A document named for a form family (xslF345, 13G, 8-K, 10-Q, 10-K, S-8, filing fees,
+    a proxy statement) sits only under its forms; a Form 3/4/5 since July 2003 and a Schedule 13 carry only their XML
+    forms (xsl...); a 10-Q or 10-K's inline XBRL page is named for its report date, an S-8's and a proxy statement's
+    for a day near its filing; an inline page sits only on an XBRL row; and the XBRL row a held row's page came from,
+    or whose page is dated on that row's dates, is held with it. On the 137 genuine lists none is held. AAPL's 8-Ks
+    so exchanged with a Form 4, a 13G, the 10-Q, the 10-K, an S-8 and the DEF 14A."""
+
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        rows = list(zip(recent["form"], recent["filingDate"], strict=True))
+        i, j = rows.index(first), rows.index(second)
+        docs = recent["primaryDocument"]
+        docs[i], docs[j] = docs[j], docs[i]
+
+    resp = await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.FILINGS), {0: _json_edit(edit)})
+    held = {(f.form, f.filed.isoformat()) for f in resp.quarantined if isinstance(f, Filing)}
+    assert {first, second} <= held
+    assert len(held) <= 3
+    assert resp.records

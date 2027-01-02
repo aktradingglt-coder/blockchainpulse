@@ -1351,6 +1351,22 @@ company's very first filing has nothing in the response to be compared with, bey
   genuine ones is beyond 0.617). Other rate lines in `pure` (reconciliation percents, lease discount rates,
   option-model inputs) stay in the single-line class: genuine facts of most already exceed 1 (a lease discount rate
   reaches 32,000).
+- *Documents across forms, one bad Treasury print, a traded ticker with no time (P1 review round 84).* An 8-K and a
+  Form 4, 13G, S-8, 10-Q, 10-K or DEF 14A exchanging primary documents left one or both served (8-K and Form 4 at
+  119 of 119 lists, 13G 110 of 110, S-8 101 of 104, DEF 14A 88 of 116, 10-Q 65 of 121, 10-K 43 of 120). A document
+  named for a form family (8-K, 10-Q, 10-K, xslF345, 13G, S-8, filing fees) sits only under its forms; a Form 3/4/5
+  filed since July 2003 and a Schedule 13 carry only their XML renderings; an inline XBRL page sits only on an XBRL
+  row and, on a 10-Q or 10-K, is named for its report date, on an S-8 for a day within 3 of filing and on a proxy
+  statement within 10 (2,265, 6 and 211 genuine rows, every one); a proxy document named def_14a or proxy2026 is
+  read; and the XBRL row a held row's page came from, or whose page is dated on that row's dates, is held with it.
+  On the 137 genuine lists none is held; the swaps are now held at 119, 110, 98, 111, 121 and 120 of those lists,
+  and the same-form swaps left are stated in D-039. A single Treasury tenor x2 or x0.1 on the newest day refused
+  the whole file as stale (6M, 1Y, 2Y, 5Y, 30Y) or held 15 to 43 genuine points: the round-75/76 moved-row checks
+  read the days beside it as moved against it. A run now reads as moved only if it does so without its worst cell
+  too; each tenor's bad print holds just that point (D-039 restates the moved-row counts). A Kraken ticker that has
+  traded (a last price or volume) but carries no lastTime is refused as before round 83, not stamped with the
+  response's time; only a contract with no trade is. D-039's accession-shift line is corrected: the shift is
+  refused at 121 of 122 lists by the acceptance-year check.
 - *A copy inside its period, documents exchanged, a ticker with no trade yet (P1 review round 83).* Round 82's
   short-copy check judged only cells ending on the current end, so a headline cell copied x10 under the first day
   or month of its period was served (AMZN's quarter revenue as 2,019B for July; one-day copies at 10 of 10
@@ -1906,10 +1922,25 @@ are on 45 filers' company facts to 2026-12-29.
   liabilities: served in the newest filing at 4 of 43 (WMT, NKE, T, DIS; at most 0.11 of their dates close as filed),
   held at the other 39. The lines a filer tags vary beyond the lists, and widening the search raises the chance of
   a rescaled set closing by coincidence, which the 0.28 genuine maximum leaves little room for.
-- The filings list's accession column shifted a row: every row then names its neighbour's accession, whose year
-  matches the filing year at 28,006 of 28,010 genuine rows, and no other column of the list carries the accession,
-  so the shift is served; the company facts carry each filing's own accession and are not cross-checked against
-  the list (D-039's filing-date line).
+- The filings list's accession column shifted a row: refused at 121 of 122 lists (round 84 measured), as rows
+  then name a neighbour's accession of another year than their acceptance ("16 filing(s) accepted in another year"
+  at AAPL); served at the one list whose filings all fall in one year (a new filer's), and so inside any one year,
+  as 176,142 of 177,488 rows of the 137 genuine lists carry the same accession year as the row after them and no
+  other column carries the accession. The company facts carry each filing's own accession and are not
+  cross-checked against the list (D-039's filing-date line). (The "28,006 of 28,010" stated before round 84 could
+  not be reproduced.)
+- Filings-list rows exchanging documents the rows do not bind (round 84). Two 8-Ks exchanging documents are held
+  at 60 of 69 lists where both documents are dated more than 3 days from their own rows, at 1 of 7 where they are
+  dated within days, and at none of 33 where one is named without a date (d167159d8k.htm, tm2627668d1_8k.htm): a
+  one-sided rule (a page dated on another row's date, far from its own) would hold 151 genuine rows, and 40 genuine
+  8-Ks reuse an older page name (MSTR's mstr-20250331.htm on 8 weekly 8-Ks). An 8-K's document copied from another
+  8-K is served at 109 of 109 lists, two 8-Ks exchanging accession numbers at 119 of 122 (as the accession column
+  within one year, above), and two 10-Qs exchanging documents that are not inline pages at 5 of 122
+  (bsin20260930_10q.htm; 19 of 568 such genuine 10-Qs are not named for their report date). Across forms an 8-K
+  exchanging documents with a Form 4, a Schedule 13G, a 10-Q or a 10-K is held at every list (119, 110, 121, 120);
+  with an S-8 at 98 of 104 (the 6 served carry S-8 documents named for neither form, a2022aspirationalincentive.htm,
+  acs808052016.htm, or dated pages the rules do not bind, evbn-20190520xs8.htm), and with a DEF 14A at 111 of 116
+  (5 served, COST's two rows filed a day apart among them).
 - The filings list's date columns shifted a row within one accession year (round 62): a list whose filings all fall
   in one year (1 of 122 genuine lists, a new filer's 35 filings) or a shift of rows inside one year shows nothing,
   as every other date relation (order, acceptance before filing, report before filing) moves with the rows.
@@ -1931,8 +1962,10 @@ are on 45 filers' company facts to 2026-12-29.
   served come from company facts, whose period dates are judged there.
 - An 8-K relabelled as another form that lists items, 8-K12B or ABS-15G (round 71): the 7 such genuine rows of 122
   filers' lists carry items, XBRL and documents named for an 8-K as 8-Ks do, so nothing in the row tells them apart.
-  Items under any other form, and a proxy statement's document or description under a form outside the 14A family,
-  are held since round 71 (D-036).
+  Items under any other form, and a proxy statement's description or a document named for one (def14a, def_14a,
+  proxy2026: 921 genuine rows, all of the 14A family, the last two read since round 84) under a form outside the 14A
+  family, are held since round 71 (D-036). A proxy document named otherwise (INTC's and CRDF's before round 84 were
+  served under an 8-K) is read only as the dates of its inline page.
 - An XBRL filing that is no 10-Q or 10-K relabelled as its own amendment or original (round 54: AAPL's 8-K as an
   8-K/A, an 8-K/A as an 8-K), a filing relabelled with its core type rewritten to match, and a 10-Q relabelled 10-K
   (or back) whose description names no form: genuine rows of 122 filers break every marker rule on those forms (46
@@ -1998,14 +2031,19 @@ are on 45 filers' company facts to 2026-12-29.
   day, served fresh), and the check needs a run of at least 3 moved tenors (2 after a blank), at least twice as close
   to their neighbours' yields on a day within five as to their own and 0.03 off their own, so one tenor given its
   neighbour's value (a cell repeated at the 30Y) is the close-tenor case above. A run of days longer than five moved
-  alike two cells, where the run's own ends judge poorly: of 21,276 seeded days on the 201 days of 2026 (blank and
-  repeated fillers), 648 are served, every one two blanks at the 20Y in runs of 10 or 40 days (like a tenor starting
-  or stopping, with only the 30Y moved after them). A row moved with any other filler (round 76) is judged against
-  the days within three: of 3,780 and 6,300 days seeded in runs of 6 and 10 days moved alike (five fillers, one
-  and two cells), 231 and 1,412 are served, as the run's days agree with each other; runs of one to three are all
-  held, and about two clean days beside a moved run are held with it (five beside a run of 6 or 10). The bounds
-  were measured on that one year alone (the host cannot be reached for others): no genuine day is held, and the
-  nearest a genuine run comes to the factor of 2 is 1.03.
+  alike one or two cells, where the run's own ends judge poorly: of 21,276 seeded days on the 201 days of 2026 (blank
+  and repeated fillers), 922 are served, every one one or two blanks at the 20Y in runs of 10 or 40 days (219 one
+  blank, 703 two; like a tenor starting or stopping, with only the 30Y moved after them). A row moved with any other
+  filler (round 76) is judged against the days within three: of 3,780 and 6,300 days seeded in runs of 6 and 10
+  days moved alike (five fillers, one and two cells), 601 and 2,099 are served, as the run's days agree with each
+  other; runs of one day are all held, of runs of two and three days 59 of 3,150 are served (one cell moved, from
+  the 7Y on), and about two clean days beside a moved run are held with it (about five beside a run of 6 or 10).
+  Since round 84 a run reads as moved only if it does so with and without its cell farthest off its own tenor, as
+  a moved row moves every cell: one bad print on the newest day (the 2Y x2) made the days beside it read as moved
+  against it, so they were held whole and the file refused as stale; of 798 single-cell seeds of 2026 none now
+  marks a day moved (4,345 days before), and 648 and 1,643 were the served counts before it. The bounds were
+  measured on that one year alone (the host cannot be reached for others): no genuine day is held, and the nearest
+  a genuine run comes to the factor of 2 is 1.03.
 - A block of tenors inside the row moved one cell along, the tenors after it genuine (round 77: 1Y to 5Y on the
   newest day, the 2Y served as 4.51 for 4.79; every 10th day of 2026 served with 2 to 5 tenors wrong). Only a move
   that runs to the row's end is judged, as a block inside it is not told apart from a genuine twist of the curve,

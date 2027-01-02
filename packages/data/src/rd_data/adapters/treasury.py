@@ -468,22 +468,39 @@ def _along_ratio(values: list[float | None], ref: list[float | None]) -> float:
         ):
             own_sum = along_sum = 0.0
             valid = 0
-            suffix: dict[int, tuple[float, float, int]] = {}
+            worst = (0.0, 0.0)
+            suffix: dict[int, tuple[float, float, int, tuple[float, float]]] = {}
             for k in reversed(cells):
                 v, r, a = values[k], ref[k], ref[k + source]
                 if v is not None and r is not None and a is not None:
                     own_sum += abs(v - r)
                     along_sum += abs(v - a)
                     valid += 1
-                suffix[k] = (own_sum, along_sum, valid)
+                    worst = max(worst, (abs(v - r), abs(v - a)))
+                suffix[k] = (own_sum, along_sum, valid, worst)
             for start in starts:
-                own_total, along_total, count = suffix[start]
+                own_total, along_total, count, (worst_own, worst_along) = suffix[start]
                 if count < SHIFT_MIN_RUN:
                     continue
-                own, along = own_total / count, along_total / count
-                if own >= SHIFT_FLOOR:
-                    best = max(best, own / along if along > 0 else float("inf"))
+                best = max(
+                    best,
+                    min(
+                        _run_ratio(own_total, along_total, count),
+                        _run_ratio(own_total - worst_own, along_total - worst_along, count - 1),
+                    ),
+                )
     return best
+
+
+def _run_ratio(own_total: float, along_total: float, count: int) -> float:
+    """How many times nearer a run sits to its neighbours' yields than its own (0 when it is not off its own). A run
+    is read with and without its cell farthest off its own tenor, and must read as moved both ways: one bad print on
+    a day made every day beside it read as moved against that day, held whole, and refused the file as stale
+    (round 84: the 2Y x2 on the newest day; a moved row moves every cell of its run)."""
+    own, along = own_total / count, along_total / count
+    if own < SHIFT_FLOOR:
+        return 0.0
+    return own / along if along > 0 else float("inf")
 
 
 def _runs(values: list[float | None]) -> list[tuple[Seam, list[tuple[int, int]]]]:
@@ -522,12 +539,15 @@ def _seams_against(values: list[float | None], references: list[list[float | Non
             ]
             if len(pairs) < least:
                 continue
-            own = sum(abs(v - r) for v, r, _ in pairs) / len(pairs)
-            along = sum(abs(v - a) for v, _, a in pairs) / len(pairs)
-            if own >= SHIFT_FLOOR and along * SHIFT_RATIO <= own:
+            kept = sorted(pairs, key=lambda p: abs(p[0] - p[1]))[:-1]  # read without its worst cell too (_run_ratio)
+            if all(_run_ratio(*_run_sums(run_pairs), len(run_pairs)) >= SHIFT_RATIO for run_pairs in (pairs, kept)):
                 out.add(seam)
                 break
     return out
+
+
+def _run_sums(pairs: list[tuple[float, float, float]]) -> tuple[float, float]:
+    return sum(abs(v - r) for v, r, _ in pairs), sum(abs(v - a) for v, _, a in pairs)
 
 
 def _lone_blanks(days: list[tuple[datetime, list[float | None]]], i: int) -> set[int]:
