@@ -386,8 +386,18 @@ def _moved_days(days: list[tuple[datetime, list[float | None]]]) -> set[datetime
     like a tenor starting or stopping; with any other filler, all of 3,780 in runs of one to three days (D-039).
     Only a run to the row's end is judged: a block of tenors inside the row moved along, the tenors after it genuine,
     is not told apart from a genuine twist of the curve (round 77, a stated limit in D-039)."""
+    bad = _bad_print_cells(days)
+    raw = _moved_indices(days)
+    if not bad:
+        return {days[i][0] for i in raw}
+    printed = {i for i, _ in bad}
+    smoothed = _moved_indices(_without_bad_prints(days, bad))
+    return {days[i][0] for i in (raw & printed) | (smoothed - printed)}
+
+
+def _moved_indices(days: list[tuple[datetime, list[float | None]]]) -> set[int]:
+    """The positions of the days `_moved_days` holds, judged on the values given."""
     held: dict[int, set[Seam]] = {}
-    days = _without_lone_prints(days)
     moved_any = _moved_any_days([values for _, values in days])
     for i, (_, values) in enumerate(days):
         seams = _seams_against(values, [days[j][1] for j in _around(i, len(days))])
@@ -406,76 +416,71 @@ def _moved_days(days: list[tuple[datetime, list[float | None]]]) -> set[datetime
                     if same:  # also into a day another rule held, so the filler passes on through it
                         held[j] = held.get(j, set()) | same
                         grown = True
-    return {days[i][0] for i in held}
+    return set(held)
 
 
-#: A lone print: one tenor of a day off by at least this against both the day before and the day after ...
-LONE_PRINT_MOVE = 0.2
-#: ... while every other tenor of the day is within this of one of them. On the 2026 file no genuine cell is off by
-#: more than 0.08 against both days beside it.
-LONE_PRINT_CALM = 0.1
+#: A run of up to `PRINT_RUN` days of one tenor this many points off both the day before it and the day after, in one
+#: direction, is a bad print: on the 2026 file no genuine run of one to three days sits more than 0.09 off both sides
+#: (the largest daily move is 0.16), and round 86 found a 0.5-point one-day print served (the 3Y of 09/21 as 5.32 for
+#: 4.82) where the robust z-score of daily changes left about 0.5 to 0.6 unflagged.
+PRINT_BOUND = 0.3
+PRINT_RUN = 3
 
 
-def _without_lone_prints(
-    days: list[tuple[datetime, list[float | None]]],
-) -> list[tuple[datetime, list[float | None]]]:
-    """The days with each lone print (`LONE_PRINT_MOVE`) read as the mean of the days beside it, for judging moved
-    rows only: the print itself is held by the bad-print checks. A moved row moves every cell of its run, so one bad
-    cell is never a move, but it could stand in for the genuine cell that tells a day apart from a moved one (round
-    85: the 20Y of 03/17 at 4.21 for 4.81 held 03/17 to 03/20 whole, 56 points, as the curve's parallel rise by about
-    one tenor's gap then read as a move). Only a cell the price rule holds as a bad print is so read: a moved row's
-    one big cell (its 20Y on the 10Y's yield, the rest within 0.1) need not be one (round 85)."""
-    out = [(ts, list(values)) for ts, values in days]
-    bad = _bad_print_cells(days)
-    for i in range(1, len(days) - 1):
-        before, values, after = days[i - 1][1], days[i][1], days[i + 1][1]
-        if not len(before) == len(values) == len(after):
-            continue
-        offs = [
-            min(abs(v - b), abs(v - a)) if v is not None and b is not None and a is not None else 0.0
-            for b, v, a in zip(before, values, after, strict=True)
-        ]
-        lone = [k for k, off in enumerate(offs) if off >= LONE_PRINT_MOVE]
-        if len(lone) == 1 and all(off < LONE_PRINT_CALM for k, off in enumerate(offs) if k != lone[0]):
-            mean = [
-                (b + a) / 2 if b is not None and a is not None else None for b, a in zip(before, after, strict=True)
-            ]
-            if (i, lone[0]) in bad and _rest_in_place(values, mean, lone[0]):
-                out[i][1][lone[0]] = mean[lone[0]]
+def _excursions(levels: list[float]) -> set[int]:
+    """Positions of the runs of up to `PRINT_RUN` levels each at least `PRINT_BOUND` off both the level before the run
+    and the level after it, all in one direction (consecutive levels are consecutive days)."""
+    out: set[int] = set()
+    for run in range(1, PRINT_RUN + 1):
+        for i in range(1, len(levels) - run):
+            before, after, mid = levels[i - 1], levels[i + run], levels[i : i + run]
+            up = min(min(m - before, m - after) for m in mid)
+            down = min(min(before - m, after - m) for m in mid)
+            if max(up, down) >= PRINT_BOUND:
+                out.update(range(i, i + run))
     return out
 
 
 def _bad_print_cells(days: list[tuple[datetime, list[float | None]]]) -> set[tuple[int, int]]:
-    """(day, tenor) positions of the cells the price rule holds as bad prints, each tenor scanned in date order."""
+    """(day, tenor) positions of the cells the price rule holds (a bad print, an unconfirmed or a shifted move, or an
+    excursion), each tenor scanned in date order."""
     out: set[tuple[int, int]] = set()
     for k in range(max((len(values) for _, values in days), default=0)):
         idx = [i for i in reversed(range(len(days))) if k < len(days[i][1]) and days[i][1][k] is not None]
         series = [v for i in idx if (v := days[i][1][k]) is not None]
-        out.update((idx[j], k) for j in scan_spikes(series, implausible=YIELD_IMPLAUSIBLE_MOVE).bad_prints)
+        scan = scan_spikes(series, implausible=YIELD_IMPLAUSIBLE_MOVE)
+        flagged = {*scan.bad_prints, *scan.unconfirmed, *scan.shifted, *_excursions(series)}
+        out.update((idx[j], k) for j in flagged)
     return out
 
 
-#: The tenors either side of a lone print judged for whether they sit in place.
-LONE_PRINT_WINDOW = 3
+def _without_bad_prints(
+    days: list[tuple[datetime, list[float | None]]], bad: set[tuple[int, int]]
+) -> list[tuple[datetime, list[float | None]]]:
+    """The days with each cell the price rule holds read as its tenor's yield interpolated between the nearest days
+    either side whose cell it does not hold (at the newest end, as the last such day before it; on a tenor's oldest
+    day as itself). A day carrying such a cell is judged on its own values (`_moved_days`); the days around it are
+    judged against it read so. Rounds 84 to 86: one
+    or two tenors x2 on the newest day refused the file as stale, and a print of one or two cells mid-year (the 20Y of
+    03/17 at 4.21 for 4.81; the 7Y and 10Y of 03/31 each 0.6 high) held up to five genuine days whole, as the curve's
+    genuine moves about them read as moved rows against the bad cells."""
+    out = [(ts, list(values)) for ts, values in days]
+    for i, k in bad:
+        older = next((j for j in range(i + 1, len(days)) if _clean(days, bad, j, k)), None)
+        newer = next((j for j in range(i - 1, -1, -1) if _clean(days, bad, j, k)), None)
+        v0 = days[older][1][k] if older is not None else None
+        v1 = days[newer][1][k] if newer is not None else None
+        if older is not None and newer is not None and v0 is not None and v1 is not None:
+            out[i][1][k] = v0 + (v1 - v0) * (older - i) / (older - newer)
+        elif newer is None and v0 is not None:
+            out[i][1][k] = v0  # the newest days: unconfirmed, so read as the last clean day before them
+        # a tenor's oldest day keeps its own value: flagged only as no older day confirms it, it can be the genuine
+        # side of a moved run beside it (a run of 10 days moved next to 01/02/2026 then read as unmoved)
+    return out
 
 
-def _rest_in_place(values: list[float | None], mean: list[float | None], lone: int) -> bool:
-    """The tenors within `LONE_PRINT_WINDOW` of a lone print sit nearer their own yields on the days beside it than
-    any neighbouring tenor's (one or two cells along, either way), as on a genuine day; in a moved row they sit on
-    their neighbours' (round 85: a row moved along from the 5Y, its 20Y 0.4 off and the rest within 0.1, looked like
-    a lone print against the days beside it)."""
-    n = len(values)
-    window = [k for k in range(lone - LONE_PRINT_WINDOW, lone + LONE_PRINT_WINDOW + 1) if 0 <= k < n and k != lone]
-
-    def off(shift: int) -> float:
-        return sum(
-            abs(v - m)
-            for k in window
-            if 0 <= k + shift < n and (v := values[k]) is not None and (m := mean[k + shift]) is not None
-        )
-
-    own = off(0)
-    return all(own < off(shift) for shift in (-2, -1, 1, 2))
+def _clean(days: list[tuple[datetime, list[float | None]]], bad: set[tuple[int, int]], j: int, k: int) -> bool:
+    return k < len(days[j][1]) and days[j][1][k] is not None and (j, k) not in bad
 
 
 def _around(i: int, count: int, reach: int = SHIFT_REACH) -> list[int]:
@@ -675,7 +680,8 @@ def _bad_prints_by_tenor(points: list[TreasuryYieldPoint], *, exclude: set[int])
     """Per tenor in date order: (quarantine, confirmed extreme moves).
 
     Par yields are daily market prices, so the price rule applies (D-031): a jump that comes straight back is a bad
-    print, and an extreme move on the latest days is held until later days confirm it.
+    print, and an extreme move on the latest days is held until later days confirm it. A run of up to three days
+    `PRINT_BOUND` off both days around it is a bad print too, however the day-to-day changes are spread (round 86).
     """
     by_tenor: dict[str, list[int]] = {}
     for i, p in enumerate(points):
@@ -684,8 +690,9 @@ def _bad_prints_by_tenor(points: list[TreasuryYieldPoint], *, exclude: set[int])
     flagged: list[int] = []
     jumps: list[int] = []
     for idx in by_tenor.values():
-        scan = scan_spikes([points[i].yield_pct for i in idx], implausible=YIELD_IMPLAUSIBLE_MOVE)
-        flagged.extend(idx[j] for j in (*scan.bad_prints, *scan.unconfirmed, *scan.shifted))
+        levels = [points[i].yield_pct for i in idx]
+        scan = scan_spikes(levels, implausible=YIELD_IMPLAUSIBLE_MOVE)
+        flagged.extend(idx[j] for j in {*scan.bad_prints, *scan.unconfirmed, *scan.shifted, *_excursions(levels)})
         jumps.extend(idx[j] for j in scan.jumps)
     return sorted(flagged), sorted(jumps)
 

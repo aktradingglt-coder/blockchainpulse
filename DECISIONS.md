@@ -1372,6 +1372,19 @@ company's very first filing has nothing in the response to be compared with, bey
   holds, whose tenors around it sit on their own yields, is read as the mean of the days beside it when judging
   moved rows, so the print alone is held; the moved-row and any-filler counts are unchanged (20,354 of 21,276;
   630 of 630 one-day runs). The counts of round 84 are corrected (176,157 of 177,351; 2,269 inline pages).
+- *Two bad Treasury cells, a half-point print (P1 review round 86).* Two tenors of the newest day keyed in another
+  unit (the 2Y and 3Y of 10/20 x2) refused the file as stale, holding 10/15 to 10/19 whole (4 of 13 adjacent pairs
+  x2, 4 x0.1, 10 x10); two cells of one day mid-year held up to five genuine days whole (the 7Y and 10Y of 03/31 each
+  0.6 high held 03/31 to 04/07, 70 points; 7 of 741 pair seeds, 3 of 532 two-day seeds; one 20Y of 09/25 held 09/22);
+  and a one-day print of 0.5 on one tenor was served fresh (the 3Y of 09/21 as 5.32 for 4.82; 136 of 1,372 seeds),
+  as the robust z-score of daily changes left about 0.5 to 0.6 unflagged. A run of up to 3 days of a tenor 0.3 or more
+  off both the day before and the day after, in one direction, is a bad print: no genuine run of 1 to 3 days of the
+  2026 file sits more than 0.09 off both sides (the largest daily move is 0.16). A day carrying any cell the price
+  rule holds is judged for moved rows on its own values; every other day against the curve with each such cell read
+  as its tenor's yield interpolated between the nearest clean days (the last clean day at the newest end; a tenor's
+  oldest day as itself, as a run of 10 days moved beside 01/02/2026 otherwise read as unmoved). Every seed above now
+  holds only its own day, the newest day's pairs leave the file served; moved-row counts are unchanged (20,354 of
+  21,276; 4,201 of 6,300 ten-day runs) and clean days held beside short moved runs fall (1,009 to 19 for one day).
 - *Documents across forms, one bad Treasury print, a traded ticker with no time (P1 review round 84).* An 8-K and a
   Form 4, 13G, S-8, 10-Q, 10-K or DEF 14A exchanging primary documents left one or both served (8-K and Form 4 at
   119 of 119 lists, 13G 110 of 110, S-8 101 of 104, DEF 14A 88 of 116, 10-Q 65 of 121, 10-K 43 of 120). A document
@@ -2056,7 +2069,11 @@ are on 45 filers' company facts to 2026-12-29.
   recorded daily move of any tenor is 0.16 point, but policy moves of 0.5 happen in a day). So is one tenor shifted
   by under 1.5 points from some day on (round 47: the 10Y +1.2 on the newest 3 days, served 6.32 for 5.12, flagged
   as a large move; +0.3 is not flagged): its spread to the others moves by the shift, within the `curve_twist`
-  bound; a single day's shift of 0.5 or more is held as an outlier.
+  bound. A run of up to 3 days of one tenor 0.3 or more off both the day before and the day after, in one
+  direction, is held as a bad print (round 86; before it, a 0.5 print mid-year was served at 136 of 1,372 seeds);
+  a shift from some day on to the file's end has no day after it, so it stays the large-move flag above. A print
+  under 0.3, or one lasting more than 3 days, is served unless the z-score of daily changes flags it (genuine
+  runs of 1 to 3 days sit at most 0.09 off both sides on the 2026 file, the one year measured).
 - Two tenors exchanged, or the curve mirrored, from some day on where the spread they make moves by 1.5 points or
   less (two tenors under 0.75 point apart; round 46: 2Y and 30Y at 0.63 apart). A larger spread move holds every
   day from the twist on (`curve_twist`, round 46; the largest recorded one-day spread move is 0.22 point, 4M
@@ -2083,10 +2100,20 @@ are on 45 filers' company facts to 2026-12-29.
   against it, so they were held whole and the file refused as stale; 648 and 1,643 were the served counts before it.
   Round 84 stated that of 798 single-cell seeds none then marked a day moved; round 85 found a 20Y print 0.6 low on
   03/17 held 03/17 to 03/20 whole, the curve's genuine rise by about one tenor's gap reading as a move without the
-  20Y. A lone print the price rule holds as a bad print, whose tenors within 3 sit nearer their own yields on the
-  days beside it than their neighbours', is now read as the mean of those days when judging moved rows: each of
-  1,764 single-cell seeds (every tenor of every 10th day of 2026, x2, x0.5, x0.1, x10, +0.6 and -0.6) holds only
-  its own point, and the moved-row and any-filler counts above are unchanged. The bounds were
+  20Y. Round 85 read a lone print the price rule holds as the mean of the days beside it when judging moved rows;
+  its claim that each of 1,764 single-cell seeds then held only its own point held on that every-10th-day sample
+  alone (round 86: the 20Y of 09/25 0.6 high held 09/22; two cells of one day, or one tenor on two days, held up to
+  five genuine days whole; two tenors of the newest day x2, x0.1 or x10 refused the file). Since round 86 a day
+  carrying a cell the price rule holds (a bad print, an unconfirmed or shifted move, or a run of up to 3 days 0.3
+  off both sides) is judged for moved rows on its own values, and every other day against the curve with each such
+  cell read as its tenor's yield interpolated between the nearest clean days (the last clean day, at the newest
+  end; a tenor's oldest day keeps its own value). Of the 1,764 single-cell seeds 1,762 hold only their own point
+  and 2 (the 20Y of 03/17 and 03/31, 0.6 low) their own day whole, no other day: the print's own day is judged on
+  its own values, where the curve's genuine rise reads as a move. Every seed of round 86's sweeps holds only its own day: 247 x3
+  two-cell seeds, 266 x2 two-day seeds, 1,372 one-day prints of 0.5, and the newest day's 13 adjacent and 11
+  three-apart pairs at x2, x0.1 and x10 (served as of the day before, or of that day where the rest of its curve
+  is). The moved-row and any-filler counts above are unchanged, and the clean days held beside a run of 1, 2 or 3
+  days moved with any filler fall from 1,009, 1,103 and 1,347 to 19, 21 and 58. The bounds were
   measured on that one year alone (the host cannot be reached for others): no genuine day is held, and the nearest
   a genuine run comes to the factor of 2 is 1.03.
 - A block of tenors inside the row moved one cell along, the tenors after it genuine (round 77: 1Y to 5Y on the

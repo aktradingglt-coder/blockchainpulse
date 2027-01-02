@@ -9814,8 +9814,9 @@ async def test_one_bad_print_mid_year_holds_only_itself(day: str, column: str, v
     cell, the curve's genuine rise by about one tenor's gap over those days read as a moved row, the genuine 20Y that
     told it apart gone. A lone print (one tenor off by 0.2 or more against both days beside it, the day's others
     within 0.1; no genuine 2026 cell is off by more than 0.08) is read as the mean of those days when judging moved
-    rows, if the price rule holds it as a bad print and the tenors within 3 of it sit nearer their own yields than
-    their neighbours' (a moved row's do not); the print itself is held."""
+    rows; the print is held, and no other day. Since round 86 every day but the print's own is judged against the
+    curve with every cell the price rule holds so read; the print's day is judged on its own values, so a moved row
+    with one big cell is still held, and a day whose print reads as a move is held whole."""
     request = _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE)
 
     def edit(body: str) -> str:
@@ -9831,6 +9832,103 @@ async def test_one_bad_print_mid_year_holds_only_itself(day: str, column: str, v
     held = [
         (p.ts.strftime("%m/%d/%Y"), p.tenor, p.yield_pct) for p in resp.quarantined if isinstance(p, TreasuryYieldPoint)
     ]
-    assert len(held) == 1
-    assert held[0][0] == day
-    assert held[0][2] == float(value)
+    assert {d for d, _, _ in held} == {day}
+    assert (day, COLUMNS[column], float(value)) in held
+
+
+# --- review round 86 (P1) ---
+
+
+def _treasury_cells(edits: Sequence[tuple[str, str, float]], *, scale: bool = False) -> Mutator:
+    """The recorded 2026 curve with each (day, column) cell moved by `delta` points (or scaled by it)."""
+
+    def edit(body: str) -> str:
+        bom = body.startswith("\ufeff")
+        rows = list(csv.reader(io.StringIO(body.lstrip("\ufeff"))))
+        for day, column, delta in edits:
+            row = next(r for r in rows if r[0] == day)
+            k = rows[0].index(column)
+            row[k] = f"{float(row[k]) * delta if scale else float(row[k]) + delta:.2f}"
+        out = io.StringIO()
+        csv.writer(out, lineterminator="\n").writerows(rows)
+        return ("\ufeff" if bom else "") + out.getvalue()
+
+    return edit
+
+
+async def _treasury_held_days(mutate: Mutator) -> tuple[set[str], set[tuple[str, str]], Any]:
+    resp = await _replay(TreasuryAdapter, _plan(TreasuryAdapter, RequestKind.TREASURY_CURVE), {0: mutate})
+    held: set[tuple[str, str]] = {
+        (p.ts.strftime("%m/%d/%Y"), str(p.tenor)) for p in resp.quarantined if isinstance(p, TreasuryYieldPoint)
+    }
+    return {d for d, _ in held}, held, resp
+
+
+@pytest.mark.parametrize(
+    ("columns", "factor"),
+    [
+        (("2 Yr", "3 Yr"), 2.0),
+        (("1 Yr", "2 Yr"), 2.0),
+        (("2 Yr", "3 Yr", "5 Yr"), 2.0),
+        (("5 Yr", "7 Yr"), 0.1),
+        (("1.5 Month", "2 Mo"), 10.0),
+        (("10 Yr", "20 Yr"), 10.0),
+    ],
+)
+async def test_two_tenors_of_the_newest_day_in_another_unit_hold_only_that_day(
+    columns: tuple[str, ...], factor: float
+) -> None:
+    """Synthetic (round 86): the 2Y and 3Y of 10/20 both x2 refused the file as stale (10/15 to 10/19 held whole, 42
+    genuine points); of the newest day's 13 adjacent pairs, 4 x2 and 4 x0.1 and 10 x10 refused it. A day carrying a
+    cell the price rule holds is judged for moved rows on its own values, and every other day against the curve with
+    each such cell read as its tenor's yield interpolated between the nearest clean days: only 10/20 is held, and the
+    file is served as of 10/19, as with one such cell (round 84)."""
+    days, held, resp = await _treasury_held_days(
+        _treasury_cells([("10/20/2026", c, factor) for c in columns], scale=True)
+    )
+    assert days == {"10/20/2026"}
+    assert {(d, t) for d, t in held} >= {("10/20/2026", COLUMNS[c]) for c in columns}
+    assert resp.freshness is not None
+    # served: as of 10/19 as with one such cell, or 10/20 where the rest of its curve is served
+    assert resp.freshness.as_of >= datetime(2026, 10, 19, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    "edits",
+    [
+        [("03/31/2026", "7 Yr", 0.6), ("03/31/2026", "10 Yr", 0.6)],
+        [("03/17/2026", "10 Yr", -0.6), ("03/17/2026", "20 Yr", -0.6)],
+        [("09/21/2026", "2 Yr", 1.0), ("09/21/2026", "3 Yr", 1.0)],
+        [("09/21/2026", "2 Yr", -1.0), ("09/21/2026", "3 Yr", -1.0)],
+        [("09/03/2026", "10 Yr", 0.6), ("09/04/2026", "10 Yr", 0.6)],
+        [("09/25/2026", "20 Yr", 0.6)],
+    ],
+)
+async def test_a_print_of_one_or_two_cells_mid_year_holds_no_other_day(edits: list[tuple[str, str, float]]) -> None:
+    """Synthetic (round 86): the 7Y and 10Y of 03/31 each 0.6 high held 03/31 to 04/07 whole (70 genuine points); the
+    10Y and 20Y of 03/17 0.6 low held 03/18 and 03/19; the 2Y and 3Y of 09/21 1.0 off held 09/23 and 09/24; the 10Y
+    0.6 high on 09/03 and 09/04 held 09/01 to 09/03; the 20Y of 09/25 0.6 high held 09/22. Every seeded cell is held
+    and no other day is."""
+    days, held, _ = await _treasury_held_days(_treasury_cells(edits))
+    assert days <= {d for d, _, _ in edits}
+    assert held >= {(d, COLUMNS[c]) for d, c, _ in edits}
+
+
+@pytest.mark.parametrize(
+    ("day", "column", "delta"),
+    [
+        ("09/21/2026", "3 Yr", 0.5),
+        ("10/06/2026", "3 Yr", 0.6),
+        ("06/10/2026", "5 Yr", -0.5),
+        ("04/15/2026", "30 Yr", 0.4),
+    ],
+)
+async def test_a_one_day_print_of_half_a_point_is_held(day: str, column: str, delta: float) -> None:
+    """Synthetic (round 86): the 3Y of 09/21 at 5.32 for 4.82 was served fresh with no warning (136 of 1,372 seeds of
+    ±0.5 on every 4th day; 5 of 2,780 of +0.6 on every day), as the robust z-score of daily changes left prints of
+    about 0.5 to 0.6 unflagged. A run of up to 3 days of a tenor 0.3 or more off both the day before and the day
+    after, in one direction, is a bad print: no genuine run of 1 to 3 days of 2026 sits more than 0.09 off both
+    sides (the largest daily move is 0.16)."""
+    days, held, _ = await _treasury_held_days(_treasury_cells([(day, column, delta)]))
+    assert (day, COLUMNS[column]) in held
+    assert days == {day}
