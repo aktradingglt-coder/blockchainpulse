@@ -7571,7 +7571,8 @@ def _report_at(form: str, shift: int, *, to: str | None = None) -> Mutator:
         i = recent["form"].index(form)
         if to:  # relabelled whole, core type and a document of no form included, so only the report date is judged
             recent["form"][i] = recent["core_type"][i] = to
-            recent["primaryDocument"][i] = "primary_doc.xml"  # a Form 3 rendering (xslF345) is held since round 84
+            # a Form 3 rendering (xslF345) elsewhere is held since round 84, and a 13F-HR carries its own since round 85
+            recent["primaryDocument"][i] = "xslForm13F_X02/primary_doc.xml" if to == "13F-HR" else "primary_doc.xml"
         recent["reportDate"][i] = (date.fromisoformat(recent["filingDate"][i]) + timedelta(days=shift)).isoformat()
 
     return _json_edit(edit)
