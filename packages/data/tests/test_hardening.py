@@ -9391,3 +9391,124 @@ async def test_a_tax_rate_keyed_a_power_of_ten_off_is_held(concept: str, factor:
     assert seeded
     assert served  # the genuine earlier years are served
     assert not [f for f in served if f.value in seeded]
+
+
+# --- review round 82 (P1) ---
+
+
+@pytest.mark.parametrize(("form", "to"), [("S-8", "6-K"), ("S-3ASR", "S-8"), ("S-8", "20-F")])
+async def test_a_filing_relabelled_against_the_form_its_description_names_is_held(form: str, to: str) -> None:
+    """Synthetic (round 82): a filing given another form with its description and document kept was served under the
+    new form (BA's 11-K as S-8, Tuya's 20-F as 6-K; every one of 814 such seeds at 122 lists). On the 149,478 rows
+    of 122 filers' lists a description or document naming one of these forms sits only under that form's family: an
+    AAPL S-8 or S-3ASR so relabelled, its core type "XBRL" as an XBRL filing's is (so the core type names no form),
+    is held."""
+
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        i = recent["form"].index(form)
+        recent["form"][i], recent["core_type"][i] = to, "XBRL"
+
+    await _assert_filing_row_held(_json_edit(edit))
+
+
+@pytest.mark.parametrize(
+    ("form", "days", "held"), [("DEF 14A", 30, True), ("4", 90, True), ("424B2", 30, True), ("4", 4, False)]
+)
+async def test_another_forms_acceptance_weeks_after_its_date_is_held(form: str, days: int, held: bool) -> None:
+    """Synthetic (round 82): a DEF 14A, Form 4 or 424B2 of AAPL's list accepted 30 or 90 days after its filing date
+    was served (Form 4 at 109 of 122 lists). A form a filer makes is accepted at most 5 days after its filing date on
+    the 149,478 rows of 122 filers' lists (only SEC and exchange forms, and ARS, run later): held past 7 days; a Form
+    4 accepted 4 days later, as genuine ones are, is served."""
+
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        last = max(date.fromisoformat(d) for d in recent["filingDate"])
+        i = next(
+            k
+            for k, f in enumerate(recent["form"])
+            if f == form
+            and date.fromisoformat(recent["filingDate"][k]) + timedelta(days=days) < last
+            and (date.fromisoformat(recent["filingDate"][k]) + timedelta(days=days)).year
+            == date.fromisoformat(recent["filingDate"][k]).year
+        )
+        recent["acceptanceDateTime"][i] = (
+            f"{date.fromisoformat(recent['filingDate'][i]) + timedelta(days=days)}T15:00:00.000Z"
+        )
+
+    if held:
+        await _assert_filing_row_held(_json_edit(edit))
+    else:
+        resp = await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.FILINGS), {0: _json_edit(edit)})
+        assert not resp.quarantined
+
+
+@pytest.mark.parametrize(
+    ("concept", "unit", "days", "genuine_served"),
+    [
+        ("RevenueFromContractWithCustomerExcludingAssessedTax", "USD", 30, True),
+        ("NetIncomeLoss", "USD", 1, True),
+        ("EarningsPerShareDiluted", "USD/shares", 30, True),
+        ("NetCashProvidedByUsedInOperatingActivities", "USD", 120, False),
+    ],
+)
+async def test_a_headline_copied_x10_beside_itself_under_a_shorter_period_is_held(
+    concept: str, unit: str, days: int, genuine_served: bool
+) -> None:
+    """Synthetic (round 82): the newest filing's headline cell copied x10 beside the genuine one under a shorter period
+    ending on the same day was served fresh (AMZN's quarter revenue as 2,019B for 30 days; 30 of 31 such copies at 8
+    filers). A current cell with no comparative of its length that is twice a longer cell of its line (one with a
+    comparative) is held: 2 of 21,758 genuine such pairs of 123 filers are, none in a newest filing. AMZN's newest
+    10-Q so seeded; the genuine cells are served, save operating cash flow's, which the statement's own checks hold
+    with the copy on this filing (as they did before round 82)."""
+    seeded: dict[str, float] = {}
+
+    def edit(data: dict[str, Any]) -> None:
+        facts = data["facts"]["us-gaap"][concept]["units"][unit]
+        cells = [f for f in facts if f["accn"] == NEWEST_10Q and "start" in f]
+        end = max(f["end"] for f in cells)
+        genuine = max((f for f in cells if f["end"] == end), key=lambda f: f["start"])
+        copy = {k: v for k, v in genuine.items() if k != "frame"}
+        copy["val"] = genuine["val"] * 10
+        copy["start"] = (date.fromisoformat(end) - timedelta(days=days)).isoformat()
+        facts.append(copy)
+        seeded["copy"], seeded["genuine"] = copy["val"], genuine["val"]
+
+    resp = await _replay(SecEdgarAdapter, _plan(SecEdgarAdapter, RequestKind.COMPANY_FACTS), {0: _json_edit(edit)})
+    served = [f for f in resp.records if isinstance(f, FundamentalFact) and f.concept == concept]
+    assert resp.freshness is not None
+    assert resp.freshness.status is Freshness.FRESH
+    assert not [f for f in served if f.value == seeded["copy"]]
+    assert bool([f for f in served if f.value == seeded["genuine"] and f.accession == NEWEST_10Q]) is genuine_served
+
+
+@pytest.mark.parametrize("factor", [1.3, 0.7])
+async def test_a_single_contract_pairs_mark_and_index_moved_together_off_its_book_is_held(factor: float) -> None:
+    """Synthetic (round 82): PF_RENDERUSD's mark, index and absolute funding moved x1.3 or x0.7 together, its trades
+    and book genuine: served (its pair has no other contract, and x1.3 is inside the x1.5 mark-to-median allowance).
+    With a two-sided book no recorded mark sits more than x1.022 outside its ticker's bid, ask and last trade: past
+    x1.1 the mark, index and funding are held."""
+    resp = await _derivatives(
+        lambda t: _scale(t, factor, "markPrice", "indexPrice", "fundingRate"), "PF_RENDERUSD", _RENDER
+    )
+    shown = {m.metric for m in resp.records if isinstance(m, CryptoDerivativeMetric) and m.symbol == "RENDER/USD:USD"}
+    assert not shown & {"mark_price", "index_price", "funding_rate"}
+    assert any(w.startswith("mark_vs_index") and "RENDER/USD:USD" in w for w in resp.quality.warnings)
+
+
+async def test_a_filing_relabelled_away_from_a_queried_form_is_reported_held_under_it() -> None:
+    """Synthetic (round 82): BA's 11-K relabelled S-8 left a forms=11-K query empty, its checks passed. A held row whose
+    description or document names a queried form is kept in that query, held: an AAPL S-8 relabelled 6-K (core type
+    "XBRL") is reported held under forms=S-8, and the other S-8s are served."""
+
+    def edit(data: Any) -> None:
+        recent = data["filings"]["recent"]
+        i = recent["form"].index("S-8")
+        recent["form"][i], recent["core_type"][i] = "6-K", "XBRL"
+
+    request = _plan(SecEdgarAdapter, RequestKind.FILINGS)
+    resp = await _replay(SecEdgarAdapter, request, {0: _json_edit(edit)}, params={"forms": "S-8"})
+    assert [f.form for f in resp.quarantined if isinstance(f, Filing)] == ["6-K"]
+    assert resp.records
+    assert {f.form for f in resp.records if isinstance(f, Filing)} == {"S-8"}
+    assert any(c.name == "filing_rows" and not c.passed for c in resp.quality.checks)

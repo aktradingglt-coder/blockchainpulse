@@ -1351,6 +1351,24 @@ company's very first filing has nothing in the response to be compared with, bey
   genuine ones is beyond 0.617). Other rate lines in `pure` (reconciliation percents, lease discount rates,
   option-model inputs) stay in the single-line class: genuine facts of most already exceed 1 (a lease discount rate
   reaches 32,000).
+- *A form its own description names, a late acceptance, a short copy, a mark off its book (P1 review round 82).*
+  A filing relabelled as another form was served under it whenever its form was not a 10-Q, 10-K, 8-K or proxy
+  (814 seeds at 122 lists: BA's 11-K as S-8, Tuya's 20-F as 6-K), as the description was read only on those
+  forms. On the 149,478 rows of 122 filers' lists a description naming 11-K, 20-F, 40-F, 6-K, S-8, S-1, S-3,
+  S-4, F-1, F-3, F-4, 424B, 13D or 13G, SD, ARS, FWP or POS AM, or a document named for 11-K, 20-F, 6-K, FWP, S-8,
+  S-1, S-3, S-4 or 424B, sits only under that form's family (8-K is not read: 425s and DEFA14As name it; F-forms
+  are not read in document names, where "f3" names Form 3 renderings): a row whose description or document names
+  another form is held (629 of the reviewer's 814 seeds; the rest are exhibits or rows naming no form, D-039), and
+  is kept, held, in a forms query for the form it names. A filing accepted more than 7 days after its filing date
+  is held unless its form is one the SEC or an exchange files (EFFECT, NO ACT, REGDEX, CERT*, SEC STAFF *, APP *)
+  or an ARS: filer-made forms are accepted at most 5 days after filing on the 122 lists (Form 3 5, Form 4 and
+  SC 13G 4), SEC forms up to 207. A headline flow, EPS or operating, investing or financing cash flow of a
+  filing's current column with no comparative of its length a year earlier that is twice a longer current cell of
+  its line with a comparative is held (a x10 copy under 30 days beside the quarter was served at 30 of 31 seeds): 2
+  of 21,758 genuine such pairs of 123 filers are, none in a newest filing. A Kraken mark more than x1.1 outside its ticker's
+  bid, ask and last trade, with a two-sided book, holds mark, index and funding (PF_RENDERUSD's x1.3 was served,
+  as its pair has no other contract and x1.3 is inside the x1.5 mark-to-median allowance): 168 of 205 recorded
+  tickers' marks lie inside their book, none more than x1.022 outside.
 - *Tax rates judged in magnitude and from both sides (P1 review round 81).* The statutory rate /10 or /100 was
   served at 42 of 42 filers (0.021 for 0.21), as only a rate beyond 1 was held, and the effective rate x(-10) was
   served, as only same-sign pairs were judged. Both rates are now read against their filing's own amounts for the
@@ -1634,7 +1652,12 @@ are on 45 filers' company facts to 2026-12-29.
   2 filers, effective rates at many), and a rate under another unit (13 genuine statutory facts in `Rate`) in the
   odd-unit class.
 - A filings list's acceptance time moved within the two-day window or given a false offset (round 78: an AAPL
-  10-Q's accepted 14 hours off): a time inside the genuine window contradicts no other field of the row.
+  10-Q's accepted 14 hours off): a time inside the genuine window contradicts no other field of the row. A filing of
+  another form accepted up to 7 days after its filing date, or an SEC-issued form or ARS accepted later (round 82):
+  genuine filer-made forms run up to 5 days, and SEC forms up to 207 (EFFECT 8, NO ACT 112, CERTNAS 207), ARS 43.
+- A filing relabelled as another form whose primary document is an exhibit or names no form, with a description
+  naming none either (EX-FILING FEES, ex107, forms-1a.htm), or relabelled within its family (424B2 as FWP, S-1 as
+  S-1/A), round 82: 185 of 814 seeds at 122 lists; nothing else in the row names the form.
 - A filer's own income-statement sum that closes under 0.8 of its last 12 filings' periods, or a line of its sum
   renamed in the newest filing (interest expense under any of its names excepted): no sum is learned for it, or none
   applies to that filing, and its operating lines are anchored only by the coded identities, their own history and
@@ -1715,6 +1738,11 @@ are on 45 filers' company facts to 2026-12-29.
   replaced by the year-to-date figure, with the genuine quarter and year-to-date cells removed, leaves neither and
   is the non-decimal slip above (round 44: AMZN's operating cash flow, warned as an outlier at 3.2x its
   comparative).
+- A headline cell copied beside the genuine one under another length (round 82): held only where the copy has no
+  comparative of its length and is twice a longer current cell of its line or more. A copy under a longer period (a
+  quarter's figure x10 as the year), one under twice a longer cell (a x1.5 copy), a copy of a footnote line, or a
+  copy whose length the filing also reports a year earlier is served beside the genuine cell; 2 of 21,758 genuine
+  shorter-beside-longer pairs of 123 filers are twice the longer, so the bound cannot be tighter.
 - A filing dated forward with a transition report (10-KT or 10-QT) filed between it and the last 10-K: a change of
   fiscal year genuinely leaves the old year end behind (D-036 11p).
 - Columns exchanged for a few lines only (fewer than 10 of a kind, or under three-quarters of them): one line's current
@@ -1888,8 +1916,9 @@ are on 45 filers' company facts to 2026-12-29.
   8-K/A, an 8-K/A as an 8-K), a filing relabelled with its core type rewritten to match, and a 10-Q relabelled 10-K
   (or back) whose description names no form: genuine rows of 122 filers break every marker rule on those forms (46
   8-K/As described "8-K", an 8-K described "8-K/A ITEM 5.02", 4/As described "FORM 4", "/A" inside
-  "MERGER/ACQUISITION"), and 244 genuine 10-Qs and 10-Ks (261 with their amendments) carry no description, so the description is read only
-  where it names another form or "/A" on a periodic report (D-036 round 57). Since round 59 a row without XBRL
+  "MERGER/ACQUISITION"), and 244 genuine 10-Qs and 10-Ks (261 with their amendments) carry no description, so on a
+  10-Q or 10-K the description is read only where it names another form or "/A" (D-036 round 57), and on other forms
+  only for the names of round 82 (none of them an amendment's). Since round 59 a row without XBRL
   carries its form in its core type (a Form 4 relabelled 4/A keeps "4"), and is held; an XBRL filing's core type is
   "XBRL" and says nothing of its form.
 - A 10-Q relabelled 10-QT, or a 10-K relabelled 10-KT, with its dates and description kept (round 59: served at 121
@@ -1994,6 +2023,10 @@ are on 45 filers' company facts to 2026-12-29.
   little to calibrate a bound on.
 - A mark within 3% of its index, or an index within 0.3% of its pair's other contracts: every recorded perpetual's
   mark is within 1.0% of its index (a fast market's premium is wider), and the indexes of one pair within 0.03%.
+- A mark and index moved together up to x1.1 off the ticker's bid, ask and last trade, or any amount when the book is
+  one-sided, on a pair with no other contract (round 82): recorded marks sit up to x1.022 outside a two-sided book,
+  and PF_GBPUSD's genuine book spans 1.32 to 1.99 with no last trade; up to x1.5 off the pair's median quotes a
+  ticker with no two-sided book is served. Open interest and 24-hour volume moved with them are served (round 82).
 - Funding and relative funding both sign-reversed, and an open interest of 0: consistent with each other and with
   the rest of the ticker. (A price of 0 is not: a mark, index, bid, ask or last trade at or below zero holds the
   whole ticker, round 46; none of the 229 recorded tickers has one.)

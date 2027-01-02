@@ -211,6 +211,7 @@ class SecEdgarAdapter(BaseAdapter):
         raw_dates: list[date] = []
         rejected = 0
         held: set[int] = set()
+        named: dict[int, set[str]] = {}  # the forms each row's description or document names
         for i in range(n):
             filed = _date_or_none(recent.get("filingDate", []), i)
             if filed is None or filed > latest_allowed:
@@ -238,6 +239,7 @@ class SecEdgarAdapter(BaseAdapter):
                     and _form_agrees(form, report, description, items, document=primary or "", core=core, xbrl=xbrl)
                 ):
                     held.add(len(records))  # dates or a form no filing of that row can carry: held, the rest served
+                named[len(records)] = _named_forms(description, primary or "")
                 records.append(
                     Filing(
                         cik=cik,
@@ -256,6 +258,7 @@ class SecEdgarAdapter(BaseAdapter):
         order = sorted(range(len(records)), key=lambda k: (records[k].filed, records[k].accession))
         position = {k: place for place, k in enumerate(order)}
         held = {position[k] for k in held}
+        named = {position[k]: v for k, v in named.items()}
         records = [records[k] for k in order]
         held |= _out_of_order_reports(records, held)
         # A periodic report given another filing's document never occurs on 122 genuine lists. One such row is held (its
@@ -279,10 +282,7 @@ class SecEdgarAdapter(BaseAdapter):
         )
         duplicates = check_duplicates([f.accession for f in records])
         if wanted:  # the filter applies after every check, as company facts' concepts filter does
-            keep = [k for k, f in enumerate(records) if f.form.strip().upper() in wanted]
-            renumber = {k: place for place, k in enumerate(keep)}
-            held = {renumber[k] for k in held if k in renumber}
-            records = [records[k] for k in keep]
+            records, held = _wanted_forms(records, held, named, wanted)
         if not records and not rejected:
             raise NotFound(
                 f"sec: no filings for CIK {cik}" + (f" with forms {sorted(wanted)}" if wanted else ""),
@@ -799,6 +799,13 @@ ACCEPTANCE_BEFORE_FILING = timedelta(days=8)
 #: after its filing date was served.
 ACCEPTANCE_AFTER_FILING = timedelta(days=2)
 _LATE_ACCEPTANCE_BOUNDED = frozenset({"10-K", "10-Q", "8-K"})
+#: Latest acceptance after its filing date for any other form a filer makes: on the 149,478 rows of 122 filers' lists
+#: it is 5 days at most (a Form 3; a Form 4 and SC 13Gs 4 days). Only forms the SEC or an exchange issues, and annual
+#: reports to holders, run later: EFFECT (8 days), SEC STAFF LETTER (7), REGDEX (14), ARS (43), NO ACT (112) and
+#: CERTNAS (207). Round 82: a DEF 14A, Form 4 or 424B2 accepted 30 or 90 days after its filing date was served.
+ACCEPTANCE_AFTER_FILING_OTHER = timedelta(days=7)
+_LATE_ACCEPTANCE_FREE = frozenset({"EFFECT", "ARS", "NO ACT", "REGDEX"})
+_LATE_ACCEPTANCE_FREE_PREFIXES = ("CERT", "SEC ", "APP ")
 #: A report date can follow its filing only for a proxy or information statement (its meeting) or a notice of a fund's
 #: redemption: of 76,003 genuine rows of 122 filers with a report date, 874 report after their filing date, all DEF
 #: 14A, PRE 14A, PREM14A, DEF 14C or N-23C-2, at most 86 days ahead. Every other form reports on or before its filing
@@ -858,13 +865,70 @@ _ITEM_FORMS = frozenset({"8-K", "8-K/A", "8-K12B", "8-K12G3", "8-K15D5", "ABS-15
 #: a form of the 14A family (round 71: a DEF 14A relabelled S-8 was served at 26 of 103 lists).
 _PROXY_DOCUMENT = re.compile(r"(?<![0-9])def ?14a")
 _ITEM_CODE = re.compile(r"(?<![0-9.])[0-9]{1,2}\.[0-9]{2}(?![0-9])")
+#: A form named in a row's description ("FORM 11-K", "20-F", "S-8 POS") or primary document (ba11k2025.htm,
+#: tuya-20251231x20f.htm) and the forms a row so named is filed under. On the 149,478 rows of 122 filers' lists each
+#: name below sits only under its own family (11-K under 11-K, 11-K/A and NT 11-K; a shelf's name also under its
+#: prospectus supplements, a 424B's also under an FWP); 8-K (under 425 and DEFA14A), 144 ("PRICING SUPPLEMENT NO. 144")
+#: and the F-forms in documents (a Form 3's xslF345X03 rendering) are not read. Round 82: an 11-K relabelled S-8 or a
+#: 20-F relabelled 6-K kept its description and was served under the new form.
+_NAMED_FORM_FAMILIES = {
+    "11K": re.compile(r"(NT )?11-K"),
+    "20F": re.compile(r"(NT )?20-F"),
+    "40F": re.compile(r"(NT )?40-F"),
+    "6K": re.compile(r"6-K"),
+    "S8": re.compile(r"S-8"),
+    "S1": re.compile(r"S-1|POS AM"),
+    "S3ASR": re.compile(r"S-3ASR"),
+    "S3": re.compile(r"S-3|424B"),
+    "S4": re.compile(r"S-4"),
+    "F1": re.compile(r"F-1|POS AM"),
+    "F3": re.compile(r"F-3|424B"),
+    "F4": re.compile(r"F-4"),
+    "424B": re.compile(r"424B|FWP"),
+    "13D": re.compile(r".*13[DG]"),
+    "13G": re.compile(r".*13[DG]"),
+    "SD": re.compile(r"SD"),
+    "ARS": re.compile(r"ARS"),
+    "FWP": re.compile(r"FWP"),
+    "POSAM": re.compile(r"POS AM"),
+}
+_DESCRIBED_FORM = re.compile(
+    r"(?<![A-Z0-9-])(11-?K|20-?F|40-?F|6-?K|S-?8|S-?1|S-?3ASR|S-?3|S-?4|F-?1|F-?3|F-?4|424B[1-8]|13[DG]|SD|ARS|FWP"
+    r"|POS ?AM)(?:/A)?(?![A-Z0-9])"
+)
+_DOCUMENT_FORM = re.compile(
+    r"(?<![0-9a-z])(11-?k|20-?f|6-?k|fwp|s-?8|s-?1|s-?3|s-?4)(?![a-z0-9])|(?<![0-9])(424b)[1-8](?![a-z])"
+)
+
+
+def _named_forms(description: str, document: str) -> set[str]:
+    """The forms a row's description or primary document names, as keys of _NAMED_FORM_FAMILIES."""
+    named = {m.replace("-", "").replace(" ", "") for m in _DESCRIBED_FORM.findall(description.upper())}
+    named |= {(m[0] or m[1]).replace("-", "").upper() for m in _DOCUMENT_FORM.findall(document.lower())}
+    return {"424B" if n.startswith("424B") else n for n in named}
+
+
+def _wanted_forms(
+    records: list[Filing], held: set[int], named: Mapping[int, set[str]], wanted: set[str]
+) -> tuple[list[Filing], set[int]]:
+    """The rows of a forms filter, and which of them are held. A held row whose description or document names a
+    wanted form is kept, held (round 82: BA's 11-K relabelled S-8 left a forms=11-K query empty, its checks passed)."""
+    keep = [
+        k
+        for k, f in enumerate(records)
+        if f.form.strip().upper() in wanted
+        or (k in held and any(_NAMED_FORM_FAMILIES[n].match(w) for n in named.get(k, ()) for w in wanted))
+    ]
+    renumber = {k: place for place, k in enumerate(keep)}
+    return [records[k] for k in keep], {renumber[k] for k in held if k in renumber}
 
 
 def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, report: date | None, latest: date) -> bool:
     """A filings-list row's acceptance time and report date can belong to a filing of that date: accepted no earlier
     than a long weekend before it (an SEC order or notice on an application, APP ORDR or APP NTC, is dated when issued,
     months after) and not after the day after retrieval (round 35: an acceptance in 2031), a 10-K, 10-Q or 8-K at most
-    ACCEPTANCE_AFTER_FILING after its date (round 55: a 10-Q accepted 3 days later was served); a report date on or
+    ACCEPTANCE_AFTER_FILING after its date (round 55: a 10-Q accepted 3 days later was served) and any other form a
+    filer makes at most ACCEPTANCE_AFTER_FILING_OTHER (round 82); a report date on or
     before the filing date (round 36: a 10-Q reporting five months after it was filed was served), save a proxy or
     information statement's or a redemption notice's, up to REPORT_AFTER_FILING after it; an original 10-Q's or
     10-K's at most LIST_MAX_REPORT_LAG before it, and an event, ownership or holdings report's at most its
@@ -874,8 +938,13 @@ def _filing_dates_agree(form: str, filed: date, accepted: datetime | None, repor
         (filed - ACCEPTANCE_BEFORE_FILING <= accepted.date() or base.startswith("APP "))
         and accepted.date() <= latest
         and (base not in _LATE_ACCEPTANCE_BOUNDED or accepted.date() <= filed + ACCEPTANCE_AFTER_FILING)
+        and (
+            base in _LATE_ACCEPTANCE_FREE
+            or base.startswith(_LATE_ACCEPTANCE_FREE_PREFIXES)
+            or accepted.date() <= filed + ACCEPTANCE_AFTER_FILING_OTHER
+        )
     ):
-        return False  # round 55: a 10-Q accepted 3 days after its filing date was served
+        return False  # round 55: a 10-Q accepted 3 days after its filing date; round 82: a DEF 14A 30 days after
     if report is None:
         return True
     if _REPORTS_AHEAD.search(base):
@@ -974,10 +1043,14 @@ def _form_agrees(
         return False  # the row's core type names another form, or it carries XBRL its form never does (round 59)
     if base not in _PERIODIC_FAMILY and ("10Q" in letters or "10K" in letters):
         return False  # a 10-Q or 10-K relabelled outside its family keeps its description (round 59)
-    if (_ITEM_CODE.search(items) and form not in _ITEM_FORMS) or (
-        "14A" not in form and (_PROXY_DOCUMENT.search(page) or "14A" in letters or "PROXYSTATEMENT" in letters)
+    if (
+        (_ITEM_CODE.search(items) and form not in _ITEM_FORMS)
+        or ("14A" not in form and (_PROXY_DOCUMENT.search(page) or "14A" in letters or "PROXYSTATEMENT" in letters))
+        or any(not _NAMED_FORM_FAMILIES[n].match(form) for n in _named_forms(description, document))
     ):
-        return False  # a current report's items, or a proxy statement's document or description, under another form
+        # a current report's items, a proxy statement's document or description, or a description or document naming
+        # another form (round 82: an 11-K served as S-8, a 20-F as 6-K), under another form
+        return False
     if base == "8-K":
         return bool(items.strip())
     if base not in _PERIODIC_FORMS:

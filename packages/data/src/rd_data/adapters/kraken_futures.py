@@ -521,8 +521,8 @@ class KrakenFuturesAdapter(BaseAdapter):
             _warning(
                 diverged,
                 f"mark and index more than {MAX_MARK_INDEX_GAP:.0%} apart, or mark more than x{MAX_MARK_QUOTE_FACTOR} "
-                "from the ticker's own last trade, bid and ask (or its index more than 0.3% from the pair's other "
-                "contracts), quarantined",
+                f"from the ticker's own last trade, bid and ask or x{MAX_MARK_OUTSIDE_BOOK} outside them (or its "
+                "index more than 0.3% from the pair's other contracts), quarantined",
                 "mark_vs_index",
             ),
             _warning(
@@ -652,6 +652,12 @@ def _volume_inconsistent(tickers: Mapping[str, Any], symbols: set[str]) -> list[
 #: perpetuals of the recorded tickers: at most x1.24 (an illiquid FX perpetual's wide book), under x1.01 for 99% of
 #: them. A mark keyed a digit off (with its index, so the mark-index check cannot see it) sits x10 away.
 MAX_MARK_QUOTE_FACTOR = 1.5
+#: How far outside the range of its own bid, ask and last trade a mark may sit when the ticker quotes both a bid and an
+#: ask. On the 211 perpetuals of the recorded tickers 168 of the 205 with every quote sit inside it and none further
+#: than x1.022 outside (PF_ZIGUSD); the x1.24 of MAX_MARK_QUOTE_FACTOR is PF_GBPUSD's mark inside its wide book (bid
+#: 1.32, ask 1.99, no last trade). Round 82: the mark and index of a pair no other contract trades, moved x1.3 together
+#: off genuine quotes, were served. A mark moved less than x1.1, or off a one-sided book, is not told from the book.
+MAX_MARK_OUTSIDE_BOOK = 1.1
 #: How far a contract's index may sit from the median index of the exchange's other contracts on the same pair: on
 #: the recording the 8 XBT:USD contracts' indexes agree within 0.02% and every pair's within 0.03% (SOL:USD). A whole
 #: ticker scaled together (mark, index, quotes and funding consistent with each other) shows only here, and so does an
@@ -727,17 +733,28 @@ def _all_tickers(raw: RawPayload) -> list[Mapping[str, Any]]:
 
 def _mark_off_quotes(tickers: Mapping[str, Any], symbols: set[str], everything: list[Mapping[str, Any]]) -> list[str]:
     """Perpetuals whose mark price is more than MAX_MARK_QUOTE_FACTOR from the median of their own last trade, bid and
-    ask, or whose index is that far from the index the exchange's other contracts on the same pair carry (every price
-    of one ticker keyed a digit off together): the mark (and what is derived from it) is not shown on that evidence."""
+    ask or more than MAX_MARK_OUTSIDE_BOOK outside their range (with a two-sided book), or whose index is that far from
+    the index the exchange's other contracts on the same pair carry (every price of one ticker keyed a digit off
+    together): the mark (and what is derived from it) is not shown on that evidence."""
     out = []
     limit = math.log(MAX_MARK_QUOTE_FACTOR)
     for symbol in sorted(symbols):
         info = tickers[symbol]["info"]
         mark = as_float(info.get("markPrice"))
         quotes = [q for q in (as_float(info.get(k)) for k in ("last", "bid", "ask")) if q is not None and q > 0]
-        if _off(mark, quotes, limit):
+        if _off(mark, quotes, limit) or _outside_book(mark, info):
             out.append(symbol)
     return sorted({*out, *_index_off_pair(tickers, symbols, everything)})
+
+
+def _outside_book(mark: float | None, info: Mapping[str, Any]) -> bool:
+    """A mark more than MAX_MARK_OUTSIDE_BOOK outside the range of its ticker's bid, ask and last trade, where the
+    ticker quotes both a bid and an ask."""
+    bid, ask = as_float(info.get("bid")), as_float(info.get("ask"))
+    if mark is None or mark <= 0 or bid is None or ask is None or bid <= 0 or ask <= 0:
+        return False
+    quotes = [q for q in (bid, ask, as_float(info.get("last"))) if q is not None and q > 0]
+    return mark > max(quotes) * MAX_MARK_OUTSIDE_BOOK or mark * MAX_MARK_OUTSIDE_BOOK < min(quotes)
 
 
 def _index_off_pair(tickers: Mapping[str, Any], symbols: set[str], everything: list[Mapping[str, Any]]) -> list[str]:

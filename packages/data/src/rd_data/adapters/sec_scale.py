@@ -1082,7 +1082,7 @@ def _scale_errors(
     held |= _cash_flow_followers(records, held, neighbours)
     tables = {(records[i].concept, records[i].unit, records[i].accession, records[i].period_end) for i in held}
     held |= {i for i, f in enumerate(records) if (f.concept, f.unit, f.accession, f.period_end) in tables} | (
-        _off_tax_rates(records, held)
+        _off_tax_rates(records, held) | _short_copies(records)
     )
     groups = _column_groups(records)
     for _ in range(3):  # until no column or statement is newly held whole (each pass can only add)
@@ -2855,6 +2855,52 @@ _PAIRED_FLOWS = frozenset(
 )  # and every NetCashProvidedByUsedIn* total (continuing and discontinued operations included)
 #: Days within which two periods have the same length, and a comparative ends a year before the current column.
 PAIRED_TOLERANCE_DAYS = 10
+
+
+#: Per-share headline lines judged with the paired flows by _short_copies.
+_SHORT_COPY_PER_SHARE = frozenset({"EarningsPerShareBasic", "EarningsPerShareDiluted"})
+#: How much larger than a longer cell of its line a shorter one with no comparative may be.
+SHORT_COPY_RATIO = 10**0.3
+
+
+def _short_copies(records: list[FundamentalFact]) -> set[int]:
+    """A headline flow or EPS of a filing's current column, of a length no comparative a year earlier in the filing
+    has, that is SHORT_COPY_RATIO or more times a longer cell of the same line in that column with a comparative of
+    its own: a figure copied beside the genuine one under a shorter period, a power of ten off (round 82: AMZN's
+    quarter revenue x10 under 30 days, MSFT's net income x10 under one day, were served). Of 21,758 genuine pairs of a
+    shorter and such a longer current cell of these lines in the 10-K and 10-Q filings of 123 filers, 2 are so (net
+    income and profit of older filings, none in a newest filing); with a comparative of its length, a shorter cell
+    can be far larger (a year's losses before a profitable quarter), so those are not judged. A longer cell with no
+    comparative is not read: F's 2011 10-K tags its fourth quarter of 2010, 190M, as 15 months ending 2011, beside its
+    genuine fourth quarter of 2011."""
+    tol = PAIRED_TOLERANCE_DAYS
+    end = {acc: records[idx[0]].period_end for acc, idx in current_columns(records).items()}
+    current: dict[tuple[str, str, str], list[tuple[int, int]]] = {}
+    earlier: dict[tuple[str, str, str], list[int]] = {}
+    for i, f in enumerate(records):
+        headline = (
+            f.concept in _PAIRED_FLOWS
+            or f.concept in _SHORT_COPY_PER_SHARE
+            or f.concept.startswith("NetCashProvidedByUsedIn")
+        )
+        if f.period_start is None or not headline or f.accession not in end:
+            continue
+        key, days = (f.accession, f.concept, f.unit), (f.period_end - f.period_start).days
+        if f.period_end == end[f.accession]:
+            current.setdefault(key, []).append((i, days))
+        elif abs((end[f.accession] - f.period_end).days - 365) <= tol:
+            earlier.setdefault(key, []).append(days)
+    out: set[int] = set()
+    for key, cells in current.items():
+        lens = earlier.get(key, [])
+        for i, n in cells:
+            size = abs(records[i].value)
+            if not size or any(abs(n - c) <= tol for c in lens):
+                continue
+            longer = (j for j, m in cells if m > n + tol and any(abs(m - c) <= tol for c in lens))
+            if any(size >= SHORT_COPY_RATIO * abs(records[j].value) > 0 for j in longer):
+                out.add(i)
+    return out
 
 
 def _unpaired_lengths(records: list[FundamentalFact]) -> set[int]:
